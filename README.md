@@ -6,7 +6,7 @@
 
 <p align="center">
   A Windows app that sets up and runs Minecraft Java Edition servers in a few clicks.<br />
-  <a href="https://github.com/ToMeXaS/blockhost/releases/latest"><strong>Download the latest release</strong></a>
+  <a href="https://github.com/ToMeXaS/Blockhost/releases/latest"><strong>Download the latest release</strong></a>
 </p>
 
 ![The Blockhost dashboard for a running Paper server: players, TPS, memory and CPU, a performance chart, world sizes and the live console](docs/images/dashboard.png)
@@ -76,7 +76,7 @@ Updating or reinstalling the app leaves servers, settings and backups alone.
 
 Pushing a `v*` tag runs the [Release workflow](.github/workflows/release.yml): it checks the tag
 matches `package.json`, runs the tests, builds `Blockhost-<version>-setup.exe` and uploads it with
-its `.blockmap` and `latest.yml` to a draft GitHub release on `ToMeXaS/blockhost`, then publishes the
+its `.blockmap` and `latest.yml` to a draft GitHub release on `ToMeXaS/Blockhost`, then publishes the
 release and announces it on Discord. The release stays a draft only while the installer uploads, so
 installed apps never see a half-uploaded release.
 

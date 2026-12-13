@@ -151,7 +151,7 @@ export async function createServices(opts: {
     store,
     processes,
     providers: createContentProviders({
-      userAgent: `Blockhost/${appVersion} (github.com/ToMeXaS/blockhost)`
+      userAgent: `Blockhost/${appVersion} (github.com/ToMeXaS/Blockhost)`
     }),
     download: downloadFile,
     onUpdates: (serverId, count) => send('content:updates', { serverId, count })

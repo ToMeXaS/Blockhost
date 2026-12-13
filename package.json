@@ -4,10 +4,10 @@
   "description": "Easy Minecraft server manager for Windows",
   "main": "./out/main/index.js",
   "author": "ToMeXaS",
-  "homepage": "https://github.com/ToMeXaS/blockhost",
+  "homepage": "https://github.com/ToMeXaS/Blockhost",
   "repository": {
     "type": "git",
-    "url": "https://github.com/ToMeXaS/blockhost.git"
+    "url": "https://github.com/ToMeXaS/Blockhost.git"
   },
   "scripts": {
     "format": "prettier --write .",

@@ -33,7 +33,7 @@ describe('SpigotMC (network)', () => {
       store,
       processes: { status: () => 'stopped' },
       providers: createContentProviders({
-        userAgent: 'Blockhost-tests (github.com/ToMeXaS/blockhost)'
+        userAgent: 'Blockhost-tests (github.com/ToMeXaS/Blockhost)'
       }),
       download: downloadFile
     })
