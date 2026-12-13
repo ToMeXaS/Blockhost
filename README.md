@@ -1,20 +1,50 @@
-# Blockhost
+<p align="center">
+  <img src="build/icon.png" width="96" alt="" />
+</p>
 
-A Windows app that sets up and runs Minecraft Java Edition servers in a few clicks.
+<h1 align="center">Blockhost</h1>
 
-- Server types: Vanilla, Paper, Purpur, Fabric, Forge, NeoForge
-- Downloads the right Java (Eclipse Temurin) automatically, or uses your own
-- Dashboard with players, TPS, CPU and memory, a last-hour performance chart, world sizes and
-  disk usage
-- Live console with commands; RAM, JVM and disk-limit settings
-- Config editor: a searchable, categorised `server.properties` editor, plus grouped, searchable
-  editing of `bukkit.yml`, `spigot.yml`, Paper's configs and other YAML files that keeps their
-  comments and layout (or edit the raw text)
+<p align="center">
+  A Windows app that sets up and runs Minecraft Java Edition servers in a few clicks.<br />
+  <a href="https://github.com/ToMeXaS/blockhost/releases/latest"><strong>Download the latest release</strong></a>
+</p>
+
+![The Blockhost dashboard for a running Paper server: players, TPS, memory and CPU, a performance chart, world sizes and the live console](docs/images/dashboard.png)
+
+## Features
+
+**Create a server in three steps.** Pick Vanilla, Paper, Purpur, Fabric, Forge or NeoForge and a
+Minecraft version. Blockhost downloads the server and the right Java (Eclipse Temurin) for it, or
+uses your own Java.
+
+![The new server wizard with the six server types and a version picker](docs/images/new-server.png)
+
+**Watch it run.** The dashboard shows players, TPS, CPU and memory, a last-hour performance chart,
+world sizes and disk usage. The live console colors warnings, filters chat and takes commands.
+
+![The live console with timestamped, color-coded log lines and a command box](docs/images/console.png)
+
+**Add mods and plugins.** Modrinth, Hangar and SpigotMC are searched together, with categories and
+sorting, and a project listed on several sources shows up once. Each project has a page with its
+gallery, versions and a dependency preview. Dependencies are installed automatically; enable,
+disable, update one or all, and removal cleans up orphaned dependencies.
+
+| Browse three sources at once                                                         | See a project before installing it                                                       |
+| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| ![Plugin search results from Modrinth, Hangar and SpigotMC](docs/images/plugins.png) | ![A project page with gallery, dependencies and versions](docs/images/plugin-detail.png) |
+
+**Edit the config without hunting through files.** A searchable, categorised `server.properties`
+editor explains each setting. `bukkit.yml`, `spigot.yml`, Paper's configs and other YAML files get
+grouped, searchable forms that keep their comments and layout, or you can edit the raw text.
+
+| `server.properties`                                                                             | YAML configs                                                                                        |
+| ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| ![The server.properties editor with categories and plain-language help](docs/images/config.png) | ![The paper-global.yml editor with grouped keys and a Form/Raw toggle](docs/images/config-yaml.png) |
+
+**And the rest**
+
+- RAM, JVM and disk-limit settings
 - Players: who's online, for how long and in which dimension; ops, whitelist and bans
-- Mods and plugins from Modrinth, Hangar and SpigotMC, searched together with categories and
-  sorting; a project page with versions, gallery and a dependency preview; dependencies installed
-  automatically; enable, disable, update one or all, and removal that cleans up orphaned
-  dependencies
 - Backups on demand or every 1–24 hours, with retention; restore in place or as a new server
 - Shows LAN and public addresses with a port-forwarding guide, or shares the server through a
   free playit.gg tunnel without port forwarding
@@ -51,8 +81,8 @@ release and announces it on Discord. The release stays a draft only while the in
 installed apps never see a half-uploaded release.
 
 The draft's notes are written from the commit messages since the previous tag, so write them as
-[conventional commits](https://www.conventionalcommits.org/): `feat:` goes under *New*, `fix:` under
-*Fixes*, other types under *Other changes*, and `ci`, `docs`, `test`, `chore`, `build` and `style`
+[conventional commits](https://www.conventionalcommits.org/): `feat:` goes under _New_, `fix:` under
+_Fixes_, other types under _Other changes_, and `ci`, `docs`, `test`, `chore`, `build` and `style`
 are left out. Installed apps check on launch, every 15 minutes and on wake (unless automatic updates
 are turned off in settings), download the update in the background, and install it once the user
 chooses to.
