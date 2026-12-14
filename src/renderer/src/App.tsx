@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { AppShell } from './components/AppShell'
+import { ServerTabs } from './components/ServerTabs'
 import { ErrorText, pageClass } from './components/ui'
 import { useContentUpdates } from './hooks/useContentUpdates'
 import { useOnlinePlayers } from './hooks/useOnlinePlayers'
 import { useServers } from './hooks/useServers'
 import { api } from './lib/api'
+import { closeTab, cycleTab, openTab, parseTabs, pruneTabs, TABS_STORAGE_KEY } from './lib/tabs'
 import { resolveSection, type Section } from './lib/routes'
 import { NewServerWizard } from './pages/NewServerWizard'
 import { ServerList } from './pages/ServerList'
@@ -17,6 +19,32 @@ export default function App() {
   const [route, setRoute] = useState<Route>({ name: 'list' })
   const [offline, setOffline] = useState(false)
   const lastSection = useRef(new Map<string, Section>())
+  const [tabs, setTabs] = useState<string[]>(() => {
+    try {
+      return parseTabs(localStorage.getItem(TABS_STORAGE_KEY))
+    } catch {
+      return []
+    }
+  })
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(TABS_STORAGE_KEY, JSON.stringify(tabs))
+    } catch {
+      // Storage unavailable: tabs just aren't restored next time.
+    }
+  }, [tabs])
+
+  useEffect(() => {
+    if (!loaded) return
+    setTabs((t) => {
+      const kept = pruneTabs(
+        t,
+        servers.map((s) => s.id)
+      )
+      return kept.length === t.length ? t : kept
+    })
+  }, [loaded, servers])
 
   useEffect(() => api.on('net:offline', () => setOffline(true)), [])
 
@@ -27,6 +55,7 @@ export default function App() {
   const goList = () => setRoute({ name: 'list' })
   const goNew = () => setRoute({ name: 'new' })
   const openServer = (id: string) => {
+    setTabs((t) => openTab(t, id))
     const server = servers.find((s) => s.id === id)
     const remembered = lastSection.current.get(id)
     const section = server ? resolveSection(server.type, remembered) : 'overview'
@@ -37,6 +66,25 @@ export default function App() {
     lastSection.current.set(route.id, section)
     setRoute({ ...route, section })
   }
+  const activeId = route.name === 'server' ? route.id : null
+
+  const closeServerTab = (id: string) => {
+    const { tabs: rest, next } = closeTab(tabs, id, activeId)
+    setTabs(rest)
+    if (next === null) goList()
+    else if (next !== undefined) openServer(next)
+  }
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.ctrlKey || e.key !== 'Tab') return
+      e.preventDefault()
+      const next = cycleTab(tabs, activeId, e.shiftKey ? -1 : 1)
+      if (next) openServer(next)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
 
   return (
     <AppShell
@@ -48,6 +96,14 @@ export default function App() {
       onAllServers={goList}
       onNewServer={goNew}
     >
+      <ServerTabs
+        tabs={tabs}
+        servers={servers}
+        activeId={activeId}
+        onSelect={openServer}
+        onClose={closeServerTab}
+        onNew={goNew}
+      />
       {error && (
         <div className={`${pageClass} pb-0`}>
           <ErrorText>{error}</ErrorText>

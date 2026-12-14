@@ -17,7 +17,7 @@ export const STATUS_LABEL: Record<ServerStatus, string> = {
 export const STATUS_DOT: Record<ServerStatus, string> = {
   stopped: 'bg-faint',
   starting: 'bg-warn animate-pulse',
-  running: 'bg-accent',
+  running: 'bg-ok-text',
   stopping: 'bg-warn animate-pulse',
   crashed: 'bg-danger'
 }
