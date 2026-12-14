@@ -1,10 +1,9 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { SERVER_TYPE_LABELS, type ServerView } from '../../../shared/types'
-import { useCopy } from '../hooks/useCopy'
 import { api, errorMessage } from '../lib/api'
 import { withProperty } from '../lib/dashboard'
 import { formatRam, javaLabel, serverAddress } from '../lib/format'
-import { CopyIcon, Logo, PencilIcon } from './icons'
+import { Logo, PencilIcon } from './icons'
 import { useToast } from './Toaster'
 import { Button, inputClass, StatusPill } from './ui'
 
@@ -87,8 +86,6 @@ export function ServerCard({
   onMaxPlayersChanged: () => void
 }) {
   const toast = useToast()
-  const top = useCopy()
-  const row = useCopy()
   const [editing, setEditing] = useState<'name' | 'players' | null>(null)
   const address = serverAddress(server)
   const running = server.status === 'running'
@@ -126,7 +123,7 @@ export function ServerCard({
   return (
     <section className="rounded-card bg-panel p-5">
       <h2 className="mb-4 text-[15px] font-semibold text-text">Server</h2>
-      <div className="mb-3 flex items-center justify-between gap-3 rounded-card bg-panel-2 p-4">
+      <div className="mb-3 flex items-center gap-3 rounded-card bg-panel-2 p-4">
         <div className="flex min-w-0 items-center gap-3">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-btn bg-[#2f5d2c]">
             <Logo className="h-6 w-6" />
@@ -140,10 +137,6 @@ export function ServerCard({
             </span>
           </span>
         </div>
-        <Button variant="primary" onClick={() => top.copy(address)}>
-          <CopyIcon className="h-4 w-4" />
-          {top.copied ? 'Copied' : 'Copy address'}
-        </Button>
       </div>
 
       <div className="divide-y divide-border-soft">
@@ -182,14 +175,6 @@ export function ServerCard({
         </Row>
         <Row label="Address">
           <span className="truncate font-mono text-[13px]">{address}</span>
-          <button
-            type="button"
-            onClick={() => row.copy(address)}
-            className="flex h-8 items-center gap-1.5 rounded-btn bg-panel-2 px-2.5 text-[13px] text-text-2 transition-colors hover:text-text"
-          >
-            <CopyIcon className="h-3.5 w-3.5" />
-            {row.copied ? 'Copied' : 'Copy'}
-          </button>
         </Row>
         <Row label="Java">
           {javaLabel(server.javaPath)} · {formatRam(server.ramMb)}

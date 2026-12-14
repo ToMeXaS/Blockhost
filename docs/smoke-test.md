@@ -72,7 +72,7 @@ Run on a clean Windows 10/11 machine (no Java installed) using `dist/Blockhost-<
 - [ ] Server header: "← All servers", name with status pill, facts (type, players, version, RAM), Start (blue) or Restart + Stop (red) and ⋯
 - [ ] Tab bar: Dashboard, Console, Plugins/Mods (update badge), Config; Copy address copies; Open folder opens the server folder
 - [ ] Header art is visible but faint behind the title and fades out before the cards
-- [ ] Dashboard: rename the server from the Server card; change max players (on a running server a toast after saving says it applies after a restart); Copy address works
+- [ ] Dashboard: rename the server from the Server card; change max players (on a running server a toast after saving says it applies after a restart)
 - [ ] Console card counts warnings/errors since the last start; "Full log →" opens the Console tab
 - [ ] Usage card: CPU / RAM / TPS tabs and hover tooltip; "Show all" shows the three-line chart; stopped server says "Start the server to see usage"
 - [ ] Quick tasks: Back up now, Open server folder, Restart (disabled unless the server is running), Open Config, Open Backups
