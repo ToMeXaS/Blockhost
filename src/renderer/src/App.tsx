@@ -76,6 +76,8 @@ export default function App() {
             section={route.section}
             online={online}
             contentUpdates={contentUpdates}
+            onSection={setSection}
+            onAllServers={goList}
             onChanged={() => void refresh()}
             onDeleted={() => {
               void refresh()

@@ -1,14 +1,25 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { SERVER_TYPE_LABELS, type ServerView } from '../../../shared/types'
 import { ConsolePanel } from '../components/ConsolePanel'
+import { HeaderArt } from '../components/HeaderArt'
+import {
+  ArrowLeftIcon,
+  ChipIcon,
+  CubeIcon,
+  MoreIcon,
+  PlayersIcon,
+  PowerIcon,
+  RestartIcon,
+  TagIcon
+} from '../components/icons'
 import { InstallPanel } from '../components/InstallPanel'
-import { MoreIcon, PowerIcon, RestartIcon } from '../components/icons'
+import { TabBar } from '../components/TabBar'
 import { useToast } from '../components/Toaster'
 import { Badge, Button, ErrorText, Menu, pageClass, StatusPill } from '../components/ui'
-import { useCopy } from '../hooks/useCopy'
+import { useMaxPlayers } from '../hooks/useMaxPlayers'
 import { api, ApiCallError, errorMessage } from '../lib/api'
-import { formatRam, javaLabel, serverAddress } from '../lib/format'
-import type { Section } from '../lib/routes'
+import { formatRam, serverAddress } from '../lib/format'
+import { tabSectionsFor, type Section } from '../lib/routes'
 import { BackupsSection } from './sections/BackupsSection'
 import { ConnectSection } from './sections/ConnectSection'
 import { ContentSection } from './sections/ContentSection'
@@ -23,18 +34,30 @@ interface Props {
   section: Section
   online: string[]
   contentUpdates: number
+  onSection: (section: Section) => void
+  onAllServers: () => void
   onChanged: () => void
   onDeleted: () => void
 }
 
+function Fact({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+  return (
+    <span className="flex items-center gap-1.5">
+      <span className="h-4 w-4 text-faint [&>svg]:h-full [&>svg]:w-full">{icon}</span>
+      {children}
+    </span>
+  )
+}
+
 export function ServerPage(props: Props) {
-  const { server, section, online, onChanged, onDeleted } = props
+  const { server, section, online, contentUpdates, onSection, onAllServers, onChanged, onDeleted } =
+    props
   const toast = useToast()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [missingJava, setMissingJava] = useState<number | null>(null)
   const [showKill, setShowKill] = useState(false)
-  const { copied, copy } = useCopy()
+  const { maxPlayers } = useMaxPlayers(server.id)
 
   useEffect(() => {
     setShowKill(false)
@@ -72,12 +95,21 @@ export function ServerPage(props: Props) {
   const fills = ready && (section === 'console' || section === 'overview')
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className={`${pageClass} space-y-4 pb-0`}>
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <HeaderArt />
+      <div className={`${pageClass} relative space-y-4 pb-0`}>
+        <button
+          type="button"
+          onClick={onAllServers}
+          className="inline-flex items-center gap-2 text-sm text-text-2 transition-colors hover:text-text"
+        >
+          <ArrowLeftIcon className="h-4 w-4" />
+          All servers
+        </button>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <div className="flex items-center gap-3">
-              <h1 className="truncate text-[26px] font-bold leading-tight tracking-tight">
+              <h1 className="truncate text-[30px] font-bold leading-tight tracking-tight">
                 {server.name}
               </h1>
               {ready ? (
@@ -88,20 +120,13 @@ export function ServerPage(props: Props) {
                 </Badge>
               )}
             </div>
-            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted">
-              <button
-                type="button"
-                title="Copy address"
-                onClick={() => copy(address)}
-                className="font-mono text-text transition-colors hover:text-accent"
-              >
-                {copied ? 'Copied' : address}
-              </button>
-              <span>
-                {SERVER_TYPE_LABELS[server.type]} {server.mcVersion}
-              </span>
-              <span>{javaLabel(server.javaPath)}</span>
-              <span>{formatRam(server.ramMb)} allocated</span>
+            <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-[13px] text-text-2">
+              <Fact icon={<CubeIcon />}>{SERVER_TYPE_LABELS[server.type]}</Fact>
+              <Fact icon={<PlayersIcon />}>
+                {online.length}/{maxPlayers ?? '—'} players
+              </Fact>
+              <Fact icon={<TagIcon />}>{server.mcVersion}</Fact>
+              <Fact icon={<ChipIcon />}>{formatRam(server.ramMb)}</Fact>
             </div>
           </div>
 
@@ -178,6 +203,17 @@ export function ServerPage(props: Props) {
               </Button>
             )}
           </div>
+        )}
+
+        {ready && (
+          <TabBar
+            tabs={tabSectionsFor(server.type)}
+            active={section}
+            contentUpdates={contentUpdates}
+            address={address}
+            onSelect={onSection}
+            onOpenFolder={() => void run(() => api.openFolder(server.id))}
+          />
         )}
       </div>
 
