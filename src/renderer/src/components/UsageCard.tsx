@@ -1,4 +1,4 @@
-import { useMemo, useState, type MouseEvent } from 'react'
+import { useId, useMemo, useState, type MouseEvent } from 'react'
 import type { ServerView } from '../../../shared/types'
 import type { useServerStats } from '../hooks/useServerStats'
 import {
@@ -28,6 +28,7 @@ function MetricChart({
   allocatedMb: number
 }) {
   const [hover, setHover] = useState<number | null>(null)
+  const fillId = `usage-fill-${useId().replace(/:/g, '')}`
   const max = usageMax(metric)
   const segments = chartSegments(values, max, BOX)
   const last = Math.max(1, values.length - 1)
@@ -46,9 +47,15 @@ function MetricChart({
 
   return (
     <div className="flex h-full min-h-[180px] gap-3">
-      <div className="flex flex-col justify-between py-1 text-right font-mono text-[11px] text-faint">
-        {[...ticks].reverse().map((t) => (
-          <span key={t}>{t}</span>
+      <div className="relative w-8 shrink-0 font-mono text-[11px] text-faint">
+        {ticks.map((t) => (
+          <span
+            key={t}
+            className="absolute right-0 -translate-y-1/2"
+            style={{ top: `${(yOf(t) / HEIGHT) * 100}%` }}
+          >
+            {t}
+          </span>
         ))}
       </div>
       <div className="relative min-h-0 flex-1">
@@ -62,7 +69,14 @@ function MetricChart({
           onMouseLeave={() => setHover(null)}
         >
           <defs>
-            <linearGradient id="usage-fill" x1="0" y1="0" x2="0" y2="1">
+            <linearGradient
+              id={fillId}
+              gradientUnits="userSpaceOnUse"
+              x1={0}
+              x2={0}
+              y1={BOX.top}
+              y2={BOX.bottom}
+            >
               <stop offset="0" stopColor="var(--color-accent)" stopOpacity="0.28" />
               <stop offset="1" stopColor="var(--color-accent)" stopOpacity="0" />
             </linearGradient>
@@ -84,7 +98,7 @@ function MetricChart({
             const area = `${line} L${pts.at(-1)!.x} ${BOX.bottom} L${pts[0]!.x} ${BOX.bottom} Z`
             return (
               <g key={i}>
-                <path d={area} fill="url(#usage-fill)" />
+                <path d={area} fill={`url(#${fillId})`} />
                 <path
                   d={line}
                   fill="none"
