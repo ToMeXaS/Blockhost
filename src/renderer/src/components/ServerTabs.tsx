@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import type { ServerView } from '../../../shared/types'
 import { STATUS_DOT } from '../lib/format'
 import { CloseIcon, PlusIcon } from './icons'
@@ -17,6 +18,10 @@ export function ServerTabs({
   onClose: (id: string) => void
   onNew: () => void
 }) {
+  const activeRef = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    activeRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [activeId])
   const open = tabs.flatMap((id) => servers.filter((s) => s.id === id))
   return (
     <div className="flex shrink-0 items-end gap-1 overflow-x-auto border-b border-border-strong px-4 pt-2">
@@ -26,17 +31,22 @@ export function ServerTabs({
           return (
             <div
               key={s.id}
+              ref={active ? activeRef : undefined}
               role="tab"
               aria-selected={active}
               tabIndex={0}
               title={s.name}
               onClick={() => onSelect(s.id)}
+              onMouseDown={(e) => {
+                if (e.button === 1) e.preventDefault()
+              }}
               onAuxClick={(e) => {
                 if (e.button !== 1) return
                 e.preventDefault()
                 onClose(s.id)
               }}
               onKeyDown={(e) => {
+                if (e.target !== e.currentTarget) return
                 if (e.key !== 'Enter' && e.key !== ' ') return
                 e.preventDefault()
                 onSelect(s.id)

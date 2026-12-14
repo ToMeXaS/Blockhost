@@ -36,7 +36,7 @@ export default function App() {
   }, [tabs])
 
   useEffect(() => {
-    if (!loaded) return
+    if (!loaded || error) return
     setTabs((t) => {
       const kept = pruneTabs(
         t,
@@ -44,7 +44,7 @@ export default function App() {
       )
       return kept.length === t.length ? t : kept
     })
-  }, [loaded, servers])
+  }, [loaded, error, servers])
 
   useEffect(() => api.on('net:offline', () => setOffline(true)), [])
 
