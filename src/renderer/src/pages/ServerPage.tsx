@@ -87,6 +87,14 @@ export function ServerPage(props: Props) {
     }
   }
 
+  async function openFolder() {
+    try {
+      await api.openFolder(server.id)
+    } catch (err) {
+      toast.error(errorMessage(err))
+    }
+  }
+
   const ready = server.installState === 'ready'
   const up = server.status === 'starting' || server.status === 'running'
   const address = serverAddress(server)
@@ -212,12 +220,12 @@ export function ServerPage(props: Props) {
             contentUpdates={contentUpdates}
             address={address}
             onSelect={onSection}
-            onOpenFolder={() => void run(() => api.openFolder(server.id))}
+            onOpenFolder={() => void openFolder()}
           />
         )}
       </div>
 
-      <div className={`min-h-0 flex-1 ${isConsole ? 'overflow-hidden' : 'overflow-auto'}`}>
+      <div className={`relative min-h-0 flex-1 ${isConsole ? 'overflow-hidden' : 'overflow-auto'}`}>
         <div className={`${pageClass} pt-6 ${fills ? 'h-full pb-5' : ''}`}>
           {!ready ? (
             <InstallPanel
