@@ -25,20 +25,20 @@ Run on a clean Windows 10/11 machine (no Java installed) using `dist/Blockhost-<
 - [ ] Fabric server: installing Chunky (a server-side mod that requires Fabric API) also installs Fabric API; the note names both; after a restart the server starts with both
 - [ ] A jar copied into mods/ by hand shows as "from Modrinth" once identified, or "added manually"
 - [ ] Remove is disabled while the server runs; after stopping, removing Fabric API warns that Chunky needs it
-- [ ] Restyle: Overview, Console, Properties, Connect and Settings render for a Vanilla, a Paper and a Fabric server; Mods shows for Fabric, Plugins for Paper, neither for Vanilla
-- [ ] Restyle: the sidebar switcher lists every server, switches to another server, and "+ New server" / "All servers" work; going back to a server reopens the section it was on
-- [ ] Restyle: switching servers while on Settings or Properties shows the new server's values, and an open delete confirmation or Java-install prompt does not carry over
+- [ ] Restyle: Dashboard, Console, Config, Connect and Settings render for a Vanilla, a Paper and a Fabric server; Mods shows for Fabric, Plugins for Paper, neither for Vanilla
+- [ ] Restyle: the All servers list shows every server and opens another one, "+ New server" and "All servers" work from the sidebar, and going back to a server reopens the section it was on
+- [ ] Restyle: switching servers while on Settings or Config shows the new server's values, and an open delete confirmation or Java-install prompt does not carry over
 - [ ] Restyle: Console filters (All / Warnings / Chat) work, ↑/↓ recall earlier commands, and "Jump to latest" appears after scrolling up
-- [ ] Restyle: Overview uptime counts up after starting a server; the address copy button copies the playit address when shared and `localhost:<port>` otherwise
+- [ ] Restyle: the address copy button copies the playit address when shared and `localhost:<port>` otherwise
 - [ ] Restyle: with the network disconnected, the Geist and JetBrains Mono fonts still render (no fallback fonts)
 - [ ] Restyle: at the 860px minimum width the layout has no horizontal scroll and the sidebar is an icon rail; at 1000px and wider it shows labels
 - [ ] Restyle: below 1000px, a ready update still shows "Restart to update"
 - [ ] Restyle: Force kill appears in the "⋯" menu only after the server has been stopping for 30 seconds
-- [ ] Performance: on a running Paper server, the Overview tiles show TPS (Healthy), memory as `x.x / <RAM> GB` with a %, and CPU % with the core count; values change every ~5 seconds
+- [ ] Performance: on a running Paper server, the Usage card shows CPU, RAM and TPS tabs with live values (memory as `x.x / <RAM> GB` with a %); values change every ~5 seconds
 - [ ] Performance: the Console shows no `tps` commands or `TPS from last…` replies while stats are polled, and typing `tps` yourself (try several times) still shows the reply
-- [ ] Performance: a vanilla 1.21 server shows TPS from `tick query` with a clean console; a vanilla 1.20.1 server shows TPS "Not available"
+- [ ] Performance: a vanilla 1.21 server shows TPS from `tick query` with a clean console; a vanilla 1.20.1 server's Usage card has no TPS tab
 - [ ] Performance: a Purpur server shows TPS with a clean console (no `TPS from last…` lines every 15 seconds)
-- [ ] Performance: the chart draws CPU, memory and dashed TPS lines after ~10 seconds, hovering shows a readout, and stopping the server resets the tiles to "—"/Offline and the chart to "Start the server to see performance"
+- [ ] Performance: the chart draws CPU, memory and dashed TPS lines after ~10 seconds, hovering shows a readout, and stopping the server shows "Start the server to see usage" in the Usage card
 - [ ] Performance: Task Manager shows one `powershell.exe` child of Blockhost while a server runs and none after all servers stop
 - [ ] Uninstall via Windows Settings removes the app (server folders remain)
 
@@ -65,3 +65,15 @@ Run on a clean Windows 10/11 machine (no Java installed) using `dist/Blockhost-<
 - [ ] Include beta versions on → update check can offer betas.
 - [ ] Unplug the network: installed list still shows, with "Couldn't check … for updates".
 - [ ] Restart the server: everything installed loads.
+
+## Panel design
+
+- [ ] Sidebar shows Menu (All servers, New server) and, on a server, Server (Backups, Connect, Settings); the active item is blue
+- [ ] Server header: "← All servers", name with status pill, facts (type, players, version, RAM), Start (blue) or Restart + Stop (red) and ⋯
+- [ ] Tab bar: Dashboard, Console, Plugins/Mods (update badge), Config; Copy address copies; Open folder opens the server folder
+- [ ] Header art is visible but faint behind the title and fades out before the cards
+- [ ] Dashboard: rename the server from the Server card; change max players (running server says it applies after a restart); Copy address works
+- [ ] Console card counts warnings/errors since the last start; "Full log →" opens the Console tab
+- [ ] Usage card: CPU / RAM / TPS tabs and hover tooltip; "Show all" shows the three-line chart; stopped server says "Start the server to see usage"
+- [ ] Quick tasks: Back up now, Open server folder, Restart (only while running), Open Config, Open Backups
+- [ ] Console, Plugins, Config, Backups, Connect and Settings read well in the navy theme
