@@ -62,7 +62,7 @@ function InlineEdit({
         value={value}
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === 'Escape') onCancel()
+          if (e.key === 'Escape' && !saving) onCancel()
         }}
       />
       <Button type="submit" size="sm" variant="primary" disabled={saving || !value.trim()}>
@@ -104,7 +104,8 @@ export function ServerCard({
 
   async function setMaxPlayers(raw: string): Promise<boolean> {
     const n = Number(raw)
-    if (!Number.isInteger(n) || n < 1 || n > 10_000) {
+    const digits = /^\d+$/.test(raw)
+    if (!digits || !Number.isInteger(n) || n < 1 || n > 10_000) {
       toast.error('Max players must be a whole number from 1 to 10000.')
       return false
     }

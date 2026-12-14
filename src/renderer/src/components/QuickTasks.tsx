@@ -55,6 +55,14 @@ export function QuickTasks({
     }
   }
 
+  async function openFolder() {
+    try {
+      await api.openFolder(server.id)
+    } catch (err) {
+      toast.error(errorMessage(err))
+    }
+  }
+
   return (
     <section className="rounded-card bg-panel p-5">
       <h2 className="mb-4 text-[15px] font-semibold text-text">Quick tasks</h2>
@@ -65,15 +73,11 @@ export function QuickTasks({
           disabled={backingUp}
           onClick={() => void run(() => api.backupsCreate(server.id), 'Backup created')}
         />
-        <Task
-          label="Open server folder"
-          icon={<FolderIcon />}
-          onClick={() => void run(() => api.openFolder(server.id))}
-        />
+        <Task label="Open server folder" icon={<FolderIcon />} onClick={() => void openFolder()} />
         <Task
           label="Restart"
           icon={<RestartIcon />}
-          disabled={busy || server.status !== 'running'}
+          disabled={busy || backingUp || server.status !== 'running'}
           onClick={() => void run(() => api.restart(server.id))}
         />
         <Task
