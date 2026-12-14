@@ -9,7 +9,7 @@
   <a href="https://github.com/ToMeXaS/Blockhost/releases/latest"><strong>Download the latest release</strong></a>
 </p>
 
-![The Blockhost dashboard for a running Paper server: players, TPS, memory and CPU, a performance chart, world sizes and the live console](docs/images/dashboard.png)
+![The Blockhost dashboard for a running Paper server: server tabs along the top, the server's details, worlds and the live console](docs/images/dashboard.png)
 
 ## Features
 
@@ -19,8 +19,13 @@ uses your own Java.
 
 ![The new server wizard with the six server types and a version picker](docs/images/new-server.png)
 
-**Watch it run.** The dashboard shows players, TPS, CPU and memory, a last-hour performance chart,
-world sizes and disk usage. The live console colors warnings, filters chat and takes commands.
+**Watch it run.** The dashboard shows the server's details (rename it or change the player limit in
+place), its worlds, quick tasks, who's online, the live console with a count of warnings and errors,
+and CPU, RAM and TPS charts for the last hour. The console colors warnings, filters chat and takes
+commands.
+
+**Switch servers like browser tabs.** Every server you open gets a tab at the top; each keeps the
+page you were on, Ctrl+Tab cycles through them, and they're still there next time you start the app.
 
 ![The live console with timestamped, color-coded log lines and a command box](docs/images/console.png)
 
