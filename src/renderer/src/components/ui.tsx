@@ -426,7 +426,7 @@ export function Menu({
                     item.onSelect()
                   }}
                   className={`flex w-full items-center gap-2.5 rounded-sm px-2.5 py-2 text-left text-sm transition-colors hover:bg-panel-2 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent ${
-                    item.danger ? 'text-stop-text' : item.selected ? 'text-text' : 'text-text-2'
+                    item.danger ? 'text-danger' : item.selected ? 'text-text' : 'text-text-2'
                   }`}
                 >
                   {item.icon && (
@@ -455,7 +455,7 @@ export function Avatar({ name, size = 28 }: { name: string; size?: number }) {
   return (
     <span
       aria-hidden="true"
-      className="inline-flex shrink-0 items-center justify-center rounded-sm font-mono text-xs font-semibold text-accent-ink"
+      className="inline-flex shrink-0 items-center justify-center rounded-sm font-mono text-xs font-semibold text-[#0c0e11]"
       style={{ width: size, height: size, backgroundColor: avatarColor(name) }}
     >
       {name.slice(0, 1).toUpperCase()}
