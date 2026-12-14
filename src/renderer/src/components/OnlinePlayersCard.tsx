@@ -10,9 +10,11 @@ const CONFIRM_MS = 4000
 /** Who is online right now, with how long they've played and a quick kick. */
 export function OnlinePlayersCard({
   server,
+  maxPlayers,
   className = ''
 }: {
   server: ServerView
+  maxPlayers?: number | null
   className?: string
 }) {
   const [lists, setLists] = useState<OnlinePlayers | null>(null)
@@ -80,12 +82,14 @@ export function OnlinePlayersCard({
     lists?.ops.some((op) => op.toLowerCase() === name.toLowerCase()) ?? false
 
   return (
-    <section
-      className={`flex min-h-0 flex-col overflow-hidden rounded-card border border-border bg-panel ${className}`}
-    >
+    <section className={`flex min-h-0 flex-col overflow-hidden rounded-card bg-panel ${className}`}>
       <div className="flex items-center justify-between gap-3 px-5 pb-3 pt-4">
         <h2 className="shrink-0 whitespace-nowrap text-[15px] font-semibold text-text">
-          Online players <span className="font-normal text-muted">· {online.length}</span>
+          Online players{' '}
+          <span className="font-normal text-muted">
+            · {online.length}
+            {maxPlayers != null ? `/${maxPlayers}` : ''}
+          </span>
         </h2>
         <label className="flex h-9 w-full min-w-0 max-w-[200px] items-center gap-2 rounded-btn border border-border-strong bg-sidebar px-3 transition-colors focus-within:border-accent">
           <SearchIcon className="h-4 w-4 shrink-0 text-faint" />

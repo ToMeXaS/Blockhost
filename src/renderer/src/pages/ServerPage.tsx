@@ -57,7 +57,7 @@ export function ServerPage(props: Props) {
   const [error, setError] = useState<string | null>(null)
   const [missingJava, setMissingJava] = useState<number | null>(null)
   const [showKill, setShowKill] = useState(false)
-  const { maxPlayers } = useMaxPlayers(server.id)
+  const { maxPlayers, reload: reloadMaxPlayers } = useMaxPlayers(server.id)
 
   useEffect(() => {
     setShowKill(false)
@@ -100,7 +100,7 @@ export function ServerPage(props: Props) {
   const address = serverAddress(server)
   const isConsole = ready && section === 'console'
   /** Sections that size themselves to the window instead of scrolling the page. */
-  const fills = ready && (section === 'console' || section === 'overview')
+  const fills = ready && section === 'console'
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
@@ -265,7 +265,16 @@ export function ServerPage(props: Props) {
             />
           ) : (
             <>
-              {section === 'overview' && <OverviewSection server={server} online={online} />}
+              {section === 'overview' && (
+                <OverviewSection
+                  server={server}
+                  online={online}
+                  maxPlayers={maxPlayers}
+                  onSection={onSection}
+                  onChanged={onChanged}
+                  onMaxPlayersChanged={reloadMaxPlayers}
+                />
+              )}
               {section === 'console' && <ConsolePanel server={server} className="h-full" />}
               {section === 'content' && <ContentSection server={server} />}
               {section === 'properties' && (

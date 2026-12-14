@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { ServerView } from '../../../shared/types'
 import { api, errorMessage } from '../lib/api'
+import { countIssues } from '../lib/dashboard'
 import { matchesFilter, parseLogLevel, type LogFilter, type ParsedLine } from '../lib/logLevel'
 import { LogLine } from './LogLine'
 import { Button } from './ui'
@@ -34,10 +35,12 @@ const FILTERS: { value: LogFilter; label: string }[] = [
 /** The live console card: filter tabs, scrolling output and a command line. */
 export function ConsolePanel({
   server,
-  className = ''
+  className = '',
+  onOpenFull
 }: {
   server: ServerView
   className?: string
+  onOpenFull?: () => void
 }) {
   const [lines, setLines] = useState<Line[]>([])
   const [filter, setFilter] = useState<LogFilter>('all')
@@ -141,28 +144,51 @@ export function ConsolePanel({
 
   const shown = filter === 'all' ? lines : lines.filter((l) => matchesFilter(l.level, filter))
 
+  const issues = countIssues(lines)
+
   return (
-    <section
-      className={`flex min-h-0 flex-col overflow-hidden rounded-card border border-border bg-panel ${className}`}
-    >
+    <section className={`flex min-h-0 flex-col overflow-hidden rounded-card bg-panel ${className}`}>
       <div className="flex items-center justify-between gap-3 border-b border-border-soft px-5 py-3">
-        <h2 className="text-[15px] font-semibold text-text">Console</h2>
-        <div role="group" aria-label="Filter console" className="flex gap-1">
-          {FILTERS.map((f) => (
+        <div className="flex items-center gap-2">
+          <h2 className="text-[15px] font-semibold text-text">Console</h2>
+          {issues.errors > 0 && (
+            <span className="rounded-full bg-bad-bg px-2 py-0.5 text-xs font-medium text-danger">
+              {issues.errors} {issues.errors === 1 ? 'error' : 'errors'}
+            </span>
+          )}
+          {issues.warnings > 0 && (
+            <span className="rounded-full bg-warn-bg px-2 py-0.5 text-xs font-medium text-warn">
+              {issues.warnings} {issues.warnings === 1 ? 'warning' : 'warnings'}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-3">
+          <div role="group" aria-label="Filter console" className="flex gap-1">
+            {FILTERS.map((f) => (
+              <button
+                key={f.value}
+                type="button"
+                aria-pressed={f.value === filter}
+                onClick={() => setFilter(f.value)}
+                className={`rounded-btn border px-3 py-1.5 text-[13px] font-medium transition-colors ${
+                  f.value === filter
+                    ? 'border-border-strong bg-panel-2 text-text'
+                    : 'border-transparent text-muted hover:text-text'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+          {onOpenFull && (
             <button
-              key={f.value}
               type="button"
-              aria-pressed={f.value === filter}
-              onClick={() => setFilter(f.value)}
-              className={`rounded-btn border px-3 py-1.5 text-[13px] font-medium transition-colors ${
-                f.value === filter
-                  ? 'border-border-strong bg-panel-2 text-text'
-                  : 'border-transparent text-muted hover:text-text'
-              }`}
+              onClick={onOpenFull}
+              className="whitespace-nowrap text-[13px] font-medium text-link hover:underline"
             >
-              {f.label}
+              Full log →
             </button>
-          ))}
+          )}
         </div>
       </div>
 
