@@ -9,14 +9,14 @@ export function ServerTabs({
   activeId,
   onSelect,
   onClose,
-  onNew
+  onAllServers
 }: {
   tabs: string[]
   servers: ServerView[]
   activeId: string | null
   onSelect: (id: string) => void
   onClose: (id: string) => void
-  onNew: () => void
+  onAllServers: () => void
 }) {
   const activeRef = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
@@ -77,9 +77,9 @@ export function ServerTabs({
       </div>
       <button
         type="button"
-        aria-label="New server"
-        title="New server"
-        onClick={onNew}
+        aria-label="All servers"
+        title="Open a server"
+        onClick={onAllServers}
         className="mb-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-btn text-muted transition-colors hover:bg-panel hover:text-text"
       >
         <PlusIcon className="h-4 w-4" />

@@ -102,7 +102,7 @@ export default function App() {
         activeId={activeId}
         onSelect={openServer}
         onClose={closeServerTab}
-        onNew={goNew}
+        onAllServers={goList}
       />
       {error && (
         <div className={`${pageClass} pb-0`}>
