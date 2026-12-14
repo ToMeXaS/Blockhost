@@ -44,7 +44,7 @@ grouped, searchable forms that keep their comments and layout, or you can edit t
 **And the rest**
 
 - RAM, JVM and disk-limit settings
-- Players: who's online, for how long and in which dimension; ops, whitelist and bans
+- Who's online, for how long and in which dimension, with a quick kick, on the dashboard
 - Backups on demand or every 1–24 hours, with retention; restore in place or as a new server
 - Shows LAN and public addresses with a port-forwarding guide, or shares the server through a
   free playit.gg tunnel without port forwarding

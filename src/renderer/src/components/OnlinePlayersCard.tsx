@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { PlayerLists, ServerView } from '../../../shared/types'
+import type { OnlinePlayers, ServerView } from '../../../shared/types'
 import { api, errorMessage } from '../lib/api'
 import { DIMENSION_LABEL, dimensionOf, formatSession } from '../lib/format'
 import { SearchIcon } from './icons'
@@ -15,7 +15,7 @@ export function OnlinePlayersCard({
   server: ServerView
   className?: string
 }) {
-  const [lists, setLists] = useState<PlayerLists | null>(null)
+  const [lists, setLists] = useState<OnlinePlayers | null>(null)
   const [query, setQuery] = useState('')
   const [confirming, setConfirming] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -65,7 +65,7 @@ export function OnlinePlayersCard({
     setBusy(true)
     setError(null)
     try {
-      setLists(await api.playerAction(server.id, { type: 'kick', name }))
+      setLists(await api.kickPlayer(server.id, name))
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -77,7 +77,7 @@ export function OnlinePlayersCard({
   const needle = query.trim().toLowerCase()
   const shown = needle ? online.filter((n) => n.toLowerCase().includes(needle)) : online
   const isOp = (name: string) =>
-    lists?.ops.some((o) => o.name.toLowerCase() === name.toLowerCase()) ?? false
+    lists?.ops.some((op) => op.toLowerCase() === name.toLowerCase()) ?? false
 
   return (
     <section

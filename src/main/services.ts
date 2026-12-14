@@ -17,7 +17,6 @@ import { downloadFile } from './net/download'
 import { createHttpClient, type HttpClient } from './net/http'
 import { isPortFree } from './net/port'
 import { defaultWatch, PlayerService } from './players/service'
-import { lookupPlayer } from './players/uuid'
 import { createProviders } from './providers'
 import type { ServerProvider } from './providers/types'
 import { createMojangJavaLookup } from './providers/vanilla'
@@ -109,7 +108,6 @@ export async function createServices(opts: {
   const players = new PlayerService({
     store,
     processes,
-    lookup: (name, onlineMode) => lookupPlayer(http, name, onlineMode),
     watch: defaultWatch,
     emit: (event) => send('players:changed', event)
   })

@@ -33,7 +33,7 @@ export const INVOKE_CHANNELS = [
   'servers:writeConfigFile',
   'servers:openFolder',
   'players:get',
-  'players:action',
+  'players:kick',
   'stats:get',
   'disk:get',
   'worlds:get',

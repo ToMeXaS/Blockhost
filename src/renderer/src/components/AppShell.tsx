@@ -11,7 +11,6 @@ import {
   ContentIcon,
   Logo,
   OverviewIcon,
-  PlayersIcon,
   PlusIcon,
   PropertiesIcon,
   ServersIcon,
@@ -23,7 +22,6 @@ import { UpdateCard, UpdateReadyButton } from './UpdateCard'
 const SECTION_ICONS: Record<Section, ReactNode> = {
   overview: <OverviewIcon />,
   console: <ConsoleIcon />,
-  players: <PlayersIcon />,
   content: <ContentIcon />,
   properties: <PropertiesIcon />,
   backups: <BackupsIcon />,
@@ -36,7 +34,6 @@ interface Props {
   active: 'list' | 'new' | 'server'
   current?: ServerView
   section?: Section
-  onlineCount: number
   contentUpdates: number
   offline: boolean
   onSection: (section: Section) => void
@@ -130,7 +127,6 @@ export function AppShell({
   active,
   current,
   section,
-  onlineCount,
   contentUpdates,
   offline,
   onSection,
@@ -180,13 +176,7 @@ export function AppShell({
                 icon={SECTION_ICONS[s.id]}
                 label={s.label}
                 active={section === s.id}
-                badge={
-                  s.id === 'players' && onlineCount > 0
-                    ? onlineCount
-                    : s.id === 'content' && contentUpdates > 0
-                      ? contentUpdates
-                      : undefined
-                }
+                badge={s.id === 'content' && contentUpdates > 0 ? contentUpdates : undefined}
                 onClick={() => onSection(s.id)}
               />
             ))

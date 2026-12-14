@@ -23,8 +23,7 @@ import type {
   DiskUsage,
   InstalledContentList,
   NetInfo,
-  PlayerAction,
-  PlayerLists,
+  OnlinePlayers,
   PlayitAccountStatus,
   PropertyEntry,
   RestoreAsNewInput,
@@ -88,9 +87,8 @@ export const api = {
   writeConfigFile: (id: string, fileId: ConfigFileId, change: ConfigFileChange) =>
     call<void>('servers:writeConfigFile', id, fileId, change),
   openFolder: (id: string) => call<void>('servers:openFolder', id),
-  getPlayers: (id: string) => call<PlayerLists>('players:get', id),
-  playerAction: (id: string, action: PlayerAction) =>
-    call<PlayerLists>('players:action', id, action),
+  getPlayers: (id: string) => call<OnlinePlayers>('players:get', id),
+  kickPlayer: (id: string, name: string) => call<OnlinePlayers>('players:kick', id, name),
   statsGet: (id: string) => call<StatsSnapshot>('stats:get', id),
   diskGet: (id: string) => call<DiskUsage>('disk:get', id),
   worldsGet: (id: string) => call<WorldInfo[]>('worlds:get', id),

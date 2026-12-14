@@ -35,14 +35,6 @@ export const ConsoleIcon = (p: IconProps) => (
   </Icon>
 )
 
-export const PlayersIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <circle cx="9" cy="8" r="3.5" />
-    <path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5" />
-    <path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.8.8 3 2.6 3.5 5.2" />
-  </Icon>
-)
-
 export const ContentIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z" />

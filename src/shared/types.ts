@@ -191,59 +191,17 @@ export interface UpdateStatus {
 /** Minecraft Java usernames: 3–16 letters, digits or underscores. */
 export const PLAYER_NAME_PATTERN = /^[A-Za-z0-9_]{3,16}$/
 
-export interface PlayerRef {
-  uuid: string
-  name: string
-}
-
-export interface OpEntry extends PlayerRef {
-  level: number
-}
-
-export interface PlayerBan extends PlayerRef {
-  reason: string
-  created: string
-}
-
-export interface IpBan {
-  ip: string
-  reason: string
-  created: string
-}
-
-export type PlayerListName = 'ops' | 'whitelist' | 'bannedPlayers' | 'bannedIps'
-
-export interface PlayerLists {
+/** Who is on a running server, for the dashboard's Online players card. */
+export interface OnlinePlayers {
   /** Empty unless the server is running. */
   online: string[]
   /** Online player name → epoch ms they joined (or were first seen). */
   onlineSince: Record<string, number>
   /** Online player name → dimension id (e.g. "minecraft:the_nether"), once known. */
   dimensions: Record<string, string>
-  ops: OpEntry[]
-  whitelist: PlayerRef[]
-  whitelistEnabled: boolean
-  bannedPlayers: PlayerBan[]
-  bannedIps: IpBan[]
-  /** Lists whose file could not be parsed (shown as empty). */
-  corrupt: PlayerListName[]
+  /** Names in ops.json, so the card can mark operators. */
+  ops: string[]
 }
-
-export type PlayerAction = {
-  /** Stopped servers only: replace a list file that could not be parsed. */
-  overwriteCorrupt?: boolean
-} & (
-  | { type: 'op'; name: string }
-  | { type: 'deop'; name: string }
-  | { type: 'whitelistAdd'; name: string }
-  | { type: 'whitelistRemove'; name: string }
-  | { type: 'setWhitelistEnabled'; enabled: boolean }
-  | { type: 'ban'; name: string; reason?: string }
-  | { type: 'pardon'; name: string }
-  | { type: 'banIp'; ip: string; reason?: string }
-  | { type: 'pardonIp'; ip: string }
-  | { type: 'kick'; name: string; reason?: string }
-)
 
 export type WorldDimension = 'overworld' | 'nether' | 'end'
 

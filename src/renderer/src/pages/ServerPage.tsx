@@ -13,7 +13,6 @@ import { BackupsSection } from './sections/BackupsSection'
 import { ConnectSection } from './sections/ConnectSection'
 import { ContentSection } from './sections/ContentSection'
 import { OverviewSection } from './sections/OverviewSection'
-import { PlayersSection } from './sections/PlayersSection'
 import { PropertiesSection } from './sections/PropertiesSection'
 import { SettingsSection } from './sections/SettingsSection'
 
@@ -223,7 +222,6 @@ export function ServerPage(props: Props) {
             <>
               {section === 'overview' && <OverviewSection server={server} online={online} />}
               {section === 'console' && <ConsolePanel server={server} className="h-full" />}
-              {section === 'players' && <PlayersSection server={server} />}
               {section === 'content' && <ContentSection server={server} />}
               {section === 'properties' && (
                 <PropertiesSection server={server} onChanged={onChanged} />

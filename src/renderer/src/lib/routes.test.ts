@@ -6,7 +6,6 @@ describe('sectionsFor', () => {
     expect(sectionsFor('vanilla').map((s) => s.id)).toEqual([
       'overview',
       'console',
-      'players',
       'properties',
       'backups',
       'connect',
@@ -23,7 +22,6 @@ describe('sectionsFor', () => {
     expect(sectionsFor('neoforge').map((s) => s.label)).toEqual([
       'Dashboard',
       'Console',
-      'Players',
       'Mods',
       'Config',
       'Backups',

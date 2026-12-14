@@ -44,7 +44,6 @@ export default function App() {
       active={route.name}
       current={current}
       section={route.name === 'server' ? route.section : undefined}
-      onlineCount={online.length}
       contentUpdates={contentUpdates}
       offline={offline}
       onSection={setSection}

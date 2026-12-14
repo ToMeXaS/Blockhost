@@ -11,7 +11,6 @@ import { runJava } from '../java/run'
 import { downloadFile } from '../net/download'
 import { createHttpClient } from '../net/http'
 import { defaultWatch, PlayerService } from '../players/service'
-import { lookupPlayer } from '../players/uuid'
 import { createProviders } from '../providers'
 import { createMojangJavaLookup } from '../providers/vanilla'
 import { readPropertiesFile, updateProperties } from '../servers/properties'
@@ -77,14 +76,13 @@ describe('real Paper server (network, ~150 MB download)', () => {
     const players = new PlayerService({
       store,
       processes,
-      lookup: (name, onlineMode) => lookupPlayer(http, name, onlineMode),
       watch: defaultWatch,
       emit: () => {}
     })
-    await players.action(rec.id, { type: 'op', name: 'Notch' })
+    processes.sendCommand(rec.id, 'op Notch')
     await vi.waitFor(
       async () =>
-        expect((await players.getPlayers(rec.id)).ops.map((o) => o.name.toLowerCase())).toContain(
+        expect((await players.getPlayers(rec.id)).ops.map((n) => n.toLowerCase())).toContain(
           'notch'
         ),
       { timeout: 30_000, interval: 500 }

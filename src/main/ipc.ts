@@ -19,8 +19,8 @@ import {
   createServerSchema,
   httpsUrlSchema,
   idSchema,
+  playerNameSchema,
   javaMajorSchema,
-  playerActionSchema,
   portSchema,
   propertyEntriesSchema,
   restoreAsNewSchema,
@@ -131,8 +131,8 @@ export function registerIpc(
   })
 
   handle('players:get', z.tuple([idSchema]), (id) => players.getPlayers(id))
-  handle('players:action', z.tuple([idSchema, playerActionSchema]), (id, action) =>
-    players.action(id, action)
+  handle('players:kick', z.tuple([idSchema, playerNameSchema]), (id, name) =>
+    players.kick(id, name)
   )
   handle('stats:get', z.tuple([idSchema]), (id) => stats.snapshot(id))
   handle('disk:get', z.tuple([idSchema]), async (id) => ({
