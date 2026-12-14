@@ -57,7 +57,10 @@ export function ServerPage(props: Props) {
   const [error, setError] = useState<string | null>(null)
   const [missingJava, setMissingJava] = useState<number | null>(null)
   const [showKill, setShowKill] = useState(false)
-  const { maxPlayers, reload: reloadMaxPlayers } = useMaxPlayers(server.id)
+  const { maxPlayers, reload: reloadMaxPlayers } = useMaxPlayers(
+    server.id,
+    server.status === 'running'
+  )
 
   useEffect(() => {
     setShowKill(false)
@@ -98,9 +101,13 @@ export function ServerPage(props: Props) {
   const ready = server.installState === 'ready'
   const up = server.status === 'starting' || server.status === 'running'
   const address = serverAddress(server)
-  const isConsole = ready && section === 'console'
   /** Sections that size themselves to the window instead of scrolling the page. */
   const fills = ready && section === 'console'
+  // Config edits can change max-players, so every section change also re-reads it.
+  const changed = () => {
+    reloadMaxPlayers()
+    onChanged()
+  }
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
@@ -225,7 +232,7 @@ export function ServerPage(props: Props) {
         )}
       </div>
 
-      <div className={`relative min-h-0 flex-1 ${isConsole ? 'overflow-hidden' : 'overflow-auto'}`}>
+      <div className={`relative min-h-0 flex-1 ${fills ? 'overflow-hidden' : 'overflow-auto'}`}>
         <div className={`${pageClass} pt-6 ${fills ? 'h-full pb-5' : ''}`}>
           {!ready ? (
             <InstallPanel
@@ -271,20 +278,20 @@ export function ServerPage(props: Props) {
                   online={online}
                   maxPlayers={maxPlayers}
                   onSection={onSection}
-                  onChanged={onChanged}
+                  onChanged={changed}
                   onMaxPlayersChanged={reloadMaxPlayers}
                 />
               )}
               {section === 'console' && <ConsolePanel server={server} className="h-full" />}
               {section === 'content' && <ContentSection server={server} />}
               {section === 'properties' && (
-                <PropertiesSection server={server} onChanged={onChanged} />
+                <PropertiesSection server={server} onChanged={changed} />
               )}
               {section === 'settings' && (
-                <SettingsSection server={server} onChanged={onChanged} onDeleted={onDeleted} />
+                <SettingsSection server={server} onChanged={changed} onDeleted={onDeleted} />
               )}
-              {section === 'backups' && <BackupsSection server={server} onChanged={onChanged} />}
-              {section === 'connect' && <ConnectSection server={server} onChanged={onChanged} />}
+              {section === 'backups' && <BackupsSection server={server} onChanged={changed} />}
+              {section === 'connect' && <ConnectSection server={server} onChanged={changed} />}
             </>
           )}
         </div>

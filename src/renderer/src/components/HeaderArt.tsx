@@ -30,11 +30,11 @@ export function HeaderArt() {
         <defs>
           <linearGradient id="ha-sky" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stopColor="#2b4a8a" />
-            <stop offset="1" stopColor="#121620" />
+            <stop offset="1" stopColor="var(--color-bg)" />
           </linearGradient>
         </defs>
         <rect width="1200" height="240" fill="url(#ha-sky)" />
-        <rect x="930" y="40" width="48" height="48" fill="#f2d16b" />
+        <rect x="760" y="40" width="48" height="48" fill="#f2d16b" />
         {hills.map((h) => (
           <g key={h.x}>
             <rect x={h.x} y={240 - h.h} width={h.w} height={h.h} fill="#3c6b3a" />

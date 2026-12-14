@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ServerView, WorldDimension, WorldInfo } from '../../../shared/types'
 import { api } from '../lib/api'
 import { DIMENSION_LABEL, dimensionOf, formatBytes } from '../lib/format'
@@ -15,15 +15,7 @@ const SWATCH: Record<WorldDimension, string> = {
 }
 
 /** The server's dimensions with their size, generated chunks and who is in each. */
-export function WorldsCard({
-  server,
-  footer,
-  className = ''
-}: {
-  server: ServerView
-  footer?: ReactNode
-  className?: string
-}) {
+export function WorldsCard({ server, className = '' }: { server: ServerView; className?: string }) {
   const [worlds, setWorlds] = useState<WorldInfo[] | null>(null)
   const [failed, setFailed] = useState(false)
   const [dimensions, setDimensions] = useState<Record<string, string>>({})
@@ -113,7 +105,6 @@ export function WorldsCard({
           ))}
         </ul>
       )}
-      {footer && <div className="mt-2.5 shrink-0">{footer}</div>}
     </Card>
   )
 }

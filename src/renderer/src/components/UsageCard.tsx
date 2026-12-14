@@ -130,7 +130,7 @@ function MetricChart({
         )}
         {hover !== null && (
           <div
-            className="pointer-events-none absolute top-0 rounded-btn bg-panel-2 px-3 py-2 shadow-lg"
+            className="pointer-events-none absolute top-0 min-w-[120px] whitespace-nowrap rounded-btn bg-panel-2 px-3 py-2 shadow-lg"
             style={{
               left: `${(x / WIDTH) * 100}%`,
               transform: x > WIDTH / 2 ? 'translateX(calc(-100% - 10px))' : 'translateX(10px)'
@@ -195,7 +195,9 @@ export function UsageCard({
       </div>
       <div className="min-h-0 flex-1">
         {!running ? (
-          <p className="text-sm text-faint">Start the server to see usage</p>
+          <p className="text-sm text-faint">
+            {server.status === 'starting' ? 'Starting…' : 'Start the server to see usage'}
+          </p>
         ) : stats.points.length < 2 ? (
           <p className="text-sm text-faint">Collecting data…</p>
         ) : all ? (

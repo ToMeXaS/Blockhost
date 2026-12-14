@@ -22,6 +22,7 @@ function EditButton({ label, onClick }: { label: string; onClick: () => void }) 
     <button
       type="button"
       aria-label={label}
+      title={label}
       onClick={onClick}
       className="flex h-8 w-8 items-center justify-center rounded-btn bg-panel-2 text-text-2 transition-colors hover:text-text"
     >
@@ -58,7 +59,7 @@ function InlineEdit({
         autoFocus
         aria-label={label}
         inputMode={inputMode}
-        className={`${inputClass} h-8 w-40 py-0`}
+        className={`${inputClass} h-8 w-full min-w-0 max-w-40 py-0`}
         value={value}
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={(e) => {
@@ -86,7 +87,8 @@ export function ServerCard({
   onMaxPlayersChanged: () => void
 }) {
   const toast = useToast()
-  const { copied, copy } = useCopy()
+  const top = useCopy()
+  const row = useCopy()
   const [editing, setEditing] = useState<'name' | 'players' | null>(null)
   const address = serverAddress(server)
   const running = server.status === 'running'
@@ -138,9 +140,9 @@ export function ServerCard({
             </span>
           </span>
         </div>
-        <Button variant="primary" onClick={() => copy(address)}>
+        <Button variant="primary" onClick={() => top.copy(address)}>
           <CopyIcon className="h-4 w-4" />
-          {copied ? 'Copied' : 'Copy address'}
+          {top.copied ? 'Copied' : 'Copy address'}
         </Button>
       </div>
 
@@ -182,11 +184,11 @@ export function ServerCard({
           <span className="truncate font-mono text-[13px]">{address}</span>
           <button
             type="button"
-            onClick={() => copy(address)}
+            onClick={() => row.copy(address)}
             className="flex h-8 items-center gap-1.5 rounded-btn bg-panel-2 px-2.5 text-[13px] text-text-2 transition-colors hover:text-text"
           >
             <CopyIcon className="h-3.5 w-3.5" />
-            {copied ? 'Copied' : 'Copy'}
+            {row.copied ? 'Copied' : 'Copy'}
           </button>
         </Row>
         <Row label="Java">

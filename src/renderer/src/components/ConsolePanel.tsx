@@ -148,7 +148,7 @@ export function ConsolePanel({
 
   return (
     <section className={`flex min-h-0 flex-col overflow-hidden rounded-card bg-panel ${className}`}>
-      <div className="flex items-center justify-between gap-3 border-b border-border-soft px-5 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border-soft px-5 py-3">
         <div className="flex items-center gap-2">
           <h2 className="text-[15px] font-semibold text-text">Console</h2>
           {issues.errors > 0 && (
@@ -162,7 +162,7 @@ export function ConsolePanel({
             </span>
           )}
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-3">
           <div role="group" aria-label="Filter console" className="flex gap-1">
             {FILTERS.map((f) => (
               <button

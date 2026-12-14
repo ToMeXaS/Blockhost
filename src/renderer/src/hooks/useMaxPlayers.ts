@@ -2,8 +2,14 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { maxPlayersFrom } from '../lib/dashboard'
 
-/** The server's `max-players`, re-read whenever `reload` is called. */
-export function useMaxPlayers(serverId: string): { maxPlayers: number | null; reload: () => void } {
+/**
+ * The server's `max-players`, re-read when `reload` is called and whenever the server becomes
+ * `running` (a fresh install only gets the key on its first start).
+ */
+export function useMaxPlayers(
+  serverId: string,
+  running: boolean
+): { maxPlayers: number | null; reload: () => void } {
   const [maxPlayers, setMaxPlayers] = useState<number | null>(null)
   const [version, setVersion] = useState(0)
 
@@ -20,7 +26,7 @@ export function useMaxPlayers(serverId: string): { maxPlayers: number | null; re
     return () => {
       alive = false
     }
-  }, [serverId, version])
+  }, [serverId, version, running])
 
   const reload = useCallback(() => setVersion((v) => v + 1), [])
   return { maxPlayers, reload }
