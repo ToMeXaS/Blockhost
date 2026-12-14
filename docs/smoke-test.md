@@ -34,11 +34,11 @@ Run on a clean Windows 10/11 machine (no Java installed) using `dist/Blockhost-<
 - [ ] Restyle: at the 860px minimum width the layout has no horizontal scroll and the sidebar is an icon rail; at 1000px and wider it shows labels
 - [ ] Restyle: below 1000px, a ready update still shows "Restart to update"
 - [ ] Restyle: Force kill appears in the "⋯" menu only after the server has been stopping for 30 seconds
-- [ ] Performance: on a running Paper server, the Usage card shows CPU, RAM and TPS tabs with live values (memory as `x.x / <RAM> GB` with a %); values change every ~5 seconds
+- [ ] Performance: on a running Paper server, the Usage card shows CPU, RAM and TPS tabs with live values (memory as a % with `<used> MB / <RAM> MB` detail); values change every ~5 seconds
 - [ ] Performance: the Console shows no `tps` commands or `TPS from last…` replies while stats are polled, and typing `tps` yourself (try several times) still shows the reply
 - [ ] Performance: a vanilla 1.21 server shows TPS from `tick query` with a clean console; a vanilla 1.20.1 server's Usage card has no TPS tab
 - [ ] Performance: a Purpur server shows TPS with a clean console (no `TPS from last…` lines every 15 seconds)
-- [ ] Performance: the chart draws CPU, memory and dashed TPS lines after ~10 seconds, hovering shows a readout, and stopping the server shows "Start the server to see usage" in the Usage card
+- [ ] Performance: after ~10 seconds, "Show all" on the Usage card draws the CPU, memory and dashed TPS lines, hovering shows a readout, and stopping the server shows "Start the server to see usage" in the Usage card
 - [ ] Performance: Task Manager shows one `powershell.exe` child of Blockhost while a server runs and none after all servers stop
 - [ ] Uninstall via Windows Settings removes the app (server folders remain)
 
