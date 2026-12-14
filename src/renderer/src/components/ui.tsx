@@ -22,7 +22,7 @@ type Size = 'sm' | 'md'
 const VARIANTS: Record<Variant, string> = {
   primary: 'bg-accent font-semibold text-accent-ink hover:brightness-110',
   secondary: 'border border-border-strong bg-panel-2 text-text hover:bg-nav-active',
-  danger: 'border border-stop-border bg-stop-bg text-stop-text hover:brightness-125',
+  danger: 'border border-stop-border bg-stop-bg font-semibold text-stop-text hover:brightness-110',
   ghost: 'text-text-2 hover:bg-panel-2 hover:text-text'
 }
 
@@ -107,7 +107,7 @@ export function Card({
   children?: ReactNode
 }) {
   return (
-    <section className={`rounded-card border border-border bg-panel p-5 ${className}`}>
+    <section className={`rounded-card bg-panel p-5 ${className}`}>
       {(title || actions) && (
         <div className="mb-4 flex shrink-0 items-start justify-between gap-3">
           <div className="min-w-0">

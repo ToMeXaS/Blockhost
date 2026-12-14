@@ -51,7 +51,7 @@ export function DiskUsagePanel({ server }: { server: ServerView }) {
   const limitBytes = server.diskLimitMb === undefined ? null : server.diskLimitMb * 1024 ** 2
   const limitRatio = limitBytes === null ? 0 : usage.serverBytes / limitBytes
   return (
-    <div className="space-y-2.5 rounded-card border border-border bg-panel px-3.5 py-3 text-[12px]">
+    <div className="space-y-2.5 rounded-card bg-panel px-4 py-3.5 text-[12px]">
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-muted">Disk</span>
         <span className="font-mono text-text">
