@@ -40,14 +40,11 @@ export default function App() {
 
   return (
     <AppShell
-      servers={servers}
       active={route.name}
       current={current}
       section={route.name === 'server' ? route.section : undefined}
-      contentUpdates={contentUpdates}
       offline={offline}
       onSection={setSection}
-      onOpenServer={openServer}
       onAllServers={goList}
       onNewServer={goNew}
     >
@@ -78,6 +75,7 @@ export default function App() {
             server={current}
             section={route.section}
             online={online}
+            contentUpdates={contentUpdates}
             onChanged={() => void refresh()}
             onDeleted={() => {
               void refresh()

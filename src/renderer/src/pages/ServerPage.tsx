@@ -22,6 +22,7 @@ interface Props {
   server: ServerView
   section: Section
   online: string[]
+  contentUpdates: number
   onChanged: () => void
   onDeleted: () => void
 }
