@@ -15,7 +15,7 @@
 
 **Create a server in three steps.** Pick Vanilla, Paper, Purpur, Fabric, Forge or NeoForge and a
 Minecraft version. Blockhost downloads the server and the right Java (Eclipse Temurin) for it, or
-uses your own Java.
+uses your own Java. Already have one? Import its folder and Blockhost detects the type and version.
 
 ![The new server wizard with the six server types and a version picker](docs/images/new-server.png)
 
@@ -23,6 +23,9 @@ uses your own Java.
 place), its worlds, quick tasks, who's online, the live console with a count of warnings and errors,
 and CPU, RAM and TPS charts for the last hour. The console colors warnings, filters chat and takes
 commands.
+
+**Make it yours.** The Appearance tab sets the server icon and a colored MOTD with a live preview of
+the multiplayer list.
 
 **Switch servers like browser tabs.** Every server you open gets a tab at the top; each keeps the
 page you were on, Ctrl+Tab cycles through them, and they're still there next time you start the app.
@@ -49,6 +52,7 @@ grouped, searchable forms that keep their comments and layout, or you can edit t
 **And the rest**
 
 - RAM, JVM and disk-limit settings
+- Restarts a crashed server automatically (up to 3 times in 10 minutes)
 - Who's online, for how long and in which dimension, with a quick kick, on the dashboard
 - Backups on demand or every 1–24 hours, with retention; restore in place or as a new server
 - Shows LAN and public addresses with a port-forwarding guide, or shares the server through a

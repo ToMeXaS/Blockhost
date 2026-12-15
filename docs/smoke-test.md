@@ -40,6 +40,14 @@ Run on a clean Windows 10/11 machine (no Java installed) using `dist/Blockhost-<
 - [ ] Performance: a Purpur server shows TPS with a clean console (no `TPS from last…` lines every 15 seconds)
 - [ ] Performance: after ~10 seconds, "Show all" on the Usage card draws the CPU, memory and dashed TPS lines, hovering shows a readout, and stopping the server shows "Start the server to see usage" in the Usage card
 - [ ] Performance: Task Manager shows one `powershell.exe` child of Blockhost while a server runs and none after all servers stop
+- [ ] Auto-restart: with the switch on (Settings → Behavior), ending the server's java.exe in Task Manager shows "Restarting in Ns…" in the header, then the server starts again
+- [ ] Auto-restart: "Cancel restart" during the countdown leaves the server stopped; after 3 crashes in 10 minutes a toast says it gave up
+- [ ] Auto-restart: with the switch off, a killed server stays crashed; a normal Stop never triggers a restart
+- [ ] Appearance: the tab after Config shows a live multiplayer-list preview; choosing a PNG, JPG or WebP icon crops it to 64×64 in the preview
+- [ ] Appearance: after saving, the icon shows in the page header, server tabs, dashboard and All servers cards; the server folder has `server-icon.png`
+- [ ] Appearance: coloring the MOTD with the color and format buttons updates the preview; the counter stops at /59; after saving, `server.properties` has `motd` with `§` codes
+- [ ] Import: "Import" on All servers and "Import server" in the sidebar open the import page; picking an existing Paper folder shows its detected type, version, port and EULA
+- [ ] Import: after reviewing the name, type, version and RAM, Import adds the server in place (nothing copied) and Start reaches Running
 - [ ] Uninstall via Windows Settings removes the app (server folders remain)
 
 ## Mods & plugins (multi-source)
