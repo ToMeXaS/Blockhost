@@ -138,4 +138,47 @@ describe('inspectServerDir', () => {
     const dir = await mk({ 'server.jar': 'x' }, 'My Server!')
     expect((await inspectServerDir(dir)).name).toBe('My Server')
   })
+
+  it('does not warn about the type for a vanilla jar with version.json and a versions folder', async () => {
+    const dir = await mk({
+      'server.jar': await jar('1.21.4'),
+      'versions/1.21.4/server-1.21.4.jar': 'x'
+    })
+    expect((await inspectServerDir(dir)).warnings).toEqual([])
+  })
+
+  it('reports an accurate warning for a loader install that cannot be launched', async () => {
+    const dir = await mk({ 'libraries/net/minecraftforge/forge/1.20.1-47.3.0/a.txt': '' })
+    const res = await inspectServerDir(dir)
+    expect(res).toMatchObject({ type: null, launch: null })
+    expect(res.warnings).toEqual([
+      'Found a Forge install but no run.bat or server jar to start it.'
+    ])
+  })
+
+  it('rejects versions that are not Minecraft versions', async () => {
+    const dir = await mk({ 'server.jar': await jar('..'), 'versions/foo/a.jar': 'x' })
+    const res = await inspectServerDir(dir)
+    expect(res.mcVersion).toBeNull()
+    expect(res.warnings).toContain("Couldn't tell the Minecraft version. Pick it below.")
+  })
+
+  it('matches root file names case-insensitively', async () => {
+    const dir = await mk({ 'Server.jar': await jar('1.21.4'), 'Other.jar': 'x' })
+    expect(await inspectServerDir(dir)).toMatchObject({
+      type: 'vanilla',
+      mcVersion: '1.21.4',
+      launch: { args: ['-jar', 'Server.jar'] }
+    })
+  })
+
+  it('picks the highest loader version folder', async () => {
+    const dir = await mk({
+      'run.bat':
+        'java @user_jvm_args.txt @libraries/net/minecraftforge/forge/1.20.1-47.3.0/win_args.txt %*',
+      'libraries/net/minecraftforge/forge/1.12.2-14.23.5/a.txt': '',
+      'libraries/net/minecraftforge/forge/1.20.1-47.3.0/a.txt': ''
+    })
+    expect((await inspectServerDir(dir)).mcVersion).toBe('1.20.1')
+  })
 })

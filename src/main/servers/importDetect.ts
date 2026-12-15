@@ -4,11 +4,16 @@ import type { ImportInspection, LaunchSpec, ServerType } from '../../shared/type
 import { resolveLaunchSpec } from '../providers/modloader'
 import { neoForgeToMc } from '../providers/neoforge'
 import { pathExists } from '../util/fs'
-import { compareMcVersions } from '../util/mcVersion'
+import { compareMcVersions, parseMcVersion } from '../util/mcVersion'
 import { readZipText } from '../util/zip'
 import { readPropertiesFile } from './properties'
 
 const VERSION_RE = /^[\w.+-]+$/
+
+/** The on-disk name of `name` in `files`, matched case-insensitively. */
+function findFile(files: string[], name: string): string | undefined {
+  return files.find((f) => f.toLowerCase() === name)
+}
 
 /** Directory entry names, or [] if the folder can't be read. */
 async function list(path: string): Promise<string[]> {
@@ -28,7 +33,7 @@ async function readText(path: string): Promise<string> {
 }
 
 function validVersion(v: string | null | undefined): string | null {
-  return v && VERSION_RE.test(v) ? v : null
+  return v && VERSION_RE.test(v) && parseMcVersion(v) !== null ? v : null
 }
 
 function sanitizeName(dir: string): string {
@@ -75,13 +80,23 @@ interface Detected {
   mcVersion: string | null
   launch: LaunchSpec | null
   vanillaGuess?: boolean
+  loader?: string
 }
 
 async function detectNeoForge(dir: string, runBat: string): Promise<Detected | null> {
   const folders = await list(join(dir, 'libraries', 'net', 'neoforged', 'neoforge'))
   if (!/net\/neoforged/i.test(runBat) && folders.length === 0) return null
-  const mc = folders.map((v) => neoForgeToMc(v)).find((v) => v !== null) ?? null
-  return { type: 'neoforge', mcVersion: validVersion(mc), launch: await launchOf(dir) }
+  const mc = folders
+    .map((v) => validVersion(neoForgeToMc(v)))
+    .filter((v): v is string => v !== null)
+    .sort(compareMcVersions)
+    .at(-1)
+  return {
+    type: 'neoforge',
+    mcVersion: mc ?? null,
+    launch: await launchOf(dir),
+    loader: 'NeoForge'
+  }
 }
 
 async function detectForge(dir: string, runBat: string, files: string[]): Promise<Detected | null> {
@@ -89,13 +104,21 @@ async function detectForge(dir: string, runBat: string, files: string[]): Promis
   const jar = files.find((f) => /^forge-.+\.jar$/i.test(f) && !/installer|shim/i.test(f))
   if (!/net\/minecraftforge/i.test(runBat) && folders.length === 0 && !jar) return null
   let mc: string | null = null
-  const folder = folders.find((f) => f.includes('-'))
+  const folder = folders
+    .filter((f) => f.includes('-') && validVersion(f.split('-')[0]))
+    .sort((a, b) => compareMcVersions(a.split('-')[0], b.split('-')[0]))
+    .at(-1)
   if (folder) mc = folder.split('-')[0]
   else if (jar) mc = /^forge-(\d[\w.]*?)-/i.exec(jar)?.[1] ?? null
-  return { type: 'forge', mcVersion: validVersion(mc), launch: await launchOf(dir) }
+  return {
+    type: 'forge',
+    mcVersion: validVersion(mc),
+    launch: await launchOf(dir),
+    loader: 'Forge'
+  }
 }
 
-async function fabricVersion(dir: string): Promise<string | null> {
+async function fabricVersion(dir: string, serverJar: string): Promise<string | null> {
   const root = join(dir, '.fabric', 'server')
   const names: string[] = []
   for (const name of await list(root)) {
@@ -106,11 +129,12 @@ async function fabricVersion(dir: string): Promise<string | null> {
     const v = validVersion(/minecraft-?(\d[\w.-]*?)(?:-server)?\.jar$/i.exec(name)?.[1])
     if (v) return v
   }
-  return jarVersion(join(dir, 'server.jar'))
+  return jarVersion(join(dir, serverJar))
 }
 
 function pickJar(files: string[]): string | null {
-  if (files.includes('server.jar')) return 'server.jar'
+  const server = findFile(files, 'server.jar')
+  if (server) return server
   const jars = files.filter((f) => /\.jar$/i.test(f) && !/installer/i.test(f))
   return jars.length === 1 ? jars[0] : null
 }
@@ -126,10 +150,10 @@ async function detectJarServer(dir: string, files: string[]): Promise<Detected> 
   if (!jar) return { type: null, mcVersion: null, launch: null }
 
   let type: ServerType | null = null
-  if (await pathExists(join(dir, 'purpur.yml'))) type = 'purpur'
+  if (findFile(files, 'purpur.yml')) type = 'purpur'
   else if (
-    (await pathExists(join(dir, 'config', 'paper-global.yml'))) ||
-    (await pathExists(join(dir, 'paper.yml')))
+    findFile(files, 'paper.yml') ||
+    (await pathExists(join(dir, 'config', 'paper-global.yml')))
   )
     type = 'paper'
   else if (/^purpur/i.test(jar)) type = 'purpur'
@@ -142,29 +166,31 @@ async function detectJarServer(dir: string, files: string[]): Promise<Detected> 
       .find((v) => v !== null)
     mcVersion = cached ?? null
   }
-  const fromJar = mcVersion ? null : await jarVersion(join(dir, jar))
-  mcVersion = mcVersion ?? fromJar
+  const hasVersionJson = (await readZipText(join(dir, jar), 'version.json')) !== null
+  mcVersion = mcVersion ?? (await jarVersion(join(dir, jar)))
 
   return {
     type: type ?? 'vanilla',
     mcVersion,
     launch: { args: ['-jar', jar] },
-    vanillaGuess: type === null && fromJar === null
+    vanillaGuess: type === null && !hasVersionJson
   }
 }
 
 async function detect(dir: string): Promise<Detected> {
   const files = await list(dir)
-  const runBat = await readText(join(dir, 'run.bat'))
+  const runBatName = findFile(files, 'run.bat')
+  const runBat = runBatName ? await readText(join(dir, runBatName)) : ''
   const neo = await detectNeoForge(dir, runBat)
   if (neo) return neo
   const forge = await detectForge(dir, runBat, files)
   if (forge) return forge
-  if (files.includes('fabric-server-launch.jar')) {
+  const fabricJar = findFile(files, 'fabric-server-launch.jar')
+  if (fabricJar) {
     return {
       type: 'fabric',
-      mcVersion: await fabricVersion(dir),
-      launch: { args: ['-jar', 'fabric-server-launch.jar'] }
+      mcVersion: await fabricVersion(dir, findFile(files, 'server.jar') ?? 'server.jar'),
+      launch: { args: ['-jar', fabricJar] }
     }
   }
   return detectJarServer(dir, files)
@@ -174,7 +200,12 @@ async function detect(dir: string): Promise<Detected> {
 export async function inspectServerDir(dir: string): Promise<ImportInspection> {
   const found = await detect(dir)
   const warnings: string[] = []
-  if (!found.launch) warnings.push('No server jar was found in this folder.')
+  if (!found.launch)
+    warnings.push(
+      found.loader
+        ? `Found a ${found.loader} install but no run.bat or server jar to start it.`
+        : 'No server jar was found in this folder.'
+    )
   else {
     if (found.mcVersion === null)
       warnings.push("Couldn't tell the Minecraft version. Pick it below.")
