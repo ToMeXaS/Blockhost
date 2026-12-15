@@ -166,7 +166,7 @@ export function ServerCard({
           ) : (
             <>
               <span>
-                {online}/{maxPlayers ?? '—'} players online
+                {online}/{maxPlayers ?? '—'}
               </span>
               <EditButton label="Change max players" onClick={() => setEditing('players')} />
             </>
