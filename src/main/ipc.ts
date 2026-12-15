@@ -18,6 +18,7 @@ import {
   contentSearchSchema,
   createServerSchema,
   httpsUrlSchema,
+  iconDataSchema,
   idSchema,
   playerNameSchema,
   javaMajorSchema,
@@ -29,6 +30,7 @@ import {
   versionIdSchema,
   versionSchema
 } from './schemas'
+import { readIcon, writeIcon } from './servers/icon'
 import type { Services } from './services'
 import { scanWorlds } from './worlds/scan'
 
@@ -127,6 +129,10 @@ export function registerIpc(
     'servers:writeConfigFile',
     z.tuple([idSchema, configFileIdSchema, configChangeSchema]),
     (id, fileId, change) => servers.writeConfigFile(id, fileId, change)
+  )
+  handle('servers:getIcon', z.tuple([idSchema]), (id) => readIcon(servers.dir(id)))
+  handle('servers:setIcon', z.tuple([idSchema, iconDataSchema]), (id, data) =>
+    writeIcon(servers.dir(id), data)
   )
   handle('servers:openFolder', z.tuple([idSchema]), async (id) => {
     const error = await shell.openPath(servers.dir(id))

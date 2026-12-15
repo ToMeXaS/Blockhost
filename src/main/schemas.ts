@@ -178,3 +178,9 @@ export const restoreAsNewSchema = z.strictObject({
   dir: dirSchema,
   port: portSchema
 })
+
+export const iconDataSchema = z
+  .string()
+  .max(400_000)
+  .regex(/^[A-Za-z0-9+/]*={0,2}$/)
+  .nullable()

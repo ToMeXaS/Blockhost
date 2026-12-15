@@ -20,13 +20,13 @@ function delay(ms: number): Promise<void> {
  */
 export async function writeFileAtomic(
   file: string,
-  data: string,
+  data: string | Buffer,
   fsOps: { rename?: typeof rename } = {}
 ): Promise<void> {
   const renameFn = fsOps.rename ?? rename
   await mkdir(dirname(file), { recursive: true })
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`
-  await writeFile(tmp, data, 'utf8')
+  await writeFile(tmp, data)
 
   for (let attempt = 1; attempt <= MAX_RENAME_ATTEMPTS; attempt++) {
     try {
@@ -39,7 +39,7 @@ export async function writeFileAtomic(
       }
       if (attempt === MAX_RENAME_ATTEMPTS) {
         try {
-          await writeFile(file, data, 'utf8')
+          await writeFile(file, data)
         } catch (writeErr) {
           await rm(tmp, { force: true })
           throw writeErr

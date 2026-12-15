@@ -35,6 +35,8 @@ export const INVOKE_CHANNELS = [
   'servers:readConfigFile',
   'servers:writeConfigFile',
   'servers:openFolder',
+  'servers:getIcon',
+  'servers:setIcon',
   'players:get',
   'players:kick',
   'stats:get',

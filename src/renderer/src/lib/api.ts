@@ -88,6 +88,8 @@ export const api = {
   writeConfigFile: (id: string, fileId: ConfigFileId, change: ConfigFileChange) =>
     call<void>('servers:writeConfigFile', id, fileId, change),
   openFolder: (id: string) => call<void>('servers:openFolder', id),
+  getIcon: (id: string) => call<string | null>('servers:getIcon', id),
+  setIcon: (id: string, base64: string | null) => call<void>('servers:setIcon', id, base64),
   getPlayers: (id: string) => call<OnlinePlayers>('players:get', id),
   autoRestartState: (id: string) => call<AutoRestartEvent>('servers:autoRestartState', id),
   cancelAutoRestart: (id: string) => call<void>('servers:cancelAutoRestart', id),
