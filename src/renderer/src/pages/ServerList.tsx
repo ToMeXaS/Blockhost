@@ -41,29 +41,29 @@ function ServerCard({
       }}
       className="cursor-pointer space-y-4 rounded-card border border-border bg-panel p-5 transition-colors hover:border-border-strong"
     >
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <ServerIcon serverId={server.id} size={40} />
-          <div className="min-w-0">
-            <h2 className="truncate text-[15px] font-semibold">{server.name}</h2>
-            <p className="mt-0.5 truncate font-mono text-xs text-muted">
-              {SERVER_TYPE_LABELS[server.type]} {server.mcVersion}
-            </p>
-          </div>
+      <div className="flex min-w-0 items-center gap-3">
+        <ServerIcon serverId={server.id} size={40} />
+        <div className="min-w-0">
+          <h2 className="truncate text-[15px] font-semibold">{server.name}</h2>
+          <p className="mt-0.5 truncate font-mono text-xs text-muted">
+            {SERVER_TYPE_LABELS[server.type]} {server.mcVersion}
+          </p>
         </div>
-        {ready ? (
-          <StatusPill status={server.status} />
-        ) : (
-          <Badge tone={server.installState === 'failed' ? 'danger' : 'warn'}>
-            {server.installState === 'installing' ? 'Installing…' : 'Install failed'}
-          </Badge>
-        )}
       </div>
       <div className="flex items-center justify-between gap-3">
-        <p className="font-mono text-xs text-faint">
-          :{server.port} · {formatRam(server.ramMb)}
-          {server.status === 'running' && ` · ${online.length} online`}
-        </p>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          {ready ? (
+            <StatusPill status={server.status} />
+          ) : (
+            <Badge tone={server.installState === 'failed' ? 'danger' : 'warn'}>
+              {server.installState === 'installing' ? 'Installing…' : 'Install failed'}
+            </Badge>
+          )}
+          <p className="whitespace-nowrap font-mono text-xs text-faint">
+            :{server.port} · {formatRam(server.ramMb)}
+            {server.status === 'running' && ` · ${online.length} online`}
+          </p>
+        </div>
         {ready && (
           <Button
             size="sm"
