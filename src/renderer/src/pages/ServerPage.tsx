@@ -22,7 +22,6 @@ import { useMaxPlayers } from '../hooks/useMaxPlayers'
 import { api, ApiCallError, errorMessage } from '../lib/api'
 import { formatRam, serverAddress } from '../lib/format'
 import { tabSectionsFor, type Section } from '../lib/routes'
-import { AppearanceSection } from './sections/AppearanceSection'
 import { BackupsSection } from './sections/BackupsSection'
 import { ConnectSection } from './sections/ConnectSection'
 import { ContentSection } from './sections/ContentSection'
@@ -308,16 +307,14 @@ export function ServerPage(props: Props) {
               {section === 'properties' && (
                 <PropertiesSection server={server} onChanged={changed} />
               )}
-              {section === 'appearance' && (
-                <AppearanceSection
+              {section === 'settings' && (
+                <SettingsSection
                   server={server}
                   online={online}
                   maxPlayers={maxPlayers}
                   onChanged={changed}
+                  onDeleted={onDeleted}
                 />
-              )}
-              {section === 'settings' && (
-                <SettingsSection server={server} onChanged={changed} onDeleted={onDeleted} />
               )}
               {section === 'backups' && <BackupsSection server={server} onChanged={changed} />}
               {section === 'connect' && <ConnectSection server={server} onChanged={changed} />}

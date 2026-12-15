@@ -1,14 +1,7 @@
 import { CONTENT_LABELS, type ServerType } from '../../../shared/types'
 
 export type Section =
-  | 'overview'
-  | 'console'
-  | 'content'
-  | 'properties'
-  | 'appearance'
-  | 'backups'
-  | 'connect'
-  | 'settings'
+  'overview' | 'console' | 'content' | 'properties' | 'backups' | 'connect' | 'settings'
 
 export interface SectionInfo {
   id: Section
@@ -20,7 +13,6 @@ const ORDER: Section[] = [
   'console',
   'content',
   'properties',
-  'appearance',
   'backups',
   'connect',
   'settings'
@@ -30,7 +22,6 @@ const LABELS: Record<Exclude<Section, 'content'>, string> = {
   overview: 'Dashboard',
   console: 'Console',
   properties: 'Config',
-  appearance: 'Appearance',
   backups: 'Backups',
   connect: 'Connect',
   settings: 'Settings'
@@ -45,13 +36,7 @@ export function sectionsFor(type: ServerType): SectionInfo[] {
   })
 }
 
-const TAB_SECTIONS = new Set<Section>([
-  'overview',
-  'console',
-  'content',
-  'properties',
-  'appearance'
-])
+const TAB_SECTIONS = new Set<Section>(['overview', 'console', 'content', 'properties'])
 
 /** The server's primary views, shown in the tab bar under its title. */
 export function tabSectionsFor(type: ServerType): SectionInfo[] {

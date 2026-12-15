@@ -5,6 +5,7 @@ import {
   type ServerView,
   type SystemInfo
 } from '../../../../shared/types'
+import { ServerListingCard } from '../../components/ServerListingCard'
 import { useToast } from '../../components/Toaster'
 import { Button, Card, Field, inputClass, Switch } from '../../components/ui'
 import { api, errorMessage } from '../../lib/api'
@@ -12,11 +13,13 @@ import { formatBytes, formatRam, maxRamMb } from '../../lib/format'
 
 interface Props {
   server: ServerView
+  online: string[]
+  maxPlayers: number | null
   onChanged: () => void
   onDeleted: () => void
 }
 
-export function SettingsSection({ server, onChanged, onDeleted }: Props) {
+export function SettingsSection({ server, online, maxPlayers, onChanged, onDeleted }: Props) {
   const toast = useToast()
   const [sys, setSys] = useState<SystemInfo | null>(null)
   const [ramMb, setRamMb] = useState(server.ramMb)
@@ -106,6 +109,13 @@ export function SettingsSection({ server, onChanged, onDeleted }: Props) {
 
   return (
     <div className="space-y-4">
+      <ServerListingCard
+        server={server}
+        online={online}
+        maxPlayers={maxPlayers}
+        onChanged={onChanged}
+      />
+
       <Card title="Behavior">
         <div className="flex items-start justify-between gap-4">
           <div>
