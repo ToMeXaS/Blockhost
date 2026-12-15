@@ -19,6 +19,7 @@ import {
   createServerSchema,
   httpsUrlSchema,
   iconDataSchema,
+  importServerSchema,
   idSchema,
   playerNameSchema,
   javaMajorSchema,
@@ -67,6 +68,7 @@ export function registerIpc(
     servers,
     crashWatcher,
     installer,
+    importer,
     providers,
     javaManager,
     http,
@@ -97,6 +99,19 @@ export function registerIpc(
 
   handle('servers:list', z.tuple([]), () => servers.list())
   handle('servers:create', z.tuple([createServerSchema]), (input) => servers.create(input))
+  handle('servers:pickImportDir', z.tuple([]), async () => {
+    const dir = await openDialog({
+      title: 'Choose your server folder',
+      properties: ['openDirectory']
+    })
+    if (!dir) return null
+    importer.approve(dir)
+    return importer.inspect(dir)
+  })
+  handle('servers:import', z.tuple([importServerSchema]), async (input) => {
+    const rec = await importer.import(input)
+    return servers.list().find((s) => s.id === rec.id)
+  })
   handle('servers:retryInstall', z.tuple([idSchema]), (id) => servers.retryInstall(id))
   handle('servers:update', z.tuple([idSchema, serverPatchSchema]), (id, patch) =>
     servers.update(id, patch)

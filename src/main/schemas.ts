@@ -64,6 +64,15 @@ export const createServerSchema = z.object({
   eulaAccepted: z.literal(true)
 })
 
+export const importServerSchema = z.strictObject({
+  dir: dirSchema,
+  name: nameSchema,
+  type: serverTypeSchema,
+  mcVersion: versionSchema,
+  ramMb: ramSchema,
+  eulaAccepted: z.boolean()
+})
+
 export const jvmArgSchema = z
   .string()
   .max(200)

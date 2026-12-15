@@ -17,6 +17,8 @@ export const INVOKE_CHANNELS = [
   'providers:listBuilds',
   'servers:list',
   'servers:create',
+  'servers:pickImportDir',
+  'servers:import',
   'servers:retryInstall',
   'servers:update',
   'servers:remove',

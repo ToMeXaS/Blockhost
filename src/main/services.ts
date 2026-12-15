@@ -21,6 +21,7 @@ import { createProviders } from './providers'
 import type { ServerProvider } from './providers/types'
 import { createMojangJavaLookup } from './providers/vanilla'
 import { CrashWatcher } from './servers/crashWatcher'
+import { ServerImporter } from './servers/importer'
 import { ServerInstaller } from './servers/installer'
 import { defaultSpawn, killTree, ProcessManager } from './servers/process'
 import { ServerService } from './servers/service'
@@ -42,6 +43,7 @@ export interface Services {
   providers: Record<ServerType, ServerProvider>
   javaManager: JavaManager
   installer: ServerInstaller
+  importer: ServerImporter
   processes: ProcessManager
   servers: ServerService
   crashWatcher: CrashWatcher
@@ -88,6 +90,7 @@ export async function createServices(opts: {
     java,
     emit: (progress) => send('install:progress', progress)
   })
+  const importer = new ServerImporter({ store })
   const processes = new ProcessManager({
     spawn: defaultSpawn,
     kill: killTree,
@@ -205,6 +208,7 @@ export async function createServices(opts: {
     providers,
     javaManager,
     installer,
+    importer,
     processes,
     servers,
     crashWatcher,

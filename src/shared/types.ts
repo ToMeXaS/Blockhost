@@ -83,6 +83,15 @@ export interface CreateServerInput {
   eulaAccepted: boolean
 }
 
+export interface ImportServerInput {
+  dir: string
+  name: string
+  type: ServerType
+  mcVersion: string
+  ramMb: number
+  eulaAccepted: boolean
+}
+
 export interface ServerPatch {
   name?: string
   ramMb?: number

@@ -21,6 +21,8 @@ import type {
   ContentUpdateAllResult,
   ContentVersionView,
   CreateServerInput,
+  ImportInspection,
+  ImportServerInput,
   DiskUsage,
   InstalledContentList,
   NetInfo,
@@ -68,6 +70,8 @@ export const api = {
 
   listServers: () => call<ServerView[]>('servers:list'),
   createServer: (input: CreateServerInput) => call<ServerView>('servers:create', input),
+  pickImportDir: () => call<ImportInspection | null>('servers:pickImportDir'),
+  importServer: (input: ImportServerInput) => call<ServerView>('servers:import', input),
   retryInstall: (id: string) => call<ServerView>('servers:retryInstall', id),
   updateServer: (id: string, patch: ServerPatch) => call<UpdateResult>('servers:update', id, patch),
   removeServer: (id: string, keepFiles: boolean, deleteBackups = false) =>

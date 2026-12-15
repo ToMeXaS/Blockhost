@@ -32,10 +32,15 @@ function withSep(path: string): string {
 }
 
 /** True if `a` and `b` are the same folder, or one is nested inside the other. */
-const overlapsPath = (a: string, b: string): boolean => {
+export function overlapsPath(a: string, b: string): boolean {
   const normA = withSep(a).toLowerCase()
   const normB = withSep(b).toLowerCase()
   return normA === normB || normA.startsWith(normB) || normB.startsWith(normA)
+}
+
+/** The eula.txt Blockhost writes once the user has accepted the Minecraft EULA. */
+export function eulaText(now: Date): string {
+  return `# Accepted in Blockhost on ${now.toISOString()} (https://aka.ms/MinecraftEULA)\neula=true\n`
 }
 
 export class ServerInstaller {
@@ -137,10 +142,7 @@ export class ServerInstaller {
       })
 
       report('config', 'Writing eula.txt and server.properties…')
-      await writeFile(
-        join(rec.dir, 'eula.txt'),
-        `# Accepted in Blockhost on ${new Date().toISOString()} (https://aka.ms/MinecraftEULA)\neula=true\n`
-      )
+      await writeFile(join(rec.dir, 'eula.txt'), eulaText(new Date()))
       const hasMotd = (await readPropertiesFile(rec.dir)).some((e) => e.key === 'motd')
       await updateProperties(rec.dir, {
         'server-port': String(rec.port),
