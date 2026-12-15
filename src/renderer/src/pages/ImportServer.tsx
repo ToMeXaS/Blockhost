@@ -95,7 +95,9 @@ export function ImportServer({ servers, onCancel, onCreated, onOpen }: Props) {
     ? "We couldn't find the version. Enter the one this server runs, e.g. 1.21.4."
     : !VERSION_PATTERN.test(trimmedVersion)
       ? 'Use only letters, numbers, dots and dashes, e.g. 1.21.4.'
-      : null
+      : !/^\d+(?:\.\d+)*/.test(trimmedVersion)
+        ? 'Enter a Minecraft version like 1.21.4.'
+        : null
   const eulaOk = inspection?.eulaAccepted || eula
   const canImport = importable && !nameError && !!type && !versionError && eulaOk && !importing
 
@@ -166,7 +168,7 @@ export function ImportServer({ servers, onCancel, onCreated, onOpen }: Props) {
               )}
             </Notice>
             {pickError && <ErrorText>{pickError}</ErrorText>}
-            <Button variant="primary" disabled={picking} onClick={() => void pick()}>
+            <Button variant="primary" disabled={picking || importing} onClick={() => void pick()}>
               {picking ? 'Opening…' : 'Choose another folder…'}
             </Button>
           </div>
@@ -181,7 +183,9 @@ export function ImportServer({ servers, onCancel, onCreated, onOpen }: Props) {
           <div className="space-y-5">
             <div className="flex items-start justify-between gap-3">
               <p className="min-w-0 break-all font-mono text-[13px] text-muted">{inspection.dir}</p>
-              <TextLink onClick={() => void pick()}>Change…</TextLink>
+              <TextLink disabled={picking || importing} onClick={() => void pick()}>
+                Change…
+              </TextLink>
             </div>
             {pickError && <ErrorText>{pickError}</ErrorText>}
 
@@ -242,7 +246,7 @@ export function ImportServer({ servers, onCancel, onCreated, onOpen }: Props) {
 
             <Field
               label="Port"
-              hint="From server.properties. You can change it later under Properties."
+              hint="From server.properties. You can change it later under Config."
             >
               <p className="font-mono text-sm text-text-2">{inspection.port}</p>
             </Field>

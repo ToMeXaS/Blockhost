@@ -417,12 +417,21 @@ export function Avatar({ name, size = 28 }: { name: string; size?: number }) {
   )
 }
 
-export function TextLink({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+export function TextLink({
+  onClick,
+  disabled,
+  children
+}: {
+  onClick: () => void
+  disabled?: boolean
+  children: ReactNode
+}) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="text-[13px] font-medium text-link hover:underline"
+      disabled={disabled}
+      className="text-[13px] font-medium text-link hover:underline disabled:cursor-not-allowed disabled:opacity-50 disabled:no-underline"
     >
       {children}
     </button>

@@ -90,7 +90,7 @@ export async function createServices(opts: {
     java,
     emit: (progress) => send('install:progress', progress)
   })
-  const importer = new ServerImporter({ store })
+  const importer = new ServerImporter({ store, reservedDirs: { serversDir, dataDir } })
   const processes = new ProcessManager({
     spawn: defaultSpawn,
     kill: killTree,

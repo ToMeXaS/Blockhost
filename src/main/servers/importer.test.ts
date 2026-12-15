@@ -29,6 +29,7 @@ async function setup(opts: { jar?: boolean; eula?: boolean } = {}) {
   if (opts.eula) await writeFile(join(dir, 'eula.txt'), 'eula=true\n')
   const importer = new ServerImporter({
     store,
+    reservedDirs: { serversDir: join(root, 'MinecraftServers'), dataDir: join(root, 'Blockhost') },
     newId: () => ID,
     now: () => new Date('2026-12-15T12:00:00Z')
   })
@@ -75,6 +76,30 @@ describe('ServerImporter', () => {
     await store.add(existing(join(dir, 'sub')))
     importer.approve(dir)
     await expect(importer.inspect(dir)).rejects.toMatchObject({ code: 'DIR_IN_USE' })
+  })
+
+  it("rejects Blockhost's own folders but allows a server folder inside the servers folder", async () => {
+    const { importer, root, input } = await setup()
+    const serversDir = join(root, 'MinecraftServers')
+    const dataDir = join(root, 'Blockhost')
+    const inside = join(serversDir, 'mine')
+    const dataInside = join(dataDir, 'cache')
+    for (const d of [inside, dataInside]) await mkdir(d, { recursive: true })
+    for (const d of [serversDir, dataDir, dataInside, root, inside]) importer.approve(d)
+    for (const d of [serversDir, dataDir, dataInside, root]) {
+      await expect(importer.inspect(d)).rejects.toMatchObject({ code: 'DIR_RESERVED' })
+    }
+    await expect(importer.inspect(inside)).resolves.toMatchObject({ dir: inside })
+    expect(input.dir).not.toBe(inside)
+  })
+
+  it('rejects a typed version that is not a Minecraft version', async () => {
+    const { importer, dir, input } = await setup()
+    importer.approve(dir)
+    await expect(importer.import({ ...input, mcVersion: 'latest' })).rejects.toMatchObject({
+      code: 'VERSION_INVALID',
+      message: 'Enter a Minecraft version like 1.21.4.'
+    })
   })
 
   it('rejects a folder with no jar', async () => {
