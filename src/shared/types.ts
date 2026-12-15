@@ -23,6 +23,20 @@ export interface LaunchSpec {
   args: string[]
 }
 
+export interface ImportInspection {
+  dir: string
+  /** Folder base name, sanitized to name characters, max 48. */
+  name: string
+  type: ServerType | null
+  mcVersion: string | null
+  /** server-port or 25565. */
+  port: number
+  eulaAccepted: boolean
+  launch: LaunchSpec | null
+  /** Things the user should double-check before importing. */
+  warnings: string[]
+}
+
 export type InstallState = 'installing' | 'ready' | 'failed'
 export type ServerStatus = 'stopped' | 'starting' | 'running' | 'stopping' | 'crashed'
 

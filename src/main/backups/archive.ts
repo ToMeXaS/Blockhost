@@ -3,7 +3,7 @@ import { lstat, mkdir, readdir, rename, rm } from 'node:fs/promises'
 import { dirname, join, resolve, sep } from 'node:path'
 import { Transform, type Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import yauzl from 'yauzl'
+import type yauzl from 'yauzl'
 import yazl from 'yazl'
 import { z } from 'zod'
 import type { BackupMeta } from '../../shared/types'
@@ -17,6 +17,7 @@ import {
   serverTypeSchema,
   versionSchema
 } from '../schemas'
+import { eachEntry, openEntry, openZip } from '../util/zip'
 
 export const META_FILE = 'blockhost-backup.json'
 
@@ -130,52 +131,6 @@ export async function zipFolder(
     await rm(partial, { force: true })
     throw err
   }
-}
-
-function openZip(path: string): Promise<yauzl.ZipFile> {
-  return new Promise((resolvePromise, reject) => {
-    yauzl.open(path, { lazyEntries: true, autoClose: false }, (err, zip) =>
-      err || !zip ? reject(err ?? new Error('Could not open zip')) : resolvePromise(zip)
-    )
-  })
-}
-
-async function* eachEntry(zip: yauzl.ZipFile): AsyncGenerator<yauzl.Entry> {
-  for (;;) {
-    const entry = await new Promise<yauzl.Entry | null>((resolvePromise, reject) => {
-      const cleanup = (): void => {
-        zip.off('entry', onEntry)
-        zip.off('end', onEnd)
-        zip.off('error', onError)
-      }
-      const onEntry = (e: yauzl.Entry): void => {
-        cleanup()
-        resolvePromise(e)
-      }
-      const onEnd = (): void => {
-        cleanup()
-        resolvePromise(null)
-      }
-      const onError = (err: Error): void => {
-        cleanup()
-        reject(err)
-      }
-      zip.on('entry', onEntry)
-      zip.on('end', onEnd)
-      zip.on('error', onError)
-      zip.readEntry()
-    })
-    if (!entry) return
-    yield entry
-  }
-}
-
-function openEntry(zip: yauzl.ZipFile, entry: yauzl.Entry): Promise<Readable> {
-  return new Promise((resolvePromise, reject) => {
-    zip.openReadStream(entry, (err, stream) =>
-      err || !stream ? reject(err ?? new Error('Could not read zip entry')) : resolvePromise(stream)
-    )
-  })
 }
 
 /** Extracts `zipPath` into `destDir`, skipping the metadata file. */
