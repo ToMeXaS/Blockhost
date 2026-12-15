@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { SERVER_TYPE_LABELS, type ServerView } from '../../../shared/types'
+import { useStopConfirm } from '../components/ConfirmDialog'
 import { ConsolePanel } from '../components/ConsolePanel'
 import { HeaderArt } from '../components/HeaderArt'
 import {
@@ -56,6 +57,7 @@ export function ServerPage(props: Props) {
     props
   const toast = useToast()
   const autoRestart = useAutoRestart(server.id)
+  const stopConfirm = useStopConfirm()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [missingJava, setMissingJava] = useState<number | null>(null)
@@ -181,7 +183,14 @@ export function ServerPage(props: Props) {
                 <>
                   <Button
                     disabled={busy || server.status !== 'running'}
-                    onClick={() => void run(() => api.restart(server.id))}
+                    onClick={() =>
+                      stopConfirm.confirm(
+                        server,
+                        online.length,
+                        'restart',
+                        () => void run(() => api.restart(server.id))
+                      )
+                    }
                   >
                     <RestartIcon className="h-4 w-4" />
                     Restart
@@ -189,7 +198,14 @@ export function ServerPage(props: Props) {
                   <Button
                     variant="danger"
                     disabled={busy}
-                    onClick={() => void run(() => api.stop(server.id))}
+                    onClick={() =>
+                      stopConfirm.confirm(
+                        server,
+                        online.length,
+                        'stop',
+                        () => void run(() => api.stop(server.id))
+                      )
+                    }
                   >
                     <PowerIcon className="h-4 w-4" />
                     Stop server

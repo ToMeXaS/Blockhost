@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { SERVER_TYPE_LABELS, type ServerView } from '../../../shared/types'
+import { useStopConfirm } from '../components/ConfirmDialog'
 import { Logo, PlusIcon } from '../components/icons'
 import { ServerIcon } from '../components/ServerIcon'
 import { useToast } from '../components/Toaster'
@@ -26,7 +27,7 @@ function ServerCard({
   server: ServerView
   busy: boolean
   onOpen: () => void
-  onToggle: () => void
+  onToggle: (onlineCount: number) => void
 }) {
   const online = useOnlinePlayers(server.id, server.status)
   const ready = server.installState === 'ready'
@@ -70,7 +71,7 @@ function ServerCard({
             disabled={busy || server.status === 'stopping'}
             onClick={(e) => {
               e.stopPropagation()
-              onToggle()
+              onToggle(online.length)
             }}
           >
             {isUp(server) ? 'Stop' : 'Start'}
@@ -84,6 +85,7 @@ function ServerCard({
 export function ServerList({ servers, loaded, onOpen, onNew }: Props) {
   const toast = useToast()
   const [busyId, setBusyId] = useState<string | null>(null)
+  const stopConfirm = useStopConfirm()
 
   async function toggle(server: ServerView) {
     setBusyId(server.id)
@@ -131,10 +133,15 @@ export function ServerList({ servers, loaded, onOpen, onNew }: Props) {
             server={server}
             busy={busyId === server.id}
             onOpen={() => onOpen(server.id)}
-            onToggle={() => void toggle(server)}
+            onToggle={(onlineCount) =>
+              isUp(server)
+                ? stopConfirm.confirm(server, onlineCount, 'stop', () => void toggle(server))
+                : void toggle(server)
+            }
           />
         ))}
       </div>
+      {stopConfirm.dialog}
     </div>
   )
 }
