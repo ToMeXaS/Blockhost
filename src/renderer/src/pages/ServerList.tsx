@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { SERVER_TYPE_LABELS, type ServerView } from '../../../shared/types'
 import { Logo, PlusIcon } from '../components/icons'
+import { ServerIcon } from '../components/ServerIcon'
 import { useToast } from '../components/Toaster'
 import { Badge, Button, pageClass, StatusPill } from '../components/ui'
 import { useOnlinePlayers } from '../hooks/useOnlinePlayers'
@@ -39,12 +40,15 @@ function ServerCard({
       }}
       className="cursor-pointer space-y-4 rounded-card border border-border bg-panel p-5 transition-colors hover:border-border-strong"
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="truncate text-[15px] font-semibold">{server.name}</h2>
-          <p className="mt-0.5 font-mono text-xs text-muted">
-            {SERVER_TYPE_LABELS[server.type]} {server.mcVersion}
-          </p>
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <ServerIcon serverId={server.id} size={40} />
+          <div className="min-w-0">
+            <h2 className="truncate text-[15px] font-semibold">{server.name}</h2>
+            <p className="mt-0.5 truncate font-mono text-xs text-muted">
+              {SERVER_TYPE_LABELS[server.type]} {server.mcVersion}
+            </p>
+          </div>
         </div>
         {ready ? (
           <StatusPill status={server.status} />

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { ServerView } from '../../../shared/types'
 import { STATUS_DOT } from '../lib/format'
 import { CloseIcon, PlusIcon } from './icons'
+import { ServerIcon } from './ServerIcon'
 
 export function ServerTabs({
   tabs,
@@ -56,6 +57,7 @@ export function ServerTabs({
               }`}
             >
               <span className={`h-2 w-2 shrink-0 rounded-full ${STATUS_DOT[s.status]}`} />
+              <ServerIcon serverId={s.id} size={16} />
               <span className="truncate">{s.name}</span>
               <button
                 type="button"

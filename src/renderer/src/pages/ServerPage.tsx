@@ -13,6 +13,7 @@ import {
   TagIcon
 } from '../components/icons'
 import { InstallPanel } from '../components/InstallPanel'
+import { ServerIcon } from '../components/ServerIcon'
 import { TabBar } from '../components/TabBar'
 import { useToast } from '../components/Toaster'
 import { Badge, Button, ErrorText, Menu, pageClass, StatusPill } from '../components/ui'
@@ -123,32 +124,35 @@ export function ServerPage(props: Props) {
           <ArrowLeftIcon className="h-4 w-4" />
           All servers
         </button>
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0">
-            <div className="flex items-center gap-3">
-              <h1 className="truncate text-[30px] font-bold leading-tight tracking-tight">
-                {server.name}
-              </h1>
-              {ready ? (
-                <>
-                  <StatusPill status={server.status} />
-                  {server.status === 'crashed' && autoRestart.restartAt !== null && (
-                    <Badge tone="warn">Restarting in {autoRestart.secondsLeft}s…</Badge>
-                  )}
-                </>
-              ) : (
-                <Badge tone={server.installState === 'failed' ? 'danger' : 'warn'}>
-                  {server.installState === 'failed' ? 'Install failed' : 'Installing…'}
-                </Badge>
-              )}
-            </div>
-            <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-[13px] text-text-2">
-              <Fact icon={<CubeIcon />}>{SERVER_TYPE_LABELS[server.type]}</Fact>
-              <Fact icon={<PlayersIcon />}>
-                {online.length}/{maxPlayers ?? '—'} players
-              </Fact>
-              <Fact icon={<TagIcon />}>{server.mcVersion}</Fact>
-              <Fact icon={<ChipIcon />}>{formatRam(server.ramMb)}</Fact>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-4">
+            <ServerIcon serverId={server.id} size={56} />
+            <div className="min-w-0">
+              <div className="flex items-center gap-3">
+                <h1 className="truncate text-[30px] font-bold leading-tight tracking-tight">
+                  {server.name}
+                </h1>
+                {ready ? (
+                  <>
+                    <StatusPill status={server.status} />
+                    {server.status === 'crashed' && autoRestart.restartAt !== null && (
+                      <Badge tone="warn">Restarting in {autoRestart.secondsLeft}s…</Badge>
+                    )}
+                  </>
+                ) : (
+                  <Badge tone={server.installState === 'failed' ? 'danger' : 'warn'}>
+                    {server.installState === 'failed' ? 'Install failed' : 'Installing…'}
+                  </Badge>
+                )}
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-[13px] text-text-2">
+                <Fact icon={<CubeIcon />}>{SERVER_TYPE_LABELS[server.type]}</Fact>
+                <Fact icon={<PlayersIcon />}>
+                  {online.length}/{maxPlayers ?? '—'} players
+                </Fact>
+                <Fact icon={<TagIcon />}>{server.mcVersion}</Fact>
+                <Fact icon={<ChipIcon />}>{formatRam(server.ramMb)}</Fact>
+              </div>
             </div>
           </div>
 

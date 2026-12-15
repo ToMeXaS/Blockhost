@@ -3,7 +3,8 @@ import { SERVER_TYPE_LABELS, type ServerView } from '../../../shared/types'
 import { api, errorMessage } from '../lib/api'
 import { withProperty } from '../lib/dashboard'
 import { formatRam, javaLabel, serverAddress } from '../lib/format'
-import { Logo, PencilIcon } from './icons'
+import { PencilIcon } from './icons'
+import { ServerIcon } from './ServerIcon'
 import { useToast } from './Toaster'
 import { Button, inputClass, StatusPill } from './ui'
 
@@ -125,9 +126,7 @@ export function ServerCard({
       <h2 className="mb-4 text-[15px] font-semibold text-text">Server</h2>
       <div className="mb-3 flex items-center gap-3 rounded-card bg-panel-2 p-4">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-btn bg-[#2f5d2c]">
-            <Logo className="h-6 w-6" />
-          </span>
+          <ServerIcon serverId={server.id} size={44} />
           <span className="min-w-0">
             <span className="block truncate font-semibold text-text">
               {SERVER_TYPE_LABELS[server.type]} {server.mcVersion}
