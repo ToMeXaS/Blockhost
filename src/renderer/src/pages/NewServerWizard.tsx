@@ -3,15 +3,17 @@ import {
   SERVER_TYPES,
   SERVER_TYPE_LABELS,
   TYPES_WITH_BUILDS,
+  type ImportInspection,
   type ServerType,
   type ServerView,
   type SystemInfo,
   type VersionInfo
 } from '../../../shared/types'
 import { EulaCheckbox } from '../components/EulaCheckbox'
+import { ImportFolderPicker } from '../components/ImportFolderPicker'
 import { InstallPanel } from '../components/InstallPanel'
 import { RamField } from '../components/RamField'
-import { Button, Card, ErrorText, Field, inputClass } from '../components/ui'
+import { Button, Card, ErrorText, Field, inputClass, Segmented } from '../components/ui'
 import { useToast } from '../components/Toaster'
 import { api, errorMessage } from '../lib/api'
 import { defaultRamMb, TYPE_BLURB } from '../lib/format'
@@ -26,6 +28,11 @@ interface Props {
 
 const STEP_TITLES = ['Type & version', 'Settings', 'Install']
 
+type Source = 'new' | 'existing'
+
+/** Same characters the main process accepts for a version. */
+const VERSION_PATTERN = /^[\w.+-]+$/
+
 function firstFreePort(servers: ServerView[]): number {
   const used = new Set(servers.map((s) => s.port))
   let port = 25565
@@ -36,10 +43,16 @@ function firstFreePort(servers: ServerView[]): number {
 export function NewServerWizard({ servers, onCancel, onCreated, onOpen }: Props) {
   const toast = useToast()
   const [step, setStep] = useState<1 | 2 | 3>(1)
+  const [source, setSource] = useState<Source>('new')
+  const [inspection, setInspection] = useState<ImportInspection | null>(null)
+  const [picking, setPicking] = useState(false)
+  const [pickError, setPickError] = useState<string | null>(null)
   const [sys, setSys] = useState<SystemInfo | null>(null)
-  const [type, setType] = useState<ServerType>('paper')
+  // Only null while importing a folder whose type couldn't be detected.
+  const [type, setType] = useState<ServerType | null>('paper')
   const [versions, setVersions] = useState<VersionInfo[]>([])
   const [versionsLoading, setVersionsLoading] = useState(false)
+  const [versionsFailed, setVersionsFailed] = useState(false)
   const [showSnapshots, setShowSnapshots] = useState(false)
   const [version, setVersion] = useState('')
   const [builds, setBuilds] = useState<VersionInfo[]>([])
@@ -67,20 +80,27 @@ export function NewServerWizard({ servers, onCancel, onCreated, onOpen }: Props)
   }, [])
 
   useEffect(() => {
-    let cancelled = false
-    setVersionsLoading(true)
+    const importing = source === 'existing'
     setVersions([])
-    setVersion('')
+    setVersionsFailed(false)
+    // An imported server keeps the version found in its folder; otherwise the user picks one.
+    setVersion(importing ? (inspection?.mcVersion ?? '') : '')
     setError(null)
+    setVersionsLoading(!!type)
+    if (!type) return
+    let cancelled = false
     api
       .listVersions(type)
       .then((list) => {
         if (cancelled) return
         setVersions(list)
-        setVersion(list.find((v) => v.stable)?.id ?? list[0]?.id ?? '')
+        if (!importing) setVersion(list.find((v) => v.stable)?.id ?? list[0]?.id ?? '')
       })
       .catch((err) => {
-        if (!cancelled) setError(errorMessage(err))
+        if (cancelled) return
+        // When importing, the list is only a convenience; the version can be typed instead.
+        if (importing) setVersionsFailed(true)
+        else setError(errorMessage(err))
       })
       .finally(() => {
         if (!cancelled) setVersionsLoading(false)
@@ -88,12 +108,12 @@ export function NewServerWizard({ servers, onCancel, onCreated, onOpen }: Props)
     return () => {
       cancelled = true
     }
-  }, [type])
+  }, [type, source, inspection])
 
   useEffect(() => {
     setBuilds([])
     setBuild('')
-    if (!version || !TYPES_WITH_BUILDS.includes(type)) return
+    if (source === 'existing' || !type || !version || !TYPES_WITH_BUILDS.includes(type)) return
     let cancelled = false
     api
       .listBuilds(type, version)
@@ -106,10 +126,10 @@ export function NewServerWizard({ servers, onCancel, onCreated, onOpen }: Props)
     return () => {
       cancelled = true
     }
-  }, [type, version])
+  }, [type, version, source])
 
   useEffect(() => {
-    if (!nameTouched && version) setName(`${SERVER_TYPE_LABELS[type]} ${version}`)
+    if (!nameTouched && type && version) setName(`${SERVER_TYPE_LABELS[type]} ${version}`)
   }, [type, version, nameTouched])
 
   useEffect(() => {
@@ -124,10 +144,14 @@ export function NewServerWizard({ servers, onCancel, onCreated, onOpen }: Props)
     return () => clearTimeout(timer)
   }, [port])
 
-  const visibleVersions = useMemo(
-    () => versions.filter((v) => showSnapshots || v.stable),
-    [versions, showSnapshots]
-  )
+  const visibleVersions = useMemo(() => {
+    const list = versions.filter((v) => showSnapshots || v.stable)
+    // Keep the version found in an imported folder selectable even if the list hides or lacks it.
+    const detected = source === 'existing' ? inspection?.mcVersion : null
+    return detected && !list.some((v) => v.id === detected)
+      ? [{ id: detected, stable: true }, ...list]
+      : list
+  }, [versions, showSnapshots, source, inspection])
   const trimmedName = name.trim()
   const dir = `${parentDir.replace(/[\\/]+$/, '')}\\${trimmedName}`
   const nameError = serverNameError(name, servers)
@@ -144,12 +168,65 @@ export function NewServerWizard({ servers, onCancel, onCreated, onOpen }: Props)
           : 'Checking…'
   const canCreate = !nameError && portValid && eula && !!parentDir && !!version && !creating
 
+  const importMode = source === 'existing'
+  const importable = inspection !== null && inspection.launch !== null
+  const trimmedVersion = version.trim()
+  const versionError =
+    importMode &&
+    trimmedVersion &&
+    (!VERSION_PATTERN.test(trimmedVersion) || !/^\d+(?:\.\d+)*/.test(trimmedVersion))
+      ? 'Enter a Minecraft version like 1.21.4.'
+      : null
+  // Offline, the version list can't load; let the user type the version instead.
+  const typeVersion = importMode && versionsFailed
+  const canNext = importMode ? importable && !!type && !!trimmedVersion && !versionError : !!version
+  const canImport =
+    importable &&
+    !!type &&
+    !nameError &&
+    !!trimmedVersion &&
+    !versionError &&
+    (inspection.eulaAccepted || eula) &&
+    !creating
+  const stepTitles = importMode ? STEP_TITLES.slice(0, 2) : STEP_TITLES
+
+  function chooseSource(next: Source) {
+    if (next === source) return
+    setSource(next)
+    setInspection(null)
+    setPickError(null)
+    setEula(false)
+    if (next === 'new') {
+      setNameTouched(false)
+      setType((t) => t ?? 'paper')
+    }
+  }
+
+  async function pickImportFolder() {
+    setPicking(true)
+    setPickError(null)
+    try {
+      const result = await api.pickImportDir()
+      if (!result) return
+      setInspection(result)
+      setType(result.type)
+      setName(result.name)
+      setNameTouched(true)
+      setEula(false)
+    } catch (err) {
+      setPickError(errorMessage(err))
+    } finally {
+      setPicking(false)
+    }
+  }
+
   async function pickFolder() {
     const picked = await api.pickFolder()
     if (picked) setParentDir(picked)
   }
 
   async function create() {
+    if (!type) return
     setCreating(true)
     try {
       const server = await api.createServer({
@@ -172,6 +249,26 @@ export function NewServerWizard({ servers, onCancel, onCreated, onOpen }: Props)
     }
   }
 
+  async function runImport() {
+    if (!inspection || !type) return
+    setCreating(true)
+    try {
+      const server = await api.importServer({
+        dir: inspection.dir,
+        name: trimmedName,
+        type,
+        mcVersion: trimmedVersion,
+        ramMb,
+        eulaAccepted: eula || inspection.eulaAccepted
+      })
+      onCreated()
+      onOpen(server.id)
+    } catch (err) {
+      toast.error(errorMessage(err))
+      setCreating(false)
+    }
+  }
+
   return (
     <div className="mx-auto w-full max-w-[720px] space-y-6 px-8 py-7">
       <div className="flex items-center justify-between gap-4">
@@ -184,7 +281,7 @@ export function NewServerWizard({ servers, onCancel, onCreated, onOpen }: Props)
       </div>
 
       <ol className="flex items-center gap-2 text-[13px]">
-        {STEP_TITLES.map((title, i) => {
+        {stepTitles.map((title, i) => {
           const n = i + 1
           const circleClass =
             n === step
@@ -212,71 +309,130 @@ export function NewServerWizard({ servers, onCancel, onCreated, onOpen }: Props)
       {step === 1 && (
         <Card>
           <div className="space-y-5">
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {SERVER_TYPES.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  aria-pressed={t === type}
-                  onClick={() => setType(t)}
-                  className={`rounded-btn border p-3 text-left ${
-                    t === type
-                      ? 'border-accent bg-ok-bg/40'
-                      : 'border-border-strong bg-sidebar hover:border-muted'
-                  }`}
-                >
-                  <div className="text-sm font-semibold text-text">{SERVER_TYPE_LABELS[t]}</div>
-                  <div className="mt-1 text-xs text-muted">{TYPE_BLURB[t]}</div>
-                </button>
-              ))}
-            </div>
+            <Segmented
+              label="Source"
+              options={[
+                { value: 'new', label: 'New server' },
+                { value: 'existing', label: 'Existing folder' }
+              ]}
+              value={source}
+              onChange={chooseSource}
+            />
 
-            <Field label="Minecraft version">
-              <select
-                className={inputClass}
-                value={version}
-                disabled={versionsLoading}
-                onChange={(e) => setVersion(e.target.value)}
-              >
-                {versionsLoading && <option value="">Loading…</option>}
-                {visibleVersions.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.id}
-                    {v.stable ? '' : ' (snapshot / beta)'}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <label className="flex items-center gap-2 text-sm text-muted">
-              <input
-                type="checkbox"
-                className="accent-accent"
-                checked={showSnapshots}
-                onChange={(e) => setShowSnapshots(e.target.checked)}
+            {importMode && (
+              <ImportFolderPicker
+                inspection={inspection}
+                picking={picking}
+                error={pickError}
+                onPick={() => void pickImportFolder()}
               />
-              Show snapshots and pre-releases
-            </label>
+            )}
 
-            {TYPES_WITH_BUILDS.includes(type) && (
-              <Field label="Build">
-                <select
-                  className={inputClass}
-                  value={build}
-                  onChange={(e) => setBuild(e.target.value)}
+            {(!importMode || importable) && (
+              <>
+                <Field
+                  label="Server type"
+                  hint={
+                    importMode && !type
+                      ? "We couldn't tell what type this server is. Pick one."
+                      : undefined
+                  }
                 >
-                  <option value="">Latest stable (recommended)</option>
-                  {builds.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      #{b.id}
-                      {b.stable ? '' : ' (experimental)'}
-                    </option>
-                  ))}
-                </select>
-              </Field>
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {SERVER_TYPES.map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        aria-pressed={t === type}
+                        onClick={() => setType(t)}
+                        className={`rounded-btn border p-3 text-left ${
+                          t === type
+                            ? 'border-accent bg-ok-bg/40'
+                            : 'border-border-strong bg-sidebar hover:border-muted'
+                        }`}
+                      >
+                        <div className="text-sm font-semibold text-text">
+                          {SERVER_TYPE_LABELS[t]}
+                        </div>
+                        <div className="mt-1 text-xs text-muted">{TYPE_BLURB[t]}</div>
+                      </button>
+                    ))}
+                  </div>
+                </Field>
+
+                <Field
+                  label="Minecraft version"
+                  hint={
+                    versionError ??
+                    (importMode && inspection?.mcVersion && version === inspection.mcVersion
+                      ? 'Found in the server folder.'
+                      : undefined)
+                  }
+                >
+                  {typeVersion ? (
+                    <input
+                      className={`${inputClass} font-mono`}
+                      value={version}
+                      maxLength={64}
+                      placeholder="1.21.4"
+                      onChange={(e) => setVersion(e.target.value)}
+                    />
+                  ) : (
+                    <select
+                      className={inputClass}
+                      value={version}
+                      disabled={versionsLoading || !type}
+                      onChange={(e) => setVersion(e.target.value)}
+                    >
+                      {versionsLoading && <option value="">Loading…</option>}
+                      {!versionsLoading && !version && (
+                        <option value="" disabled>
+                          {type ? 'Choose a version…' : 'Pick a server type first'}
+                        </option>
+                      )}
+                      {visibleVersions.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.id}
+                          {v.stable ? '' : ' (snapshot / beta)'}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </Field>
+                {!typeVersion && (
+                  <label className="flex items-center gap-2 text-sm text-muted">
+                    <input
+                      type="checkbox"
+                      className="accent-accent"
+                      checked={showSnapshots}
+                      onChange={(e) => setShowSnapshots(e.target.checked)}
+                    />
+                    Show snapshots and pre-releases
+                  </label>
+                )}
+
+                {!importMode && type && TYPES_WITH_BUILDS.includes(type) && (
+                  <Field label="Build">
+                    <select
+                      className={inputClass}
+                      value={build}
+                      onChange={(e) => setBuild(e.target.value)}
+                    >
+                      <option value="">Latest stable (recommended)</option>
+                      {builds.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          #{b.id}
+                          {b.stable ? '' : ' (experimental)'}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                )}
+              </>
             )}
 
             <div className="flex justify-end">
-              <Button variant="primary" disabled={!version} onClick={() => setStep(2)}>
+              <Button variant="primary" disabled={!canNext} onClick={() => setStep(2)}>
                 Next
               </Button>
             </div>
@@ -299,33 +455,61 @@ export function NewServerWizard({ servers, onCancel, onCreated, onOpen }: Props)
               />
             </Field>
 
-            <Field label="Folder" hint={`Files will be stored in ${dir}`}>
-              <div className="flex gap-2">
-                <input className={inputClass} value={parentDir} readOnly />
-                <Button onClick={() => void pickFolder()}>Change…</Button>
-              </div>
-            </Field>
+            {importMode && inspection ? (
+              <Field
+                label="Folder"
+                hint="Blockhost runs the server from here. Nothing is copied or moved."
+              >
+                <input className={`${inputClass} font-mono`} value={inspection.dir} readOnly />
+              </Field>
+            ) : (
+              <Field label="Folder" hint={`Files will be stored in ${dir}`}>
+                <div className="flex gap-2">
+                  <input className={inputClass} value={parentDir} readOnly />
+                  <Button onClick={() => void pickFolder()}>Change…</Button>
+                </div>
+              </Field>
+            )}
 
             <RamField ramMb={ramMb} totalRamMb={sys?.totalRamMb} onChange={setRamMb} />
 
-            <Field label="Port" hint={portHint}>
-              <input
-                type="number"
-                className={`${inputClass} font-mono`}
-                min={1}
-                max={65535}
-                value={port}
-                onChange={(e) => setPort(Number(e.target.value))}
-              />
-            </Field>
+            {importMode && inspection ? (
+              <Field
+                label="Port"
+                hint="From server.properties. You can change it later under Config."
+              >
+                <input className={`${inputClass} font-mono`} value={inspection.port} readOnly />
+              </Field>
+            ) : (
+              <Field label="Port" hint={portHint}>
+                <input
+                  type="number"
+                  className={`${inputClass} font-mono`}
+                  min={1}
+                  max={65535}
+                  value={port}
+                  onChange={(e) => setPort(Number(e.target.value))}
+                />
+              </Field>
+            )}
 
-            <EulaCheckbox checked={eula} onChange={setEula} />
+            {!(importMode && inspection?.eulaAccepted) && (
+              <EulaCheckbox checked={eula} onChange={setEula} />
+            )}
 
             <div className="flex justify-between">
-              <Button onClick={() => setStep(1)}>Back</Button>
-              <Button variant="primary" disabled={!canCreate} onClick={() => void create()}>
-                {creating ? 'Creating…' : 'Create server'}
+              <Button disabled={creating} onClick={() => setStep(1)}>
+                Back
               </Button>
+              {importMode ? (
+                <Button variant="primary" disabled={!canImport} onClick={() => void runImport()}>
+                  {creating ? 'Importing…' : 'Import server'}
+                </Button>
+              ) : (
+                <Button variant="primary" disabled={!canCreate} onClick={() => void create()}>
+                  {creating ? 'Creating…' : 'Create server'}
+                </Button>
+              )}
             </div>
           </div>
         </Card>

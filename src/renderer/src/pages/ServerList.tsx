@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { SERVER_TYPE_LABELS, type ServerView } from '../../../shared/types'
-import { ImportIcon, Logo, PlusIcon } from '../components/icons'
+import { Logo, PlusIcon } from '../components/icons'
 import { ServerIcon } from '../components/ServerIcon'
 import { useToast } from '../components/Toaster'
 import { Badge, Button, pageClass, StatusPill } from '../components/ui'
@@ -13,7 +13,6 @@ interface Props {
   loaded: boolean
   onOpen: (id: string) => void
   onNew: () => void
-  onImport: () => void
 }
 
 const isUp = (s: ServerView): boolean => s.status === 'running' || s.status === 'starting'
@@ -82,7 +81,7 @@ function ServerCard({
   )
 }
 
-export function ServerList({ servers, loaded, onOpen, onNew, onImport }: Props) {
+export function ServerList({ servers, loaded, onOpen, onNew }: Props) {
   const toast = useToast()
   const [busyId, setBusyId] = useState<string | null>(null)
 
@@ -107,30 +106,21 @@ export function ServerList({ servers, loaded, onOpen, onNew, onImport }: Props) 
             Every Minecraft server Blockhost runs on this PC.
           </p>
         </div>
-        <div className="flex gap-2">
-          <Button onClick={onImport}>
-            <ImportIcon className="h-4 w-4" />
-            Import
-          </Button>
-          <Button variant="primary" onClick={onNew}>
-            <PlusIcon className="h-4 w-4" />
-            New server
-          </Button>
-        </div>
+        <Button variant="primary" onClick={onNew}>
+          <PlusIcon className="h-4 w-4" />
+          New server
+        </Button>
       </div>
 
       {loaded && servers.length === 0 && (
         <div className="mx-auto max-w-md space-y-4 rounded-card border border-border bg-panel p-10 text-center">
           <Logo className="mx-auto h-10 w-10" />
           <p className="text-sm text-muted">
-            No servers yet. Create one in a few clicks, or import one you already have.
+            No servers yet. Create one in a few clicks, or use a server folder you already have.
           </p>
-          <div className="flex flex-wrap justify-center gap-2">
-            <Button variant="primary" onClick={onNew}>
-              Create your first server
-            </Button>
-            <Button onClick={onImport}>Import an existing server</Button>
-          </div>
+          <Button variant="primary" onClick={onNew}>
+            Create your first server
+          </Button>
         </div>
       )}
 

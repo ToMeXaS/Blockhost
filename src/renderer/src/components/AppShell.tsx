@@ -2,15 +2,7 @@ import type { ReactNode } from 'react'
 import type { ServerView } from '../../../shared/types'
 import { sidebarSectionsFor, type Section } from '../lib/routes'
 import { DiskUsagePanel } from './DiskUsagePanel'
-import {
-  BackupsIcon,
-  ConnectIcon,
-  ImportIcon,
-  Logo,
-  PlusIcon,
-  ServersIcon,
-  SettingsIcon
-} from './icons'
+import { BackupsIcon, ConnectIcon, Logo, PlusIcon, ServersIcon, SettingsIcon } from './icons'
 import { UpdateCard, UpdateReadyButton } from './UpdateCard'
 
 const SECTION_ICONS: Partial<Record<Section, ReactNode>> = {
@@ -20,14 +12,13 @@ const SECTION_ICONS: Partial<Record<Section, ReactNode>> = {
 }
 
 interface Props {
-  active: 'list' | 'new' | 'import' | 'server'
+  active: 'list' | 'new' | 'server'
   current?: ServerView
   section?: Section
   offline: boolean
   onSection: (section: Section) => void
   onAllServers: () => void
   onNewServer: () => void
-  onImportServer: () => void
   children: ReactNode
 }
 
@@ -77,7 +68,6 @@ export function AppShell({
   onSection,
   onAllServers,
   onNewServer,
-  onImportServer,
   children
 }: Props) {
   return (
@@ -114,12 +104,6 @@ export function AppShell({
               label="New server"
               active={active === 'new'}
               onClick={onNewServer}
-            />
-            <NavItem
-              icon={<ImportIcon />}
-              label="Import server"
-              active={active === 'import'}
-              onClick={onImportServer}
             />
           </NavGroup>
           {current && section && (

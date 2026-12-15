@@ -9,16 +9,11 @@ import { useServers } from './hooks/useServers'
 import { api } from './lib/api'
 import { closeTab, cycleTab, openTab, parseTabs, pruneTabs, TABS_STORAGE_KEY } from './lib/tabs'
 import { resolveSection, type Section } from './lib/routes'
-import { ImportServer } from './pages/ImportServer'
 import { NewServerWizard } from './pages/NewServerWizard'
 import { ServerList } from './pages/ServerList'
 import { ServerPage } from './pages/ServerPage'
 
-type Route =
-  | { name: 'list' }
-  | { name: 'new' }
-  | { name: 'import' }
-  | { name: 'server'; id: string; section: Section }
+type Route = { name: 'list' } | { name: 'new' } | { name: 'server'; id: string; section: Section }
 
 export default function App() {
   const { servers, loaded, error, refresh } = useServers()
@@ -74,7 +69,6 @@ export default function App() {
 
   const goList = () => setRoute({ name: 'list' })
   const goNew = () => setRoute({ name: 'new' })
-  const goImport = () => setRoute({ name: 'import' })
   const openServer = (id: string) => {
     setTabs((t) => openTab(t, id))
     const server = servers.find((s) => s.id === id)
@@ -116,7 +110,6 @@ export default function App() {
       onSection={setSection}
       onAllServers={goList}
       onNewServer={goNew}
-      onImportServer={goImport}
     >
       <ServerTabs
         tabs={tabs}
@@ -133,28 +126,12 @@ export default function App() {
       )}
       {route.name === 'list' && (
         <div className="min-h-0 flex-1 overflow-auto">
-          <ServerList
-            servers={servers}
-            loaded={loaded}
-            onOpen={openServer}
-            onNew={goNew}
-            onImport={goImport}
-          />
+          <ServerList servers={servers} loaded={loaded} onOpen={openServer} onNew={goNew} />
         </div>
       )}
       {route.name === 'new' && (
         <div className="min-h-0 flex-1 overflow-auto">
           <NewServerWizard
-            servers={servers}
-            onCancel={goList}
-            onCreated={() => void refresh()}
-            onOpen={openServer}
-          />
-        </div>
-      )}
-      {route.name === 'import' && (
-        <div className="min-h-0 flex-1 overflow-auto">
-          <ImportServer
             servers={servers}
             onCancel={goList}
             onCreated={() => void refresh()}

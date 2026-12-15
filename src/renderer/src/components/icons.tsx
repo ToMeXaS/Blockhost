@@ -64,14 +64,6 @@ export const PlusIcon = (p: IconProps) => (
   </Icon>
 )
 
-export const ImportIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M12 4v11" />
-    <path d="m7 10 5 5 5-5" />
-    <path d="M5 19h14" />
-  </Icon>
-)
-
 export const ChevronDownIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="m6 9 6 6 6-6" />
