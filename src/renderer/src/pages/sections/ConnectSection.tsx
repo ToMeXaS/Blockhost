@@ -1,6 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { NetInfo, ServerView, TunnelState, TunnelStatus } from '../../../../shared/types'
-import { Badge, Button, Card, ErrorText, Notice, Switch } from '../../components/ui'
+import { Badge, Button, Card, ErrorText, Notice, Switch, TextLink } from '../../components/ui'
+import { UpnpCard } from '../../components/UpnpCard'
+import { useUpnpStatus } from '../../hooks/useUpnpStatus'
 import { CheckIcon, ChevronDownIcon, CopyIcon } from '../../components/icons'
 import { useToast } from '../../components/Toaster'
 import { api, ApiCallError, errorMessage } from '../../lib/api'
@@ -84,6 +86,9 @@ function TunnelCard({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const shared = server.tunnel?.enabled ?? false
+  const [upnp] = useUpnpStatus(server.id, `${server.upnp}:${server.status}`)
+  const [showAnyway, setShowAnyway] = useState(false)
+  const collapsed = (server.upnp ?? false) && upnp?.state === 'open' && !showAnyway
 
   const refreshAccount = () => {
     api
@@ -258,9 +263,20 @@ function TunnelCard({
     )
   }
 
+  if (collapsed) {
+    return (
+      <Card title="Or use a playit.gg tunnel">
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm text-muted">Not needed while your router port is open.</p>
+          <TextLink onClick={() => setShowAnyway(true)}>Show</TextLink>
+        </div>
+      </Card>
+    )
+  }
+
   return (
     <Card
-      title="Invite friends over the internet"
+      title="Or use a playit.gg tunnel"
       description="Through a free playit.gg account, so friends can join without port forwarding."
       actions={badge && <Badge tone={badge.tone}>{badge.label}</Badge>}
     >
@@ -336,19 +352,32 @@ export function ConnectSection({
     <AddressRow key={address} address={address} {...copyProps(address)} />
   )
 
+  const tunnelRef = useRef<HTMLDivElement>(null)
+
   const loading = <p className="text-sm text-faint">Loading…</p>
 
   return (
     <div className="space-y-4 pb-6">
       {error && <ErrorText>{error}</ErrorText>}
 
-      <TunnelCard
+      <UpnpCard
         server={server}
         onChanged={onChanged}
-        heroAddress={(address, dim) => (
-          <HeroAddress address={address} dim={dim} {...copyProps(address)} />
-        )}
+        heroAddress={(address) => <HeroAddress address={address} {...copyProps(address)} />}
+        onUsePlayit={() =>
+          tunnelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        }
       />
+
+      <div ref={tunnelRef}>
+        <TunnelCard
+          server={server}
+          onChanged={onChanged}
+          heroAddress={(address, dim) => (
+            <HeroAddress address={address} dim={dim} {...copyProps(address)} />
+          )}
+        />
+      </div>
 
       <div className="grid gap-4 min-[800px]:grid-cols-2">
         <Card title="This PC" description="Join from Minecraft on this computer.">
@@ -375,7 +404,7 @@ export function ConnectSection({
           <div>
             <h2 className="text-[15px] font-semibold text-text">Port forwarding</h2>
             <p className="mt-0.5 text-[13px] text-muted">
-              Advanced: let friends join on your own public IP instead of playit.gg.
+              Advanced: forward the port by hand if UPnP doesn&apos;t work on your router.
             </p>
           </div>
           <ChevronDownIcon className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-180" />
