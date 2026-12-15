@@ -16,6 +16,9 @@ Run on a clean Windows 10/11 machine (no Java installed) using `dist/Blockhost-<
 - [ ] A second server on the same port shows "Port … is already in use" when started while the first runs
 - [ ] Closing the app with a running server shows the stop-and-quit dialog, and no java.exe remains
 - [ ] Disconnecting from the network still shows cached version lists with the offline banner
+- [ ] Connect tab: turning on "Open on your router (UPnP)" and starting the server shows "Open" and an address; the playit.gg card collapses to "Not needed while your router port is open."
+- [ ] Stopping the server closes the router port (check the router's page if possible) and the card goes back to "Start the server to open the port."
+- [ ] On a CGNAT or no-router network, the warning shows "Use playit.gg instead", which scrolls to the playit.gg card
 - [ ] Connect tab: "Link playit.gg account" opens playit.gg in the browser; accepting there shows the sharing switch in Blockhost
 - [ ] Sharing a running Paper server downloads the agent once, shows "Connecting…" then an address; a client on a different network (e.g. phone hotspot) joins with that address
 - [ ] Stopping the server greys the address; starting it again shows the same address
