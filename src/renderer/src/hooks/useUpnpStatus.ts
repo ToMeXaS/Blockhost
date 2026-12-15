@@ -9,8 +9,9 @@ export function useUpnpStatus(
 ): [UpnpStatus | null, (status: UpnpStatus) => void] {
   const [status, setStatus] = useState<UpnpStatus | null>(null)
 
+  useEffect(() => setStatus(null), [serverId])
+
   useEffect(() => {
-    setStatus(null)
     let alive = true
     api
       .upnpStatus(serverId)

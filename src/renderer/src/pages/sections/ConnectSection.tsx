@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { NetInfo, ServerView, TunnelState, TunnelStatus } from '../../../../shared/types'
+import type {
+  NetInfo,
+  ServerView,
+  UpnpStatus,
+  TunnelState,
+  TunnelStatus
+} from '../../../../shared/types'
 import { Badge, Button, Card, ErrorText, Notice, Switch, TextLink } from '../../components/ui'
 import { UpnpCard } from '../../components/UpnpCard'
 import { useUpnpStatus } from '../../hooks/useUpnpStatus'
@@ -72,10 +78,12 @@ function HeroAddress({
 
 function TunnelCard({
   server,
+  upnp,
   onChanged,
   heroAddress
 }: {
   server: ServerView
+  upnp: UpnpStatus | null
   onChanged: () => void
   heroAddress: (address: string, dim?: boolean) => ReactNode
 }) {
@@ -86,9 +94,9 @@ function TunnelCard({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const shared = server.tunnel?.enabled ?? false
-  const [upnp] = useUpnpStatus(server.id, `${server.upnp}:${server.status}`)
   const [showAnyway, setShowAnyway] = useState(false)
-  const collapsed = (server.upnp ?? false) && upnp?.state === 'open' && !showAnyway
+  const collapsed =
+    (server.upnp ?? false) && upnp?.state === 'open' && !!upnp.address && !showAnyway
 
   const refreshAccount = () => {
     api
@@ -352,6 +360,7 @@ export function ConnectSection({
     <AddressRow key={address} address={address} {...copyProps(address)} />
   )
 
+  const [upnp, setUpnp] = useUpnpStatus(server.id, `${server.upnp === true}:${server.status}`)
   const tunnelRef = useRef<HTMLDivElement>(null)
 
   const loading = <p className="text-sm text-faint">Loading…</p>
@@ -362,6 +371,8 @@ export function ConnectSection({
 
       <UpnpCard
         server={server}
+        status={upnp}
+        setStatus={setUpnp}
         onChanged={onChanged}
         heroAddress={(address) => <HeroAddress address={address} {...copyProps(address)} />}
         onUsePlayit={() =>
@@ -372,6 +383,7 @@ export function ConnectSection({
       <div ref={tunnelRef}>
         <TunnelCard
           server={server}
+          upnp={upnp}
           onChanged={onChanged}
           heroAddress={(address, dim) => (
             <HeroAddress address={address} dim={dim} {...copyProps(address)} />

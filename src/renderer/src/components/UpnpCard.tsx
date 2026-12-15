@@ -1,17 +1,20 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import type { ServerView } from '../../../shared/types'
+import type { ServerView, UpnpStatus } from '../../../shared/types'
 import { api, errorMessage } from '../lib/api'
-import { useUpnpStatus } from '../hooks/useUpnpStatus'
 import { Badge, Button, Card, Notice, Switch } from './ui'
 import { useToast } from './Toaster'
 
 export function UpnpCard({
   server,
+  status,
+  setStatus,
   onChanged,
   heroAddress,
   onUsePlayit
 }: {
   server: ServerView
+  status: UpnpStatus | null
+  setStatus: (status: UpnpStatus) => void
   onChanged: () => void
   heroAddress: (address: string) => ReactNode
   onUsePlayit: () => void
@@ -19,7 +22,6 @@ export function UpnpCard({
   const toast = useToast()
   const [enabled, setEnabled] = useState(server.upnp ?? false)
   const [busy, setBusy] = useState(false)
-  const [status, setStatus] = useUpnpStatus(server.id, `${server.upnp}:${server.status}`)
 
   useEffect(() => setEnabled(server.upnp ?? false), [server.upnp])
 
@@ -56,7 +58,7 @@ export function UpnpCard({
           {status.message ?? 'Start the server to open the port.'}
         </p>
       )
-    } else if (status.state === 'opening') {
+    } else if (status.state === 'opening' || (status.state === 'open' && !status.address)) {
       body = <p className="text-sm text-muted">Opening port {server.port} on your router…</p>
     } else if (status.state === 'open' && status.address) {
       body = (
