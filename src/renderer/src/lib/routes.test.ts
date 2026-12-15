@@ -7,6 +7,7 @@ describe('sectionsFor', () => {
       'overview',
       'console',
       'properties',
+      'appearance',
       'backups',
       'connect',
       'settings'
@@ -24,6 +25,7 @@ describe('sectionsFor', () => {
       'Console',
       'Mods',
       'Config',
+      'Appearance',
       'Backups',
       'Connect',
       'Settings'
@@ -52,12 +54,15 @@ describe('section placement', () => {
       'Dashboard',
       'Console',
       'Plugins',
-      'Config'
+      'Config',
+      'Appearance'
     ])
+    expect(tabSectionsFor('paper').at(-1)).toEqual({ id: 'appearance', label: 'Appearance' })
     expect(tabSectionsFor('vanilla').map((s) => s.id)).toEqual([
       'overview',
       'console',
-      'properties'
+      'properties',
+      'appearance'
     ])
   })
 
