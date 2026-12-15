@@ -80,6 +80,11 @@ describe('serverPatchSchema', () => {
     expect(serverPatchSchema.safeParse({ dailyRestart: { time: '23:59' } }).success).toBe(true)
   })
 
+  it('accepts the UPnP toggle', () => {
+    expect(serverPatchSchema.parse({ upnp: true })).toEqual({ upnp: true })
+    expect(serverPatchSchema.safeParse({ upnp: 'yes' }).success).toBe(false)
+  })
+
   it.each(['24:00', '4:00', 'ab:cd', '12:60'])('rejects daily restart time %s', (time) => {
     expect(serverPatchSchema.safeParse({ dailyRestart: { time } }).success).toBe(false)
   })

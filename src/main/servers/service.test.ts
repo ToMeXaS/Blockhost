@@ -166,6 +166,17 @@ describe('ServerService', () => {
     expect(cleared.server.dailyRestart).toBeUndefined()
   })
 
+  it('stores the UPnP toggle and reports the change', async () => {
+    const onUpdated = vi.fn()
+    const { service } = await setup({ onUpdated })
+    const on = await service.update(ID, { upnp: true })
+    expect(on.server.upnp).toBe(true)
+    expect(onUpdated).toHaveBeenCalledTimes(1)
+    const [before, after] = onUpdated.mock.calls[0]
+    expect(before.upnp).toBeUndefined()
+    expect(after.upnp).toBe(true)
+  })
+
   it('refuses to start an unfinished install', async () => {
     const { store, service } = await setup()
     await store.update(ID, { installState: 'failed' })

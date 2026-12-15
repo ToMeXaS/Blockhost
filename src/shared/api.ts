@@ -9,7 +9,8 @@ import type {
   ServerStatusEvent,
   StatsSampleEvent,
   TunnelStatus,
-  UpdateStatus
+  UpdateStatus,
+  UpnpStatus
 } from './types'
 
 export const INVOKE_CHANNELS = [
@@ -62,6 +63,9 @@ export const INVOKE_CHANNELS = [
   'tunnel:setShared',
   'tunnel:status',
   'tunnel:retry',
+  'upnp:status',
+  'upnp:setEnabled',
+  'upnp:retry',
   'content:sources',
   'content:search',
   'content:project',
@@ -100,6 +104,7 @@ export const EVENT_CHANNELS = [
   'backup:progress',
   'backups:changed',
   'tunnel:status',
+  'upnp:status',
   'install:progress',
   'net:offline',
   'update:status',
@@ -118,6 +123,7 @@ export interface EventPayloads {
   'backup:progress': BackupProgress
   'backups:changed': BackupsChangedEvent
   'tunnel:status': TunnelStatus
+  'upnp:status': UpnpStatus
   'install:progress': InstallProgress
   'net:offline': { url: string }
   'update:status': UpdateStatus

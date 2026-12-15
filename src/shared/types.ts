@@ -71,6 +71,8 @@ export interface ServerRecord {
   confirmStop?: boolean
   /** Registered from an existing folder instead of installed by Blockhost. */
   imported?: boolean
+  /** Open the port on the router with UPnP while running. Absent means off. */
+  upnp?: boolean
 }
 
 export const autoRestartEnabled = (rec: Pick<ServerRecord, 'autoRestart'>): boolean =>
@@ -120,6 +122,7 @@ export interface ServerPatch {
   dailyRestart?: { time: string } | null
   optimizedFlags?: boolean
   confirmStop?: boolean
+  upnp?: boolean
   backup?: BackupSettings
 }
 
@@ -293,6 +296,17 @@ export interface TunnelStatus {
   localAddress: string
   message?: string
   percent?: number
+}
+
+/** `waiting`: UPnP is on but the server isn't running. */
+export type UpnpState = 'off' | 'waiting' | 'opening' | 'open' | 'no-router' | 'cgnat' | 'error'
+
+export interface UpnpStatus {
+  serverId: string
+  state: UpnpState
+  /** Public `ip:port` while open. */
+  address?: string
+  message?: string
 }
 
 export interface PlayitAccountStatus {

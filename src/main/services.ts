@@ -15,7 +15,10 @@ import { JavaResolver } from './java/resolver'
 import { runJava } from './java/run'
 import { downloadFile } from './net/download'
 import { createHttpClient, type HttpClient } from './net/http'
+import { publicIp } from './net/ip'
 import { isPortFree } from './net/port'
+import { createUpnpTransport } from './net/upnp'
+import { UpnpService } from './net/upnpService'
 import { defaultWatch, PlayerService } from './players/service'
 import { createProviders } from './providers'
 import type { ServerProvider } from './providers/types'
@@ -52,6 +55,7 @@ export interface Services {
   restartScheduler: RestartScheduler
   players: PlayerService
   tunnels: TunnelService
+  upnp: UpnpService
   content: ContentService
   stats: StatsService
   backups: BackupService
@@ -106,6 +110,7 @@ export async function createServices(opts: {
       send('server:status', event)
       players.onStatus(event)
       tunnels.onServerStatus(event)
+      upnp.onServerStatus(event)
       stats.onStatus(event)
       crashWatcher.onStatus(event)
       crashNotifier.onStatus(event)
@@ -160,6 +165,13 @@ export async function createServices(opts: {
     agent: playitAgent,
     emit: (status) => send('tunnel:status', status)
   })
+  const upnp = new UpnpService({
+    transport: createUpnpTransport(),
+    store,
+    status: (id) => processes.status(id),
+    publicIp: () => publicIp(http),
+    emit: (status) => send('upnp:status', status)
+  })
   const content = new ContentService({
     store,
     processes,
@@ -195,8 +207,10 @@ export async function createServices(opts: {
     isPortFree: (port) => isPortFree(port),
     removeDir: (dir) => rm(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }),
     folderBytes,
+    onUpdated: (before, after) => upnp.onServerUpdated(before, after),
     onRemoved: (rec) => {
       tunnels.onServerRemoved(rec)
+      upnp.onServerRemoved(rec)
       crashWatcher.forget(rec.id)
     },
     cancelAutoRestart: (id) => crashWatcher.cancel(id),
@@ -241,6 +255,7 @@ export async function createServices(opts: {
     restartScheduler,
     players,
     tunnels,
+    upnp,
     content,
     stats,
     backups,

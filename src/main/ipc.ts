@@ -75,6 +75,7 @@ export function registerIpc(
     paths,
     players,
     tunnels,
+    upnp,
     content,
     stats,
     backups
@@ -208,6 +209,10 @@ export function registerIpc(
   )
   handle('tunnel:status', z.tuple([idSchema]), (id) => tunnels.status(id))
   handle('tunnel:retry', z.tuple([idSchema]), (id) => tunnels.retry(id))
+
+  handle('upnp:status', z.tuple([idSchema]), (id) => upnp.status(id))
+  handle('upnp:setEnabled', z.tuple([idSchema, z.boolean()]), (id, on) => upnp.setEnabled(id, on))
+  handle('upnp:retry', z.tuple([idSchema]), (id) => upnp.retry(id))
 
   handle('content:sources', z.tuple([idSchema]), (id) => content.sources(id))
   handle('content:search', z.tuple([idSchema, contentSearchSchema]), (id, req) =>

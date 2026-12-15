@@ -40,6 +40,8 @@ export interface ServerServiceDeps {
   isPortFree: (port: number) => Promise<boolean>
   removeDir: (dir: string) => Promise<void>
   folderBytes: (dir: string) => Promise<number>
+  /** Called after a patch is saved, with the record before and after. */
+  onUpdated?: (before: ServerRecord, after: ServerRecord) => void
   /** Called after a server has been removed from the store. */
   onRemoved?: (rec: ServerRecord) => void
   /** Drops a pending automatic restart; called on user stop, kill and delete. */
@@ -131,12 +133,14 @@ export class ServerService {
       ...(patch.startOnLaunch !== undefined ? { startOnLaunch: patch.startOnLaunch } : {}),
       ...(patch.optimizedFlags !== undefined ? { optimizedFlags: patch.optimizedFlags } : {}),
       ...(patch.confirmStop !== undefined ? { confirmStop: patch.confirmStop } : {}),
+      ...(patch.upnp !== undefined ? { upnp: patch.upnp } : {}),
       ...(patch.dailyRestart !== undefined
         ? { dailyRestart: patch.dailyRestart ?? undefined }
         : {}),
       javaPath,
       diskLimitMb
     })
+    this.deps.onUpdated?.(rec, updated)
     return { server: this.view(updated), ...(warning ? { warning } : {}) }
   }
 

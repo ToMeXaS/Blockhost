@@ -98,7 +98,8 @@ export const serverPatchSchema = z.strictObject({
     .nullable()
     .optional(),
   optimizedFlags: z.boolean().optional(),
-  confirmStop: z.boolean().optional()
+  confirmStop: z.boolean().optional(),
+  upnp: z.boolean().optional()
 })
 
 export const propertyEntriesSchema = z

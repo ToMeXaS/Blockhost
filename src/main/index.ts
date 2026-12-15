@@ -18,6 +18,7 @@ import { createServices, type Services } from './services'
 import { UpdateService } from './updater'
 
 const QUIT_STOP_TIMEOUT_MS = 60_000
+const UPNP_CLOSE_TIMEOUT_MS = 3_000
 
 let mainWindow: BrowserWindow | null = null
 let services: Services | null = null
@@ -50,6 +51,18 @@ function showDesktopNotification(title: string, body: string, onClick: () => voi
   })
   note.on('close', release)
   note.show()
+}
+
+/** Closes router ports opened with UPnP, giving up after a few seconds. */
+function closeUpnp(): Promise<void> {
+  if (!services) return Promise.resolve()
+  const closed = services.upnp
+    .dispose()
+    .catch((err) => console.warn('Blockhost: could not close UPnP ports', err))
+  return Promise.race([
+    closed,
+    new Promise<void>((resolve) => setTimeout(resolve, UPNP_CLOSE_TIMEOUT_MS))
+  ])
 }
 
 function shouldConfirmQuit(): boolean {
@@ -88,11 +101,13 @@ async function confirmQuit(finish: () => void = quitNow): Promise<void> {
     quitting = true
     services.crashWatcher.dispose()
     services.restartScheduler.dispose()
+    const upnpClosed = closeUpnp()
     for (const id of ids) processes.stop(id)
     const stopped = await Promise.all(
       ids.map((id) => processes.waitForExit(id, QUIT_STOP_TIMEOUT_MS))
     )
     await Promise.all(ids.filter((_, i) => !stopped[i]).map((id) => processes.kill(id)))
+    await upnpClosed
     try {
       finish()
     } catch (err) {
@@ -179,6 +194,7 @@ app.on('will-quit', () => {
   services?.crashWatcher.dispose()
   services?.restartScheduler.dispose()
   services?.tunnels.dispose()
+  void closeUpnp()
   services?.stats.dispose()
   services?.backupScheduler.dispose()
 })
@@ -242,6 +258,9 @@ if (!app.requestSingleInstanceLock()) {
     updates.start()
     services.backupScheduler.start()
     services.restartScheduler.start()
+    services.upnp
+      .cleanupStale()
+      .catch((err) => console.warn('Blockhost: could not clean up UPnP ports', err))
     const launchServers = (): void => {
       void startOnLaunch({
         servers: () => services!.servers.list(),

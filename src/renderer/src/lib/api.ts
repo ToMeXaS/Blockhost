@@ -39,6 +39,7 @@ import type {
   TunnelStatus,
   UpdateResult,
   UpdateStatus,
+  UpnpStatus,
   VersionInfo,
   WorldInfo
 } from '../../../shared/types'
@@ -122,6 +123,10 @@ export const api = {
     call<TunnelStatus>('tunnel:setShared', id, enabled),
   tunnelStatus: (id: string) => call<TunnelStatus>('tunnel:status', id),
   tunnelRetry: (id: string) => call<TunnelStatus>('tunnel:retry', id),
+
+  upnpStatus: (id: string) => call<UpnpStatus>('upnp:status', id),
+  upnpSetEnabled: (id: string, on: boolean) => call<UpnpStatus>('upnp:setEnabled', id, on),
+  upnpRetry: (id: string) => call<UpnpStatus>('upnp:retry', id),
 
   contentSources: (id: string) =>
     call<{ source: ContentSource; label: string }[]>('content:sources', id),
