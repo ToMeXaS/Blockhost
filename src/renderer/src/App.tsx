@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AppShell } from './components/AppShell'
 import { ServerTabs } from './components/ServerTabs'
+import { useToast } from './components/Toaster'
 import { ErrorText, pageClass } from './components/ui'
 import { useContentUpdates } from './hooks/useContentUpdates'
 import { useOnlinePlayers } from './hooks/useOnlinePlayers'
@@ -16,6 +17,7 @@ type Route = { name: 'list' } | { name: 'new' } | { name: 'server'; id: string; 
 
 export default function App() {
   const { servers, loaded, error, refresh } = useServers()
+  const toast = useToast()
   const [route, setRoute] = useState<Route>({ name: 'list' })
   const [offline, setOffline] = useState(false)
   const lastSection = useRef(new Map<string, Section>())
@@ -47,6 +49,19 @@ export default function App() {
   }, [loaded, error, servers])
 
   useEffect(() => api.on('net:offline', () => setOffline(true)), [])
+
+  const serversRef = useRef(servers)
+  serversRef.current = servers
+  useEffect(
+    () =>
+      api.on('server:autoRestart', (e) => {
+        const name = serversRef.current.find((s) => s.id === e.serverId)?.name ?? 'A server'
+        if (e.gaveUp)
+          toast.error(`${name} crashed ${3 + 1} times in 10 minutes. Auto-restart stopped.`)
+        else if (e.error) toast.error(`${name}: auto-restart failed. ${e.error}`)
+      }),
+    [toast]
+  )
 
   const current = route.name === 'server' ? servers.find((s) => s.id === route.id) : undefined
   const online = useOnlinePlayers(current?.id, current?.status)

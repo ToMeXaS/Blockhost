@@ -16,6 +16,7 @@ import { InstallPanel } from '../components/InstallPanel'
 import { TabBar } from '../components/TabBar'
 import { useToast } from '../components/Toaster'
 import { Badge, Button, ErrorText, Menu, pageClass, StatusPill } from '../components/ui'
+import { useAutoRestart } from '../hooks/useAutoRestart'
 import { useMaxPlayers } from '../hooks/useMaxPlayers'
 import { api, ApiCallError, errorMessage } from '../lib/api'
 import { formatRam, serverAddress } from '../lib/format'
@@ -53,6 +54,7 @@ export function ServerPage(props: Props) {
   const { server, section, online, contentUpdates, onSection, onAllServers, onChanged, onDeleted } =
     props
   const toast = useToast()
+  const autoRestart = useAutoRestart(server.id)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [missingJava, setMissingJava] = useState<number | null>(null)
@@ -128,7 +130,12 @@ export function ServerPage(props: Props) {
                 {server.name}
               </h1>
               {ready ? (
-                <StatusPill status={server.status} />
+                <>
+                  <StatusPill status={server.status} />
+                  {server.status === 'crashed' && autoRestart.restartAt !== null && (
+                    <Badge tone="warn">Restarting in {autoRestart.secondsLeft}s…</Badge>
+                  )}
+                </>
               ) : (
                 <Badge tone={server.installState === 'failed' ? 'danger' : 'warn'}>
                   {server.installState === 'failed' ? 'Install failed' : 'Installing…'}
@@ -147,6 +154,15 @@ export function ServerPage(props: Props) {
 
           {ready && (
             <div className="flex items-center gap-2">
+              {server.status === 'crashed' && autoRestart.restartAt !== null && (
+                <Button
+                  onClick={() =>
+                    void autoRestart.cancel().catch((err) => toast.error(errorMessage(err)))
+                  }
+                >
+                  Cancel restart
+                </Button>
+              )}
               {!up && server.status !== 'stopping' && (
                 <Button
                   variant="primary"

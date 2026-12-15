@@ -1,6 +1,7 @@
 import type { Bridge, EventChannel, EventPayloads, InvokeChannel } from '../../../shared/api'
 import type {
   ApiError,
+  AutoRestartEvent,
   BackupInfo,
   BackupList,
   BackupLocation,
@@ -88,6 +89,8 @@ export const api = {
     call<void>('servers:writeConfigFile', id, fileId, change),
   openFolder: (id: string) => call<void>('servers:openFolder', id),
   getPlayers: (id: string) => call<OnlinePlayers>('players:get', id),
+  autoRestartState: (id: string) => call<AutoRestartEvent>('servers:autoRestartState', id),
+  cancelAutoRestart: (id: string) => call<void>('servers:cancelAutoRestart', id),
   kickPlayer: (id: string, name: string) => call<OnlinePlayers>('players:kick', id, name),
   statsGet: (id: string) => call<StatsSnapshot>('stats:get', id),
   diskGet: (id: string) => call<DiskUsage>('disk:get', id),

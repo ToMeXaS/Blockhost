@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react'
-import type { BackupList, ServerView, SystemInfo } from '../../../../shared/types'
+import {
+  autoRestartEnabled,
+  type BackupList,
+  type ServerView,
+  type SystemInfo
+} from '../../../../shared/types'
 import { useToast } from '../../components/Toaster'
-import { Button, Card, Field, inputClass } from '../../components/ui'
+import { Button, Card, Field, inputClass, Switch } from '../../components/ui'
 import { api, errorMessage } from '../../lib/api'
 import { formatBytes, formatRam, maxRamMb } from '../../lib/format'
 
@@ -25,6 +30,8 @@ export function SettingsSection({ server, onChanged, onDeleted }: Props) {
   const [backups, setBackups] = useState<BackupList | null>(null)
   const [deleteBackups, setDeleteBackups] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [autoRestart, setAutoRestart] = useState(autoRestartEnabled(server))
+  const [savingBehavior, setSavingBehavior] = useState(false)
 
   useEffect(() => {
     api
@@ -63,6 +70,20 @@ export function SettingsSection({ server, onChanged, onDeleted }: Props) {
     }
   }
 
+  async function saveAutoRestart(on: boolean) {
+    setAutoRestart(on)
+    setSavingBehavior(true)
+    try {
+      await api.updateServer(server.id, { autoRestart: on })
+      onChanged()
+    } catch (err) {
+      setAutoRestart(!on)
+      toast.error(errorMessage(err))
+    } finally {
+      setSavingBehavior(false)
+    }
+  }
+
   async function browseJava() {
     const picked = await api.pickJava()
     if (picked) setJavaPath(picked)
@@ -85,6 +106,23 @@ export function SettingsSection({ server, onChanged, onDeleted }: Props) {
 
   return (
     <div className="space-y-4">
+      <Card title="Behavior">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="text-sm font-medium text-text">Restart automatically if it crashes</p>
+            <p className="mt-0.5 text-[13px] text-muted">
+              Waits 5 seconds, up to 3 times in 10 minutes.
+            </p>
+          </div>
+          <Switch
+            label="Restart automatically if it crashes"
+            checked={autoRestart}
+            disabled={savingBehavior}
+            onChange={(on) => void saveAutoRestart(on)}
+          />
+        </div>
+      </Card>
+
       <Card
         title="Memory, disk & Java"
         actions={
