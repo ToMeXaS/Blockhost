@@ -54,6 +54,8 @@ grouped, searchable forms that keep their comments and layout, or you can edit t
 
 - RAM, JVM and disk-limit settings
 - Restarts a crashed server automatically (up to 3 times in 10 minutes)
+- Start servers with Blockhost, restart them daily with in-game warnings, kick idle players, and use
+  optimized JVM flags
 - Who's online, for how long and in which dimension, with a quick kick, on the dashboard
 - Backups on demand or every 1–24 hours, with retention; restore in place or as a new server
 - Shows LAN and public addresses with a port-forwarding guide, or shares the server through a

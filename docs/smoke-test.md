@@ -43,6 +43,11 @@ Run on a clean Windows 10/11 machine (no Java installed) using `dist/Blockhost-<
 - [ ] Auto-restart: with the switch on (Settings → Behavior), ending the server's java.exe in Task Manager shows "Restarting in Ns…" in the header, then the server starts again
 - [ ] Auto-restart: "Cancel restart" during the countdown keeps the status at Crashed; after 3 crashes in 10 minutes a toast says it gave up
 - [ ] Auto-restart: with the switch off, a killed server stays crashed; a normal Stop never triggers a restart
+- [ ] Start on launch: with "Start when Blockhost opens" on, quitting and reopening Blockhost starts the server; if it can't start (e.g. its port is taken), a toast says "<name> didn't start: …"
+- [ ] Daily restart: turning on "Restart every day" shows 04:00; setting a time a few minutes ahead warns players in chat 5 minutes, 1 minute and 10 seconds before, then restarts; a stopped server is skipped
+- [ ] Idle kick: setting "Kick idle players" to 1 minute writes `player-idle-timeout=1` to server.properties; after a restart an idle player is kicked; 1441 or 2.5 shows "Enter a number of minutes from 0 to 1440."
+- [ ] Optimized JVM flags: with the switch on (Memory, disk & Java), the console's start line shows Aikar's flags followed by any extra JVM arguments
+- [ ] Stop confirmation: with a player online, Stop or Restart in the header and Stop on an All servers card ask first (Escape or Cancel keeps it running); with the switch off, or nobody online, they act straight away; Force kill never asks
 - [ ] Server listing: the tab row is Dashboard / Console / <content> / Config; Settings starts with a Server listing card showing a live multiplayer-list preview; choosing a PNG, JPG or WebP icon crops it to 64×64 in the preview
 - [ ] Server listing: after saving, the icon shows in the page header, server tabs, dashboard and All servers cards; the server folder has `server-icon.png`
 - [ ] Server listing: coloring the MOTD with the color and format buttons updates the preview; the counter shows n/59 and warns above 59; after saving, `server.properties` has `motd` with `§` codes
