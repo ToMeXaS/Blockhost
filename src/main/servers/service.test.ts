@@ -38,7 +38,8 @@ async function setup(extra: Partial<ServerServiceDeps> = {}) {
     kill: vi.fn(async () => {}),
     waitForExit: vi.fn(async () => true),
     sendCommand: vi.fn(),
-    getLog: vi.fn((): string[] => [])
+    getLog: vi.fn((): string[] => []),
+    runningSince: vi.fn((): number | undefined => undefined)
   }
   const installer = { create: vi.fn(), retry: vi.fn(), isInstalling: vi.fn(() => false) }
   const java = {
@@ -76,6 +77,13 @@ async function setup(extra: Partial<ServerServiceDeps> = {}) {
 }
 
 describe('ServerService', () => {
+  it('includes when a running server came up', async () => {
+    const { processes, service } = await setup()
+    processes.status.mockReturnValue('running')
+    processes.runningSince.mockReturnValue(1234)
+    expect(service.list()).toEqual([expect.objectContaining({ id: ID, runningSince: 1234 })])
+  })
+
   it('lists servers with their live status', async () => {
     const { processes, service } = await setup()
     processes.status.mockReturnValue('running')

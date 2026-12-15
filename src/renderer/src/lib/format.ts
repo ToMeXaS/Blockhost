@@ -168,3 +168,34 @@ export function backupHint(
     warn: false
   }
 }
+
+/** Header uptime: "Up 12 m", "Up 3 h 12 m", "Up 2 d 4 h". */
+export function upLabel(ms: number): string {
+  const minutes = Math.floor(Math.max(0, ms) / 60_000)
+  if (minutes < 1) return 'Up less than a minute'
+  if (minutes < 60) return `Up ${minutes} m`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `Up ${hours} h ${minutes % 60} m`
+  return `Up ${Math.floor(hours / 24)} d ${hours % 24} h`
+}
+
+/** The next local occurrence of a 'HH:MM' time: today if still ahead, else tomorrow. */
+export function nextRestart(time: string, now: Date): Date {
+  const [h, m] = time.split(':').map(Number)
+  const due = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m, 0, 0)
+  if (due.getTime() <= now.getTime()) due.setDate(due.getDate() + 1)
+  return due
+}
+
+export const RESTART_COUNTDOWN_MS = 5 * 60_000
+
+/** "Restarts at 04:00", or "Restarting in 3:12" within the last 5 minutes. */
+export function restartLabel(due: Date, now: Date): string {
+  const left = due.getTime() - now.getTime()
+  if (left > RESTART_COUNTDOWN_MS) {
+    const pad = (n: number): string => String(n).padStart(2, '0')
+    return `Restarts at ${pad(due.getHours())}:${pad(due.getMinutes())}`
+  }
+  const total = Math.max(0, Math.ceil(left / 1000))
+  return `Restarting in ${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
+}

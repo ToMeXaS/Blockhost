@@ -22,8 +22,14 @@ export function useServers() {
     void refresh()
     const offStatus = api.on('server:status', (event) => {
       setServers((list) =>
-        list.map((s) => (s.id === event.serverId ? { ...s, status: event.status } : s))
+        list.map((s) => {
+          if (s.id !== event.serverId) return s
+          const { runningSince: _drop, ...rest } = s
+          return { ...rest, status: event.status }
+        })
       )
+      // runningSince is only known to the main process.
+      if (event.status === 'running') void refresh()
     })
     const offInstall = api.on('install:progress', (event) => {
       if (event.step === 'done' || event.step === 'error') void refresh()

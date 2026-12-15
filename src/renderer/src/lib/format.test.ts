@@ -10,7 +10,10 @@ import {
   formatSession,
   formatUptime,
   javaLabel,
-  serverAddress
+  nextRestart,
+  restartLabel,
+  serverAddress,
+  upLabel
 } from './format'
 
 describe('formatUptime', () => {
@@ -153,5 +156,47 @@ describe('backupHint', () => {
       text: 'Last automatic backup failed',
       warn: true
     })
+  })
+})
+
+describe('upLabel', () => {
+  const MIN = 60_000
+  it.each([
+    [0, 'Up less than a minute'],
+    [59_000, 'Up less than a minute'],
+    [12 * MIN, 'Up 12 m'],
+    [60 * MIN, 'Up 1 h 0 m'],
+    [(3 * 60 + 12) * MIN, 'Up 3 h 12 m'],
+    [(24 * 60 + 5) * MIN, 'Up 1 d 0 h'],
+    [(2 * 24 * 60 + 4 * 60 + 30) * MIN, 'Up 2 d 4 h']
+  ])('%i ms -> %s', (ms, expected) => {
+    expect(upLabel(ms)).toBe(expected)
+  })
+})
+
+describe('nextRestart', () => {
+  it('is today when the time is still ahead', () => {
+    const due = nextRestart('04:00', new Date(2026, 11, 15, 3, 0, 0))
+    expect(due).toEqual(new Date(2026, 11, 15, 4, 0, 0, 0))
+  })
+  it('is tomorrow once the time has passed or is now', () => {
+    expect(nextRestart('04:00', new Date(2026, 11, 15, 5, 0))).toEqual(new Date(2026, 11, 16, 4, 0))
+    expect(nextRestart('04:00', new Date(2026, 11, 15, 4, 0))).toEqual(new Date(2026, 11, 16, 4, 0))
+  })
+  it('rolls over month ends', () => {
+    expect(nextRestart('01:30', new Date(2026, 11, 31, 23, 0))).toEqual(new Date(2027, 0, 1, 1, 30))
+  })
+})
+
+describe('restartLabel', () => {
+  const now = new Date(2026, 11, 15, 3, 0, 0)
+  it('shows the clock time when more than 5 minutes away', () => {
+    expect(restartLabel(new Date(2026, 11, 15, 4, 0), now)).toBe('Restarts at 04:00')
+    expect(restartLabel(new Date(2026, 11, 15, 3, 5, 1), now)).toBe('Restarts at 03:05')
+  })
+  it('counts down within 5 minutes', () => {
+    expect(restartLabel(new Date(2026, 11, 15, 3, 3, 12), now)).toBe('Restarting in 3:12')
+    expect(restartLabel(new Date(2026, 11, 15, 3, 5, 0), now)).toBe('Restarting in 5:00')
+    expect(restartLabel(new Date(2026, 11, 15, 3, 0, 4), now)).toBe('Restarting in 0:04')
   })
 })

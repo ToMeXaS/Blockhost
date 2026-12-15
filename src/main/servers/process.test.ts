@@ -227,6 +227,20 @@ describe('ProcessManager', () => {
     expect(manager.isActive('s1')).toBe(false)
   })
 
+  it('records when the server became running and clears it on exit', async () => {
+    const { child, manager } = setup()
+    manager.start(rec, 'java')
+    expect(manager.runningSince('s1')).toBeUndefined()
+    const before = Date.now()
+    child.stdout.write('[12:00:01 INFO]: Done (3.2s)! For help, type "help"\n')
+    await tick()
+    const since = manager.runningSince('s1')
+    expect(since).toBeGreaterThanOrEqual(before)
+    expect(since).toBeLessThanOrEqual(Date.now())
+    child.exit(0)
+    expect(manager.runningSince('s1')).toBeUndefined()
+  })
+
   it('reports crashed on an unexpected exit', () => {
     const { child, manager } = setup()
     manager.start(rec, 'java')

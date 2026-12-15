@@ -6,6 +6,7 @@ import { HeaderArt } from '../components/HeaderArt'
 import {
   ArrowLeftIcon,
   ChipIcon,
+  ClockIcon,
   CubeIcon,
   MoreIcon,
   PlayersIcon,
@@ -21,7 +22,14 @@ import { Badge, Button, ErrorText, Menu, pageClass, StatusPill } from '../compon
 import { useAutoRestart } from '../hooks/useAutoRestart'
 import { useMaxPlayers } from '../hooks/useMaxPlayers'
 import { api, ApiCallError, errorMessage } from '../lib/api'
-import { formatRam, serverAddress } from '../lib/format'
+import {
+  formatRam,
+  nextRestart,
+  RESTART_COUNTDOWN_MS,
+  restartLabel,
+  serverAddress,
+  upLabel
+} from '../lib/format'
 import { tabSectionsFor, type Section } from '../lib/routes'
 import { BackupsSection } from './sections/BackupsSection'
 import { ConnectSection } from './sections/ConnectSection'
@@ -52,6 +60,18 @@ function Fact({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   )
 }
 
+/** The current time, refreshed every `intervalMs` while `active`. */
+function useNow(active: boolean, intervalMs: number): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!active) return
+    setNow(Date.now())
+    const timer = setInterval(() => setNow(Date.now()), intervalMs)
+    return () => clearInterval(timer)
+  }, [active, intervalMs])
+  return now
+}
+
 export function ServerPage(props: Props) {
   const { server, section, online, contentUpdates, onSection, onAllServers, onChanged, onDeleted } =
     props
@@ -66,6 +86,13 @@ export function ServerPage(props: Props) {
     server.id,
     server.status === 'running'
   )
+
+  const isRunning = server.status === 'running'
+  const restartTime = isRunning ? server.dailyRestart?.time : undefined
+  const counting =
+    restartTime !== undefined &&
+    nextRestart(restartTime, new Date()).getTime() - Date.now() <= RESTART_COUNTDOWN_MS + 30_000
+  const now = useNow(isRunning, counting ? 1000 : 30_000)
 
   useEffect(() => {
     setShowKill(false)
@@ -154,6 +181,21 @@ export function ServerPage(props: Props) {
                 </Fact>
                 <Fact icon={<TagIcon />}>{server.mcVersion}</Fact>
                 <Fact icon={<ChipIcon />}>{formatRam(server.ramMb)}</Fact>
+                {isRunning && server.runningSince !== undefined && (
+                  <Fact icon={<ClockIcon />}>{upLabel(now - server.runningSince)}</Fact>
+                )}
+                {restartTime !== undefined && (
+                  <button
+                    type="button"
+                    title="Change in Settings"
+                    onClick={() => onSection('settings')}
+                    className="transition-colors hover:text-text"
+                  >
+                    <Fact icon={<RestartIcon />}>
+                      {restartLabel(nextRestart(restartTime, new Date(now)), new Date(now))}
+                    </Fact>
+                  </button>
+                )}
               </div>
             </div>
           </div>

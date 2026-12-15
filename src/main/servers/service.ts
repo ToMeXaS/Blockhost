@@ -25,7 +25,15 @@ export interface ServerServiceDeps {
   installer: Pick<ServerInstaller, 'create' | 'retry' | 'isInstalling'>
   processes: Pick<
     ProcessManager,
-    'status' | 'isActive' | 'start' | 'stop' | 'kill' | 'waitForExit' | 'sendCommand' | 'getLog'
+    | 'status'
+    | 'isActive'
+    | 'start'
+    | 'stop'
+    | 'kill'
+    | 'waitForExit'
+    | 'sendCommand'
+    | 'getLog'
+    | 'runningSince'
   >
   java: Pick<JavaResolver, 'forStart' | 'requiredMajor'>
   probeJava: (javaPath: string) => Promise<number | null>
@@ -235,6 +243,11 @@ export class ServerService {
   }
 
   private view(rec: ServerRecord): ServerView {
-    return { ...rec, status: this.deps.processes.status(rec.id) }
+    const runningSince = this.deps.processes.runningSince(rec.id)
+    return {
+      ...rec,
+      status: this.deps.processes.status(rec.id),
+      ...(runningSince !== undefined ? { runningSince } : {})
+    }
   }
 }

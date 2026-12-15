@@ -92,6 +92,8 @@ interface Entry {
   status: ServerStatus
   log: string[]
   stopRequested: boolean
+  /** Epoch ms when the status last became running. */
+  runningSince?: number
   exitWaiters: (() => void)[]
   batcher: Batcher<string>
   /** Open reply windows of quiet commands; several can overlap. */
@@ -181,6 +183,10 @@ export class ProcessManager {
     child.stdin.write(`${command}\n`)
   }
 
+  runningSince(id: string): number | undefined {
+    return this.entries.get(id)?.runningSince
+  }
+
   pid(id: string): number | undefined {
     return this.entries.get(id)?.child?.pid
   }
@@ -267,6 +273,8 @@ export class ProcessManager {
     const entry = this.entry(id)
     if (entry.status === status) return
     entry.status = status
+    if (status === 'running') entry.runningSince = Date.now()
+    else delete entry.runningSince
     this.deps.onStatus({ serverId: id, status })
   }
 }

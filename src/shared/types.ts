@@ -81,6 +81,8 @@ export const confirmStopEnabled = (rec: Pick<ServerRecord, 'confirmStop'>): bool
 
 export interface ServerView extends ServerRecord {
   status: ServerStatus
+  /** Epoch ms when the server became running; only set while it is. */
+  runningSince?: number
 }
 
 export interface CreateServerInput {
