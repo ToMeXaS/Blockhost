@@ -43,11 +43,12 @@ Run on a clean Windows 10/11 machine (no Java installed) using `dist/Blockhost-<
 - [ ] Auto-restart: with the switch on (Settings → Behavior), ending the server's java.exe in Task Manager shows "Restarting in Ns…" in the header, then the server starts again
 - [ ] Auto-restart: "Cancel restart" during the countdown keeps the status at Crashed; after 3 crashes in 10 minutes a toast says it gave up
 - [ ] Auto-restart: with the switch off, a killed server stays crashed; a normal Stop never triggers a restart
-- [ ] Appearance: the tab after Config shows a live multiplayer-list preview; choosing a PNG, JPG or WebP icon crops it to 64×64 in the preview
-- [ ] Appearance: after saving, the icon shows in the page header, server tabs, dashboard and All servers cards; the server folder has `server-icon.png`
-- [ ] Appearance: coloring the MOTD with the color and format buttons updates the preview; the counter shows n/59 and warns above 59; after saving, `server.properties` has `motd` with `§` codes
-- [ ] Import: "Import" on All servers and "Import server" in the sidebar open the import page; picking an existing Paper folder shows its detected type, version, port and EULA
-- [ ] Import: after reviewing the name, type, version and RAM, Import adds the server in place (nothing copied) and Start reaches Running
+- [ ] Server listing: the tab row is Dashboard / Console / <content> / Config; Settings starts with a Server listing card showing a live multiplayer-list preview; choosing a PNG, JPG or WebP icon crops it to 64×64 in the preview
+- [ ] Server listing: after saving, the icon shows in the page header, server tabs, dashboard and All servers cards; the server folder has `server-icon.png`
+- [ ] Server listing: coloring the MOTD with the color and format buttons updates the preview; the counter shows n/59 and warns above 59; after saving, `server.properties` has `motd` with `§` codes
+- [ ] Import: New server → "Existing folder" → Choose folder… on an existing Paper folder shows the path and preselects its detected type and version; Build is hidden; a folder without a server jar shows "This folder doesn't look like a Minecraft server." and Next stays disabled
+- [ ] Import: step 2 shows the name from the folder, the port from server.properties (read-only) and the EULA box only if eula.txt isn't accepted; "Import server" adds it in place (nothing copied), opens it, and Start reaches Running
+- [ ] Import: switching back to "New server" restores the normal three-step flow
 - [ ] Uninstall via Windows Settings removes the app (server folders remain)
 
 ## Mods & plugins (multi-source)
