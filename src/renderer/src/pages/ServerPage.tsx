@@ -338,6 +338,7 @@ export function ServerPage(props: Props) {
           )}
         </div>
       </div>
+      {stopConfirm.dialog}
     </div>
   )
 }

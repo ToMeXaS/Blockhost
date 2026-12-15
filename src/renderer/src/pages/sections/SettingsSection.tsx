@@ -52,6 +52,9 @@ function SettingRow({
   )
 }
 
+type BehaviorKey =
+  'autoRestart' | 'startOnLaunch' | 'dailyRestart' | 'confirmStop' | 'optimizedFlags'
+
 interface Props {
   server: ServerView
   online: string[]
@@ -83,7 +86,9 @@ export function SettingsSection({ server, online, maxPlayers, onChanged, onDelet
   const [optimizedFlags, setOptimizedFlags] = useState(server.optimizedFlags === true)
   const [idle, setIdle] = useState('')
   const [savedIdle, setSavedIdle] = useState<string | null>(null)
-  const [savingBehavior, setSavingBehavior] = useState(false)
+  const [idleReadFailed, setIdleReadFailed] = useState(false)
+  /** Behavior rows with a save in flight; each row only blocks itself. */
+  const [savingKeys, setSavingKeys] = useState<ReadonlySet<BehaviorKey>>(new Set())
 
   useEffect(() => {
     api
@@ -102,7 +107,9 @@ export function SettingsSection({ server, online, maxPlayers, onChanged, onDelet
         setIdle(value)
         setSavedIdle(value)
       })
-      .catch(() => {})
+      .catch(() => {
+        if (alive) setIdleReadFailed(true)
+      })
     return () => {
       alive = false
     }
@@ -140,8 +147,8 @@ export function SettingsSection({ server, online, maxPlayers, onChanged, onDelet
   }
 
   /** Saves a behavior change right away; `revert` undoes the optimistic local state on error. */
-  async function saveBehavior(patch: ServerPatch, revert: () => void) {
-    setSavingBehavior(true)
+  async function saveBehavior(key: BehaviorKey, patch: ServerPatch, revert: () => void) {
+    setSavingKeys((keys) => new Set(keys).add(key))
     try {
       await api.updateServer(server.id, patch)
       onChanged()
@@ -149,7 +156,11 @@ export function SettingsSection({ server, online, maxPlayers, onChanged, onDelet
       revert()
       toast.error(errorMessage(err))
     } finally {
-      setSavingBehavior(false)
+      setSavingKeys((keys) => {
+        const next = new Set(keys)
+        next.delete(key)
+        return next
+      })
     }
   }
 
@@ -159,7 +170,7 @@ export function SettingsSection({ server, online, maxPlayers, onChanged, onDelet
     setDailyOn(on)
     setDailyTime(time)
     setSavedDailyTime(on ? time : undefined)
-    void saveBehavior({ dailyRestart: on ? { time } : null }, () => {
+    void saveBehavior('dailyRestart', { dailyRestart: on ? { time } : null }, () => {
       setDailyOn(!on)
       setDailyTime(prevTime)
       setSavedDailyTime(on ? undefined : prevTime)
@@ -174,7 +185,7 @@ export function SettingsSection({ server, online, maxPlayers, onChanged, onDelet
     if (dailyTime === savedDailyTime) return
     const prev = savedDailyTime
     setSavedDailyTime(dailyTime)
-    void saveBehavior({ dailyRestart: { time: dailyTime } }, () => {
+    void saveBehavior('dailyRestart', { dailyRestart: { time: dailyTime } }, () => {
       setSavedDailyTime(prev)
       setDailyTime(prev ?? DEFAULT_RESTART_TIME)
     })
@@ -241,10 +252,10 @@ export function SettingsSection({ server, online, maxPlayers, onChanged, onDelet
               <Switch
                 label="Restart automatically if it crashes"
                 checked={autoRestart}
-                disabled={savingBehavior}
+                disabled={savingKeys.has('autoRestart')}
                 onChange={(on) => {
                   setAutoRestart(on)
-                  void saveBehavior({ autoRestart: on }, () => setAutoRestart(!on))
+                  void saveBehavior('autoRestart', { autoRestart: on }, () => setAutoRestart(!on))
                 }}
               />
             </SettingRow>
@@ -255,10 +266,12 @@ export function SettingsSection({ server, online, maxPlayers, onChanged, onDelet
               <Switch
                 label="Start when Blockhost opens"
                 checked={startOnLaunch}
-                disabled={savingBehavior}
+                disabled={savingKeys.has('startOnLaunch')}
                 onChange={(on) => {
                   setStartOnLaunch(on)
-                  void saveBehavior({ startOnLaunch: on }, () => setStartOnLaunch(!on))
+                  void saveBehavior('startOnLaunch', { startOnLaunch: on }, () =>
+                    setStartOnLaunch(!on)
+                  )
                 }}
               />
             </SettingRow>
@@ -281,7 +294,7 @@ export function SettingsSection({ server, online, maxPlayers, onChanged, onDelet
               <Switch
                 label="Restart every day"
                 checked={dailyOn}
-                disabled={savingBehavior}
+                disabled={savingKeys.has('dailyRestart')}
                 onChange={saveDailyRestart}
               />
             </SettingRow>
@@ -295,16 +308,20 @@ export function SettingsSection({ server, online, maxPlayers, onChanged, onDelet
               <Switch
                 label="Ask before stopping with players online"
                 checked={confirmStop}
-                disabled={savingBehavior}
+                disabled={savingKeys.has('confirmStop')}
                 onChange={(on) => {
                   setConfirmStop(on)
-                  void saveBehavior({ confirmStop: on }, () => setConfirmStop(!on))
+                  void saveBehavior('confirmStop', { confirmStop: on }, () => setConfirmStop(!on))
                 }}
               />
             </SettingRow>
             <SettingRow
               title="Kick idle players"
-              helper={`0 turns it off.${up ? ' Applies after a restart.' : ''}`}
+              helper={
+                idleReadFailed
+                  ? "Couldn't read server.properties."
+                  : `0 turns it off.${up ? ' Applies after a restart.' : ''}`
+              }
             >
               <input
                 type="number"
@@ -406,20 +423,22 @@ export function SettingsSection({ server, online, maxPlayers, onChanged, onDelet
           </Field>
 
           <div className="flex items-center justify-between gap-6">
-            <div className="min-w-0 space-y-1.5">
-              <div className="text-[13px] font-medium text-text-2">Optimized JVM flags</div>
-              <div className="text-xs text-faint">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-text">Optimized JVM flags</p>
+              <p className="mt-0.5 text-[13px] text-muted">
                 Uses Aikar's recommended garbage-collection flags. Your extra arguments below still
                 apply and take priority.
-              </div>
+              </p>
             </div>
             <Switch
               label="Optimized JVM flags"
               checked={optimizedFlags}
-              disabled={savingBehavior}
+              disabled={savingKeys.has('optimizedFlags')}
               onChange={(on) => {
                 setOptimizedFlags(on)
-                void saveBehavior({ optimizedFlags: on }, () => setOptimizedFlags(!on))
+                void saveBehavior('optimizedFlags', { optimizedFlags: on }, () =>
+                  setOptimizedFlags(!on)
+                )
               }}
             />
           </div>

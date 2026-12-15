@@ -19,31 +19,54 @@ export function ConfirmDialog({
   onCancel: () => void
 }) {
   const titleId = useId()
+  const dialogRef = useRef<HTMLDivElement>(null)
   const onCancelRef = useRef(onCancel)
   onCancelRef.current = onCancel
+  // Read during the first render, before Cancel takes focus: the element to return focus to.
+  const [returnFocus] = useState(() => document.activeElement)
+  const pressedOverlay = useRef(false)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault()
         onCancelRef.current()
+        return
       }
+      if (e.key !== 'Tab') return
+      // Keep Tab and Shift+Tab cycling between the dialog's buttons.
+      const buttons = Array.from(dialogRef.current?.querySelectorAll('button') ?? [])
+      if (buttons.length === 0) return
+      e.preventDefault()
+      const i = buttons.indexOf(document.activeElement as HTMLButtonElement)
+      const next = e.shiftKey ? (i <= 0 ? buttons.length - 1 : i - 1) : (i + 1) % buttons.length
+      buttons[next].focus()
     }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      if (returnFocus instanceof HTMLElement && returnFocus.isConnected) returnFocus.focus()
+    }
+  }, [returnFocus])
 
   return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-6"
-      onClick={onCancel}
+      onMouseDown={(e) => {
+        pressedOverlay.current = e.target === e.currentTarget
+      }}
+      onClick={(e) => {
+        // Only a press that starts and ends on the overlay cancels (not a drag out of the card).
+        if (pressedOverlay.current && e.target === e.currentTarget) onCancel()
+        pressedOverlay.current = false
+      }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         className="w-[400px] max-w-full rounded-card bg-panel p-5 shadow-xl shadow-black/40"
-        onClick={(e) => e.stopPropagation()}
       >
         <h2 id={titleId} className="text-[15px] font-semibold text-text">
           {title}
