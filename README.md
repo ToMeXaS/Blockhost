@@ -60,6 +60,7 @@ grouped, searchable forms that keep their comments and layout, or you can edit t
 - Backups on demand or every 1–24 hours, with retention; restore in place or as a new server
 - Shows LAN and public addresses with a port-forwarding guide, or shares the server through a
   free playit.gg tunnel without port forwarding
+- Desktop notifications when a server crashes
 - Updates itself from GitHub Releases
 
 ## Develop

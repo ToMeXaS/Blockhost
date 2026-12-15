@@ -92,3 +92,10 @@ Run on a clean Windows 10/11 machine (no Java installed) using `dist/Blockhost-<
 - [ ] Quick tasks: Back up now, Open server folder, Restart (disabled unless the server is running), Open Config, Open Backups
 - [ ] Console, Plugins, Config, Backups, Connect and Settings read well in the navy theme
 - [ ] Server tabs: opening a server adds a tab (or focuses it); each tab keeps its own section; × and middle-click close; closing the active tab opens its right neighbour (else left, else All servers); + opens All servers; Ctrl+Tab / Ctrl+Shift+Tab cycle; tabs come back after restarting the app; a deleted server's tab disappears; status dots are green when running
+
+## Header indicators and crash notifications
+
+- [ ] A running server shows "Up less than a minute", then "Up N m" in the header; it is hidden while stopped or starting and resets after a restart
+- [ ] With a daily restart set, a running server shows "Restarts at HH:MM"; clicking it opens Settings; within 5 minutes of the time it becomes a "Restarting in m:ss" countdown
+- [ ] Minimize Blockhost and kill the server's Java process: a Windows notification says it crashed (with "will try to restart" when auto-restart is on); clicking it restores the window and opens that server
+- [ ] With the window focused, a crash shows no desktop notification
