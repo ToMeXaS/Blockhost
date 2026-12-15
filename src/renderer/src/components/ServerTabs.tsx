@@ -24,6 +24,7 @@ export function ServerTabs({
     activeRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [activeId])
   const open = tabs.flatMap((id) => servers.filter((s) => s.id === id))
+  if (open.length === 0) return null
   return (
     <div className="flex shrink-0 items-end gap-1 overflow-x-auto border-b border-border-strong px-4 pt-2">
       <div role="tablist" aria-label="Open servers" className="flex items-end gap-1">
