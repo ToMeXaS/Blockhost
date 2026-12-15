@@ -1,4 +1,12 @@
-import { app, BrowserWindow, dialog, powerMonitor, shell, type MessageBoxOptions } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  Notification,
+  powerMonitor,
+  shell,
+  type MessageBoxOptions
+} from 'electron'
 import { autoUpdater } from 'electron-updater'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
@@ -19,6 +27,29 @@ let confirming = false
 
 function send<C extends EventChannel>(channel: C, payload: EventPayloads[C]): void {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload)
+}
+
+function showWindow(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.show()
+  mainWindow.focus()
+}
+
+const liveNotifications = new Set<Notification>()
+
+function showDesktopNotification(title: string, body: string, onClick: () => void): void {
+  if (!Notification.isSupported()) return
+  const note = new Notification({ title, body })
+  // Keep a reference so the notification isn't collected before it is clicked.
+  liveNotifications.add(note)
+  const release = (): void => void liveNotifications.delete(note)
+  note.on('click', () => {
+    release()
+    onClick()
+  })
+  note.on('close', release)
+  note.show()
 }
 
 function shouldConfirmQuit(): boolean {
@@ -171,7 +202,16 @@ if (!app.requestSingleInstanceLock()) {
         serversDir: join(app.getPath('documents'), 'MinecraftServers'),
         send,
         openUrl: (url) => shell.openExternal(url),
-        appVersion: app.getVersion()
+        appVersion: app.getVersion(),
+        desktop: {
+          show: showDesktopNotification,
+          isWindowFocused: () =>
+            !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused(),
+          focusServer: (serverId) => {
+            showWindow()
+            send('app:openServer', { serverId })
+          }
+        }
       })
     } catch (err) {
       dialog.showErrorBox(

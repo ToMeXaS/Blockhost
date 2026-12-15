@@ -27,6 +27,7 @@ import { ServerInstaller } from './servers/installer'
 import { defaultSpawn, killTree, ProcessManager } from './servers/process'
 import { ServerService } from './servers/service'
 import { ServerStore } from './servers/store'
+import { createCrashNotifier } from './notify'
 import { SettingsStore } from './settings'
 import { ProcessSampler } from './stats/sampler'
 import { StatsService } from './stats/service'
@@ -64,8 +65,13 @@ export async function createServices(opts: {
   send: SendEvent
   openUrl: (url: string) => Promise<void>
   appVersion: string
+  desktop: {
+    show: (title: string, body: string, onClick: () => void) => void
+    isWindowFocused: () => boolean
+    focusServer: (id: string) => void
+  }
 }): Promise<Services> {
-  const { dataDir, serversDir, send, openUrl, appVersion } = opts
+  const { dataDir, serversDir, send, openUrl, appVersion, desktop } = opts
   const http = createHttpClient({
     cache: new JsonCache(join(dataDir, 'cache')),
     onStale: (url) => send('net:offline', { url })
@@ -102,6 +108,7 @@ export async function createServices(opts: {
       tunnels.onServerStatus(event)
       stats.onStatus(event)
       crashWatcher.onStatus(event)
+      crashNotifier.onStatus(event)
     },
     onLog: (event) => {
       send('server:log', event)
@@ -202,7 +209,15 @@ export async function createServices(opts: {
     isBusy: (id) => backups.isBusy(id),
     start: (id) => servers.start(id),
     log: (id, line) => processes.appendLog(id, line),
-    emit: (e) => send('server:autoRestart', e)
+    emit: (e) => {
+      send('server:autoRestart', e)
+      crashNotifier.onAutoRestart(e)
+    }
+  })
+  const crashNotifier = createCrashNotifier({
+    ...desktop,
+    serverName: (id) => store.list().find((s) => s.id === id)?.name,
+    autoRestartOn: (id) => crashWatcher.state(id).restartAt !== null
   })
   const restartScheduler = new RestartScheduler({
     servers: () => store.list(),

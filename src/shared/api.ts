@@ -103,7 +103,8 @@ export const EVENT_CHANNELS = [
   'install:progress',
   'net:offline',
   'update:status',
-  'content:updates'
+  'content:updates',
+  'app:openServer'
 ] as const
 export type EventChannel = (typeof EVENT_CHANNELS)[number]
 
@@ -121,6 +122,7 @@ export interface EventPayloads {
   'net:offline': { url: string }
   'update:status': UpdateStatus
   'content:updates': { serverId: string; count: number }
+  'app:openServer': { serverId: string }
 }
 
 /** What the preload script exposes as `window.blockhost`. */

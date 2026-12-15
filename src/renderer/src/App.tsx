@@ -62,6 +62,8 @@ export default function App() {
       }),
     [toast]
   )
+  const openServerRef = useRef<(id: string) => void>(() => {})
+  useEffect(() => api.on('app:openServer', (e) => openServerRef.current(e.serverId)), [])
   useEffect(
     () =>
       api.on('server:autoStartFailed', (e) => {
@@ -84,6 +86,7 @@ export default function App() {
     const section = server ? resolveSection(server.type, remembered) : 'overview'
     setRoute({ name: 'server', id, section })
   }
+  openServerRef.current = openServer
   const setSection = (section: Section) => {
     if (route.name !== 'server') return
     lastSection.current.set(route.id, section)
