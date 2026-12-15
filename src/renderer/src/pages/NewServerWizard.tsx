@@ -8,11 +8,14 @@ import {
   type SystemInfo,
   type VersionInfo
 } from '../../../shared/types'
+import { EulaCheckbox } from '../components/EulaCheckbox'
 import { InstallPanel } from '../components/InstallPanel'
+import { RamField } from '../components/RamField'
 import { Button, Card, ErrorText, Field, inputClass } from '../components/ui'
 import { useToast } from '../components/Toaster'
 import { api, errorMessage } from '../lib/api'
-import { defaultRamMb, formatRam, maxRamMb, TYPE_BLURB } from '../lib/format'
+import { defaultRamMb, TYPE_BLURB } from '../lib/format'
+import { serverNameError } from '../lib/serverName'
 
 interface Props {
   servers: ServerView[]
@@ -21,9 +24,6 @@ interface Props {
   onOpen: (id: string) => void
 }
 
-const EULA_URL = 'https://aka.ms/MinecraftEULA'
-const NAME_PATTERN = /^[\w .()-]+$/
-const RESERVED_DEVICE_NAMES = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$/i
 const STEP_TITLES = ['Type & version', 'Settings', 'Install']
 
 function firstFreePort(servers: ServerView[]): number {
@@ -130,19 +130,7 @@ export function NewServerWizard({ servers, onCancel, onCreated, onOpen }: Props)
   )
   const trimmedName = name.trim()
   const dir = `${parentDir.replace(/[\\/]+$/, '')}\\${trimmedName}`
-  const nameError = !trimmedName
-    ? 'Enter a name'
-    : !NAME_PATTERN.test(trimmedName)
-      ? 'Use letters, numbers, spaces, dots, dashes or brackets'
-      : /^[. ]+$/.test(trimmedName)
-        ? 'This name is not allowed'
-        : /[. ]$/.test(trimmedName)
-          ? 'The name cannot end with a dot or space'
-          : RESERVED_DEVICE_NAMES.test(trimmedName)
-            ? 'This name is reserved by Windows'
-            : servers.some((s) => s.name.toLowerCase() === trimmedName.toLowerCase())
-              ? 'Another server already uses this name'
-              : null
+  const nameError = serverNameError(name, servers)
   const portValid = Number.isInteger(port) && port >= 1 && port <= 65535
   const portConflict = servers.find((s) => s.port === port)
   const portHint = !portValid
@@ -318,24 +306,7 @@ export function NewServerWizard({ servers, onCancel, onCreated, onOpen }: Props)
               </div>
             </Field>
 
-            <Field
-              label={`Memory: ${formatRam(ramMb)}`}
-              hint={
-                sys
-                  ? `Your PC has ${formatRam(sys.totalRamMb)} of RAM. 2–4 GB is plenty for a few friends; modpacks need 6 GB or more.`
-                  : undefined
-              }
-            >
-              <input
-                type="range"
-                className="w-full accent-accent"
-                min={1024}
-                max={sys ? maxRamMb(sys.totalRamMb) : 8192}
-                step={512}
-                value={ramMb}
-                onChange={(e) => setRamMb(Number(e.target.value))}
-              />
-            </Field>
+            <RamField ramMb={ramMb} totalRamMb={sys?.totalRamMb} onChange={setRamMb} />
 
             <Field label="Port" hint={portHint}>
               <input
@@ -348,25 +319,7 @@ export function NewServerWizard({ servers, onCancel, onCreated, onOpen }: Props)
               />
             </Field>
 
-            <label className="flex items-start gap-2 text-sm text-text-2">
-              <input
-                type="checkbox"
-                className="mt-1 accent-accent"
-                checked={eula}
-                onChange={(e) => setEula(e.target.checked)}
-              />
-              <span>
-                I accept the{' '}
-                <button
-                  type="button"
-                  className="text-link underline"
-                  onClick={() => void api.openExternal(EULA_URL)}
-                >
-                  Minecraft End User License Agreement
-                </button>
-                . Mojang requires this to run a server.
-              </span>
-            </label>
+            <EulaCheckbox checked={eula} onChange={setEula} />
 
             <div className="flex justify-between">
               <Button onClick={() => setStep(1)}>Back</Button>

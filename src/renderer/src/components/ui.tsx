@@ -78,6 +78,7 @@ export function ErrorText({ children }: { children: ReactNode }) {
 const NOTICE_TONES = {
   ok: 'border-ok-border bg-ok-bg text-ok-text',
   warn: 'border-warn-border bg-warn-bg text-warn',
+  danger: 'border-bad-border bg-bad-bg text-danger',
   info: 'border-border-strong bg-panel-2 text-text-2'
 } as const
 
