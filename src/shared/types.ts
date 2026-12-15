@@ -61,12 +61,23 @@ export interface ServerRecord {
   backup?: BackupSettings
   /** Restart automatically after a crash. Absent means on. */
   autoRestart?: boolean
+  /** Start this server when Blockhost opens. Absent means off. */
+  startOnLaunch?: boolean
+  /** Restart every day at a local 24 h `HH:MM`. Absent means off. */
+  dailyRestart?: { time: string }
+  /** Use the optimized JVM flags preset. Absent means off. */
+  optimizedFlags?: boolean
+  /** Ask before stopping or restarting. Absent means on. */
+  confirmStop?: boolean
   /** Registered from an existing folder instead of installed by Blockhost. */
   imported?: boolean
 }
 
 export const autoRestartEnabled = (rec: Pick<ServerRecord, 'autoRestart'>): boolean =>
   rec.autoRestart !== false
+
+export const confirmStopEnabled = (rec: Pick<ServerRecord, 'confirmStop'>): boolean =>
+  rec.confirmStop !== false
 
 export interface ServerView extends ServerRecord {
   status: ServerStatus
@@ -102,6 +113,11 @@ export interface ServerPatch {
   javaPath?: string | null
   jvmArgs?: string[]
   autoRestart?: boolean
+  startOnLaunch?: boolean
+  /** `null` turns the daily restart off. */
+  dailyRestart?: { time: string } | null
+  optimizedFlags?: boolean
+  confirmStop?: boolean
   backup?: BackupSettings
 }
 

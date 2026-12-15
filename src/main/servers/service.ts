@@ -120,6 +120,12 @@ export class ServerService {
       ...(patch.jvmArgs !== undefined ? { jvmArgs: patch.jvmArgs } : {}),
       ...(patch.backup !== undefined ? { backup: patch.backup } : {}),
       ...(patch.autoRestart !== undefined ? { autoRestart: patch.autoRestart } : {}),
+      ...(patch.startOnLaunch !== undefined ? { startOnLaunch: patch.startOnLaunch } : {}),
+      ...(patch.optimizedFlags !== undefined ? { optimizedFlags: patch.optimizedFlags } : {}),
+      ...(patch.confirmStop !== undefined ? { confirmStop: patch.confirmStop } : {}),
+      ...(patch.dailyRestart !== undefined
+        ? { dailyRestart: patch.dailyRestart ?? undefined }
+        : {}),
       javaPath,
       diskLimitMb
     })

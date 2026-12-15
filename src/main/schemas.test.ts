@@ -62,6 +62,28 @@ describe('nameSchema', () => {
 })
 
 describe('serverPatchSchema', () => {
+  it('accepts the behavior settings', () => {
+    expect(
+      serverPatchSchema.parse({
+        startOnLaunch: true,
+        optimizedFlags: false,
+        confirmStop: false,
+        dailyRestart: { time: '04:00' }
+      })
+    ).toEqual({
+      startOnLaunch: true,
+      optimizedFlags: false,
+      confirmStop: false,
+      dailyRestart: { time: '04:00' }
+    })
+    expect(serverPatchSchema.parse({ dailyRestart: null })).toEqual({ dailyRestart: null })
+    expect(serverPatchSchema.safeParse({ dailyRestart: { time: '23:59' } }).success).toBe(true)
+  })
+
+  it.each(['24:00', '4:00', 'ab:cd', '12:60'])('rejects daily restart time %s', (time) => {
+    expect(serverPatchSchema.safeParse({ dailyRestart: { time } }).success).toBe(false)
+  })
+
   it('accepts the auto-restart toggle', () => {
     expect(serverPatchSchema.parse({ autoRestart: false })).toEqual({ autoRestart: false })
     expect(serverPatchSchema.safeParse({ autoRestart: 'yes' }).success).toBe(false)

@@ -91,7 +91,14 @@ export const serverPatchSchema = z.strictObject({
   javaPath: z.string().max(400).nullable().optional(),
   jvmArgs: z.array(jvmArgSchema).max(50).optional(),
   backup: backupSettingsSchema.optional(),
-  autoRestart: z.boolean().optional()
+  autoRestart: z.boolean().optional(),
+  startOnLaunch: z.boolean().optional(),
+  dailyRestart: z
+    .strictObject({ time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/) })
+    .nullable()
+    .optional(),
+  optimizedFlags: z.boolean().optional(),
+  confirmStop: z.boolean().optional()
 })
 
 export const propertyEntriesSchema = z

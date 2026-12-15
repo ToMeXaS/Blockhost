@@ -138,6 +138,26 @@ describe('ServerService', () => {
     expect(off.server.autoRestart).toBe(false)
   })
 
+  it('stores the behavior settings and removes the daily restart with null', async () => {
+    const { service } = await setup()
+    const set = await service.update(ID, {
+      startOnLaunch: true,
+      optimizedFlags: true,
+      confirmStop: false,
+      dailyRestart: { time: '04:30' }
+    })
+    expect(set.server).toMatchObject({
+      startOnLaunch: true,
+      optimizedFlags: true,
+      confirmStop: false,
+      dailyRestart: { time: '04:30' }
+    })
+    const kept = await service.update(ID, { ramMb: 4096 })
+    expect(kept.server.dailyRestart).toEqual({ time: '04:30' })
+    const cleared = await service.update(ID, { dailyRestart: null })
+    expect(cleared.server.dailyRestart).toBeUndefined()
+  })
+
   it('refuses to start an unfinished install', async () => {
     const { store, service } = await setup()
     await store.update(ID, { installState: 'failed' })
