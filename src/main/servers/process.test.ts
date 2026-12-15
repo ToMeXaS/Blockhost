@@ -5,6 +5,7 @@ import type { ServerLogEvent, ServerRecord, ServerStatus } from '../../shared/ty
 import {
   buildJavaArgs,
   DONE_PATTERN,
+  optimizedJvmFlags,
   ProcessManager,
   type ChildLike,
   type ProcessManagerDeps
@@ -79,6 +80,37 @@ describe('buildJavaArgs', () => {
       'server.jar',
       'nogui'
     ])
+  })
+
+  it('adds the optimized flags before user arguments with equal heap', () => {
+    const args = buildJavaArgs({ ...rec, optimizedFlags: true })
+    expect(args.slice(0, 4)).toEqual([
+      '-Xms4096M',
+      '-Xmx4096M',
+      '-Dstdout.encoding=UTF-8',
+      '-Dstderr.encoding=UTF-8'
+    ])
+    const flags = optimizedJvmFlags(4096)
+    expect(args.slice(4, 4 + flags.length)).toEqual(flags)
+    expect(args.slice(4 + flags.length)).toEqual(['-XX:+UseG1GC', '-jar', 'server.jar', 'nogui'])
+    expect(flags).toContain('-XX:G1HeapRegionSize=8M')
+    expect(flags).toContain('-XX:InitiatingHeapOccupancyPercent=15')
+  })
+
+  it('uses the large-heap variant from 12 GB', () => {
+    const small = optimizedJvmFlags(12287)
+    const big = optimizedJvmFlags(12288)
+    expect(small).toContain('-XX:G1NewSizePercent=30')
+    for (const f of [
+      '-XX:G1NewSizePercent=40',
+      '-XX:G1MaxNewSizePercent=50',
+      '-XX:G1HeapRegionSize=16M',
+      '-XX:G1ReservePercent=15',
+      '-XX:InitiatingHeapOccupancyPercent=20'
+    ])
+      expect(big).toContain(f)
+    expect(big).not.toContain('-XX:G1NewSizePercent=30')
+    expect(big).toHaveLength(small.length)
   })
 
   it('throws NOT_INSTALLED without a launch spec', () => {

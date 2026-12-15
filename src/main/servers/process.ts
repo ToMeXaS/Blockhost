@@ -33,13 +33,42 @@ export function killTree(pid: number): Promise<void> {
 
 export const DONE_PATTERN = /Done \(\d+(?:[.,]\d+)?s\)!/
 
+/** Aikar's G1 flags, tuned for the heap size. */
+export function optimizedJvmFlags(ramMb: number): string[] {
+  const big = ramMb >= 12288
+  return [
+    '-XX:+UseG1GC',
+    '-XX:+ParallelRefProcEnabled',
+    '-XX:MaxGCPauseMillis=200',
+    '-XX:+UnlockExperimentalVMOptions',
+    '-XX:+DisableExplicitGC',
+    '-XX:+AlwaysPreTouch',
+    `-XX:G1NewSizePercent=${big ? 40 : 30}`,
+    `-XX:G1MaxNewSizePercent=${big ? 50 : 40}`,
+    `-XX:G1HeapRegionSize=${big ? 16 : 8}M`,
+    `-XX:G1ReservePercent=${big ? 15 : 20}`,
+    '-XX:G1HeapWastePercent=5',
+    '-XX:G1MixedGCCountTarget=4',
+    `-XX:InitiatingHeapOccupancyPercent=${big ? 20 : 15}`,
+    '-XX:G1MixedGCLiveThresholdPercent=90',
+    '-XX:G1RSetUpdatingPauseTimePercent=5',
+    '-XX:SurvivorRatio=32',
+    '-XX:+PerfDisableSharedMem',
+    '-XX:MaxTenuringThreshold=1',
+    '-Dusing.aikars.flags=https://mcflags.emc.gs',
+    '-Daikars.new.flags=true'
+  ]
+}
+
 export function buildJavaArgs(rec: ServerRecord): string[] {
   if (!rec.launch) throw new AppError('NOT_INSTALLED', 'This server has not finished installing')
+  const optimized = rec.optimizedFlags === true
   return [
-    `-Xms${Math.max(256, Math.floor(rec.ramMb / 2))}M`,
+    `-Xms${optimized ? rec.ramMb : Math.max(256, Math.floor(rec.ramMb / 2))}M`,
     `-Xmx${rec.ramMb}M`,
     '-Dstdout.encoding=UTF-8',
     '-Dstderr.encoding=UTF-8',
+    ...(optimized ? optimizedJvmFlags(rec.ramMb) : []),
     ...rec.jvmArgs,
     ...rec.launch.args,
     'nogui'
