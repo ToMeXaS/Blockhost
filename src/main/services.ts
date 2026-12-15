@@ -21,6 +21,7 @@ import { createProviders } from './providers'
 import type { ServerProvider } from './providers/types'
 import { createMojangJavaLookup } from './providers/vanilla'
 import { CrashWatcher } from './servers/crashWatcher'
+import { RestartScheduler } from './servers/restartScheduler'
 import { ServerImporter } from './servers/importer'
 import { ServerInstaller } from './servers/installer'
 import { defaultSpawn, killTree, ProcessManager } from './servers/process'
@@ -47,6 +48,7 @@ export interface Services {
   processes: ProcessManager
   servers: ServerService
   crashWatcher: CrashWatcher
+  restartScheduler: RestartScheduler
   players: PlayerService
   tunnels: TunnelService
   content: ContentService
@@ -202,6 +204,15 @@ export async function createServices(opts: {
     log: (id, line) => processes.appendLog(id, line),
     emit: (e) => send('server:autoRestart', e)
   })
+  const restartScheduler = new RestartScheduler({
+    servers: () => store.list(),
+    status: (id) => processes.status(id),
+    isBusy: (id) => backups.isBusy(id),
+    onlineCount: (id) => players.getPlayers(id).then((p) => p.online.length),
+    say: (id, text) => processes.sendCommand(id, `say ${text}`),
+    restart: (id) => servers.restart(id),
+    log: (id, line) => processes.appendLog(id, line)
+  })
   return {
     paths: { dataDir, serversDir },
     http,
@@ -212,6 +223,7 @@ export async function createServices(opts: {
     processes,
     servers,
     crashWatcher,
+    restartScheduler,
     players,
     tunnels,
     content,

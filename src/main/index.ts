@@ -5,6 +5,7 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import type { EventChannel, EventPayloads } from '../shared/api'
 import { AppError } from './errors'
 import { registerIpc } from './ipc'
+import { startOnLaunch } from './servers/autoStart'
 import { createServices, type Services } from './services'
 import { UpdateService } from './updater'
 
@@ -55,6 +56,7 @@ async function confirmQuit(finish: () => void = quitNow): Promise<void> {
     if (response !== 0) return
     quitting = true
     services.crashWatcher.dispose()
+    services.restartScheduler.dispose()
     for (const id of ids) processes.stop(id)
     const stopped = await Promise.all(
       ids.map((id) => processes.waitForExit(id, QUIT_STOP_TIMEOUT_MS))
@@ -80,6 +82,7 @@ function requestUpdateInstall(): void {
   } else {
     quitting = true
     services?.crashWatcher.dispose()
+    services?.restartScheduler.dispose()
     try {
       updates.install()
     } catch (err) {
@@ -143,6 +146,7 @@ app.on('before-quit', (event) => {
 app.on('window-all-closed', () => app.quit())
 app.on('will-quit', () => {
   services?.crashWatcher.dispose()
+  services?.restartScheduler.dispose()
   services?.tunnels.dispose()
   services?.stats.dispose()
   services?.backupScheduler.dispose()
@@ -197,6 +201,17 @@ if (!app.requestSingleInstanceLock()) {
     createWindow()
     updates.start()
     services.backupScheduler.start()
+    services.restartScheduler.start()
+    const launchServers = (): void => {
+      void startOnLaunch({
+        servers: () => services!.servers.list(),
+        start: (id) => services!.servers.start(id),
+        onError: (serverId, message) => send('server:autoStartFailed', { serverId, message })
+      })
+    }
+    // Wait for the renderer so it receives any start errors.
+    if (mainWindow) mainWindow.webContents.once('did-finish-load', launchServers)
+    else launchServers()
     // Timers stall while the machine sleeps, so check as soon as it wakes.
     powerMonitor.on('resume', () => void updates?.check())
   })
