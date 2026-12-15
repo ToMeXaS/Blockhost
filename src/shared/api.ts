@@ -94,6 +94,7 @@ export const EVENT_CHANNELS = [
   'server:status',
   'server:log',
   'server:autoRestart',
+  'server:autoStartFailed',
   'players:changed',
   'stats:sample',
   'backup:progress',
@@ -110,6 +111,7 @@ export interface EventPayloads {
   'server:status': ServerStatusEvent
   'server:log': ServerLogEvent
   'server:autoRestart': AutoRestartEvent
+  'server:autoStartFailed': { serverId: string; message: string }
   'players:changed': PlayersChangedEvent
   'stats:sample': StatsSampleEvent
   'backup:progress': BackupProgress
