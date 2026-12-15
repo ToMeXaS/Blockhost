@@ -62,6 +62,11 @@ describe('nameSchema', () => {
 })
 
 describe('serverPatchSchema', () => {
+  it('accepts the auto-restart toggle', () => {
+    expect(serverPatchSchema.parse({ autoRestart: false })).toEqual({ autoRestart: false })
+    expect(serverPatchSchema.safeParse({ autoRestart: 'yes' }).success).toBe(false)
+  })
+
   it('accepts partial patches and null javaPath', () => {
     expect(serverPatchSchema.parse({ ramMb: 2048, javaPath: null })).toEqual({
       ramMb: 2048,

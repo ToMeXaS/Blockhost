@@ -45,7 +45,14 @@ export interface ServerRecord {
   tunnel?: ServerTunnel
   /** Absent means automatic backups are off and the last 10 are kept. */
   backup?: BackupSettings
+  /** Restart automatically after a crash. Absent means on. */
+  autoRestart?: boolean
+  /** Registered from an existing folder instead of installed by Blockhost. */
+  imported?: boolean
 }
+
+export const autoRestartEnabled = (rec: Pick<ServerRecord, 'autoRestart'>): boolean =>
+  rec.autoRestart !== false
 
 export interface ServerView extends ServerRecord {
   status: ServerStatus
@@ -71,6 +78,7 @@ export interface ServerPatch {
   /** `null` switches back to the automatically managed Java. */
   javaPath?: string | null
   jvmArgs?: string[]
+  autoRestart?: boolean
   backup?: BackupSettings
 }
 

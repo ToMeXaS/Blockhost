@@ -116,6 +116,7 @@ export class ServerService {
       ...(patch.port !== undefined ? { port: patch.port } : {}),
       ...(patch.jvmArgs !== undefined ? { jvmArgs: patch.jvmArgs } : {}),
       ...(patch.backup !== undefined ? { backup: patch.backup } : {}),
+      ...(patch.autoRestart !== undefined ? { autoRestart: patch.autoRestart } : {}),
       javaPath,
       diskLimitMb
     })

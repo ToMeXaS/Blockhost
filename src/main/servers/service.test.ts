@@ -132,6 +132,12 @@ describe('ServerService', () => {
     expect(cleared.server.diskLimitMb).toBeUndefined()
   })
 
+  it('stores the auto-restart toggle', async () => {
+    const { service } = await setup()
+    const off = await service.update(ID, { autoRestart: false })
+    expect(off.server.autoRestart).toBe(false)
+  })
+
   it('refuses to start an unfinished install', async () => {
     const { store, service } = await setup()
     await store.update(ID, { installState: 'failed' })

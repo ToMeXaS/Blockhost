@@ -81,7 +81,8 @@ export const serverPatchSchema = z.strictObject({
   port: portSchema.optional(),
   javaPath: z.string().max(400).nullable().optional(),
   jvmArgs: z.array(jvmArgSchema).max(50).optional(),
-  backup: backupSettingsSchema.optional()
+  backup: backupSettingsSchema.optional(),
+  autoRestart: z.boolean().optional()
 })
 
 export const propertyEntriesSchema = z
