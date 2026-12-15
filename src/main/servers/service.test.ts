@@ -159,6 +159,22 @@ describe('ServerService', () => {
     expect(cancelAutoRestart).toHaveBeenCalledWith(ID)
   })
 
+  it('turning auto-restart off cancels a pending restart', async () => {
+    const cancelAutoRestart = vi.fn()
+    const { service } = await setup({ cancelAutoRestart })
+    await service.update(ID, { autoRestart: true })
+    expect(cancelAutoRestart).not.toHaveBeenCalled()
+    await service.update(ID, { autoRestart: false })
+    expect(cancelAutoRestart).toHaveBeenCalledWith(ID)
+  })
+
+  it('restart cancels a pending auto-restart', async () => {
+    const cancelAutoRestart = vi.fn()
+    const { service } = await setup({ cancelAutoRestart })
+    await service.restart(ID)
+    expect(cancelAutoRestart).toHaveBeenCalledWith(ID)
+  })
+
   it('restart stops, waits, then starts', async () => {
     const { processes, service } = await setup()
     processes.isActive.mockReturnValueOnce(true).mockReturnValue(false)

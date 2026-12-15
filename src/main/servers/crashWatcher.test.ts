@@ -131,4 +131,24 @@ describe('CrashWatcher', () => {
     })
     expect(s.timers.filter((t) => !t.cleared)).toEqual([])
   })
+
+  it('dispose cancels pending timers so a late timer cannot start a server', async () => {
+    const s = setup()
+    s.crash()
+    const timer = s.timers[0]
+    s.w.dispose()
+    expect(timer.cleared).toBe(true)
+    timer.fn()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(s.start).not.toHaveBeenCalled()
+  })
+
+  it('ignores crashes after dispose', () => {
+    const s = setup()
+    s.w.dispose()
+    s.crash()
+    expect(s.timers).toEqual([])
+    expect(s.events).toEqual([])
+  })
 })

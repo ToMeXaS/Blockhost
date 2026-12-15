@@ -31,6 +31,7 @@ export class CrashWatcher {
   private readonly clearTimer: (handle: unknown) => void
   private readonly history = new Map<string, number[]>()
   private readonly pending = new Map<string, Pending>()
+  private disposed = false
 
   constructor(deps: CrashWatcherDeps) {
     this.deps = deps
@@ -40,6 +41,7 @@ export class CrashWatcher {
   }
 
   onStatus(event: ServerStatusEvent): void {
+    if (this.disposed) return
     const id = event.serverId
     if (event.status !== 'crashed') {
       // The user acted while a restart was waiting.
@@ -74,7 +76,15 @@ export class CrashWatcher {
     this.deps.emit({ serverId: id, restartAt, attempt })
   }
 
+  /** Stop for good (app quit): drop every pending restart and ignore later events. */
+  dispose(): void {
+    this.disposed = true
+    for (const p of this.pending.values()) this.clearTimer(p.handle)
+    this.pending.clear()
+  }
+
   cancel(id: string): void {
+    if (this.disposed) return
     const p = this.pending.get(id)
     if (!p) return
     this.clearTimer(p.handle)
@@ -97,6 +107,7 @@ export class CrashWatcher {
   }
 
   private async fire(id: string): Promise<void> {
+    if (this.disposed) return
     const p = this.pending.get(id)
     if (!p) return
     // Clear first so the 'starting' status emitted by start() is not read as a user action.

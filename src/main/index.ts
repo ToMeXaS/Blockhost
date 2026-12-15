@@ -54,6 +54,7 @@ async function confirmQuit(finish: () => void = quitNow): Promise<void> {
       : await dialog.showMessageBox(options)
     if (response !== 0) return
     quitting = true
+    services.crashWatcher.dispose()
     for (const id of ids) processes.stop(id)
     const stopped = await Promise.all(
       ids.map((id) => processes.waitForExit(id, QUIT_STOP_TIMEOUT_MS))
@@ -78,6 +79,7 @@ function requestUpdateInstall(): void {
     void confirmQuit(() => updates!.install())
   } else {
     quitting = true
+    services?.crashWatcher.dispose()
     try {
       updates.install()
     } catch (err) {
@@ -140,6 +142,7 @@ app.on('before-quit', (event) => {
 
 app.on('window-all-closed', () => app.quit())
 app.on('will-quit', () => {
+  services?.crashWatcher.dispose()
   services?.tunnels.dispose()
   services?.stats.dispose()
   services?.backupScheduler.dispose()

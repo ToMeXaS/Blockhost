@@ -112,6 +112,7 @@ export class ServerService {
     let diskLimitMb = rec.diskLimitMb
     if (patch.diskLimitMb !== undefined) diskLimitMb = patch.diskLimitMb ?? undefined
 
+    if (patch.autoRestart === false) this.deps.cancelAutoRestart?.(id)
     const updated = await this.deps.store.update(id, {
       ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
       ...(patch.ramMb !== undefined ? { ramMb: patch.ramMb } : {}),
@@ -178,6 +179,7 @@ export class ServerService {
   }
 
   async restart(id: string): Promise<void> {
+    this.deps.cancelAutoRestart?.(id)
     this.assertNotBackingUp(id)
     if (this.deps.processes.isActive(id)) {
       this.deps.processes.stop(id)
