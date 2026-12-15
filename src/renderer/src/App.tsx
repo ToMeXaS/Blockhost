@@ -62,6 +62,14 @@ export default function App() {
       }),
     [toast]
   )
+  useEffect(
+    () =>
+      api.on('server:autoStartFailed', (e) => {
+        const name = serversRef.current.find((s) => s.id === e.serverId)?.name ?? 'A server'
+        toast.error(`${name} didn't start: ${e.message}`)
+      }),
+    [toast]
+  )
 
   const current = route.name === 'server' ? servers.find((s) => s.id === route.id) : undefined
   const online = useOnlinePlayers(current?.id, current?.status)

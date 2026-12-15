@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   SERVER_TYPES,
   SERVER_TYPE_LABELS,
@@ -59,6 +59,8 @@ export function NewServerWizard({ servers, onCancel, onCreated, onOpen }: Props)
   const [build, setBuild] = useState('')
   const [name, setName] = useState('')
   const [nameTouched, setNameTouched] = useState(false)
+  /** The new-server name, kept while the user looks at importing a folder instead. */
+  const newModeName = useRef<{ name: string; touched: boolean } | null>(null)
   const [parentDir, setParentDir] = useState('')
   const [ramMb, setRamMb] = useState(2048)
   const [port, setPort] = useState(() => firstFreePort(servers))
@@ -196,8 +198,14 @@ export function NewServerWizard({ servers, onCancel, onCreated, onOpen }: Props)
     setInspection(null)
     setPickError(null)
     setEula(false)
-    if (next === 'new') {
-      setNameTouched(false)
+    if (next === 'existing') {
+      newModeName.current = { name, touched: nameTouched }
+    } else {
+      // Put back the name from before importing (never the imported folder's name). An
+      // untouched name keeps following the type and version.
+      const saved = newModeName.current
+      if (saved?.touched || nameTouched) setName(saved?.name ?? '')
+      setNameTouched(saved?.touched ?? false)
       setType((t) => t ?? 'paper')
     }
   }
