@@ -1,5 +1,8 @@
 import type { ServerRecord } from '../../shared/types'
 
+/** Gives the renderer time to subscribe to events after the page finishes loading. */
+export const AUTO_START_DELAY_MS = 3000
+
 export interface StartOnLaunchDeps {
   servers: () => ServerRecord[]
   start: (id: string) => Promise<void>

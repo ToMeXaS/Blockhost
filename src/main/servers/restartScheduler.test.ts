@@ -30,6 +30,8 @@ function setup(opts: { start: number; online?: number }) {
   let record: ServerRecord = rec()
   let status: ServerStatus = 'running'
   let busy = false
+  let online = opts.online ?? 2
+  let sayImpl: () => void = () => {}
   let restartImpl: () => Promise<void> = async () => {}
   const timers: Timer[] = []
   const events: string[] = []
@@ -38,8 +40,11 @@ function setup(opts: { start: number; online?: number }) {
     servers: () => [record],
     status: () => status,
     isBusy: () => busy,
-    onlineCount: async () => opts.online ?? 2,
-    say: (_id, text) => void events.push(`say:${text}`),
+    onlineCount: async () => online,
+    say: (_id, text) => {
+      sayImpl()
+      events.push(`say:${text}`)
+    },
     restart: async () => {
       events.push('restart')
       await restartImpl()
@@ -74,6 +79,23 @@ function setup(opts: { start: number; online?: number }) {
     logs,
     timers,
     advanceTo,
+    setOnline: (n: number) => void (online = n),
+    throwOnSay: () => {
+      sayImpl = () => {
+        throw new Error('NOT_RUNNING')
+      }
+    },
+    /** Jumps the clock (machine sleep) and fires every overdue timer. */
+    wake: async (t: number): Promise<void> => {
+      clock = t
+      for (;;) {
+        const next = timers.filter((x) => !x.cleared && x.at <= t).sort((a, b) => a.at - b.at)[0]
+        if (!next) break
+        next.cleared = true
+        next.fn()
+        await new Promise((r) => setImmediate(r))
+      }
+    },
     setClock: (t: number) => void (clock = t),
     setRecord: (r: ServerRecord) => void (record = r),
     setStatus: (s: ServerStatus) => void (status = s),
@@ -213,5 +235,78 @@ describe('RestartScheduler', () => {
     expect(h.events).toEqual([])
     await h.scheduler.tick()
     expect(h.timers.filter((t) => !t.cleared)).toHaveLength(0)
+  })
+
+  it('does not throw or warn when the server stopped before a warning', async () => {
+    const h = setup({ start: at(3, 55) })
+    h.throwOnSay()
+    await h.scheduler.tick()
+    h.setStatus('stopped')
+    await h.advanceTo(at(4, 1))
+    expect(h.events).toEqual([])
+  })
+
+  it('swallows a failing say', async () => {
+    const h = setup({ start: at(3, 55) })
+    h.throwOnSay()
+    await h.scheduler.tick()
+    await expect(h.advanceTo(at(3, 59, 59))).resolves.toBeUndefined()
+  })
+
+  it('skips the restart and warnings when the clock jumped past them', async () => {
+    const h = setup({ start: at(3, 55) })
+    await h.scheduler.tick()
+    await h.wake(at(4, 30))
+    expect(h.events).toEqual([])
+    expect(h.logs).toContain(
+      '[Blockhost] Daily restart skipped: Blockhost was asleep at the scheduled time.'
+    )
+  })
+
+  it('warns the day before for a restart just after midnight', async () => {
+    const h = setup({ start: at(23, 55) })
+    h.setRecord(rec({ dailyRestart: { time: '00:02' } }))
+    await h.scheduler.tick()
+    expect(h.timers).toHaveLength(0)
+    h.setClock(at(23, 57))
+    await h.scheduler.tick()
+    await h.advanceTo(new Date(2026, 5, 11, 0, 1, 59).getTime())
+    expect(h.events).toEqual([
+      'say:Server restarting in 5 minutes.',
+      'say:Server restarting in 1 minute.',
+      'say:Server restarting in 10 seconds.'
+    ])
+    await h.advanceTo(new Date(2026, 5, 11, 0, 2).getTime())
+    expect(h.events.at(-1)).toBe('restart')
+  })
+
+  it('warns when a player joins an empty server before a warning', async () => {
+    const h = setup({ start: at(3, 55), online: 0 })
+    await h.scheduler.tick()
+    await h.advanceTo(at(3, 58))
+    expect(h.events).toEqual([])
+    h.setOnline(1)
+    await h.advanceTo(at(3, 59, 59))
+    expect(h.events).toEqual([
+      'say:Server restarting in 1 minute.',
+      'say:Server restarting in 10 seconds.'
+    ])
+  })
+
+  it('does nothing at fire time when the setting changed', async () => {
+    const h = setup({ start: at(3, 56), online: 0 })
+    await h.scheduler.tick()
+    h.setRecord(rec({ dailyRestart: { time: '05:00' } }))
+    await h.advanceTo(at(4, 0))
+    expect(h.events).toEqual([])
+    expect(h.logs).toEqual([])
+  })
+
+  it('does not restart after dispose', async () => {
+    const h = setup({ start: at(3, 56), online: 0 })
+    await h.scheduler.tick()
+    h.scheduler.dispose()
+    await h.wake(at(4, 0))
+    expect(h.events).toEqual([])
   })
 })

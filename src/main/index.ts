@@ -5,7 +5,7 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import type { EventChannel, EventPayloads } from '../shared/api'
 import { AppError } from './errors'
 import { registerIpc } from './ipc'
-import { startOnLaunch } from './servers/autoStart'
+import { AUTO_START_DELAY_MS, startOnLaunch } from './servers/autoStart'
 import { createServices, type Services } from './services'
 import { UpdateService } from './updater'
 
@@ -210,8 +210,11 @@ if (!app.requestSingleInstanceLock()) {
       })
     }
     // Wait for the renderer so it receives any start errors.
-    if (mainWindow) mainWindow.webContents.once('did-finish-load', launchServers)
-    else launchServers()
+    if (mainWindow) {
+      mainWindow.webContents.once('did-finish-load', () =>
+        setTimeout(launchServers, AUTO_START_DELAY_MS)
+      )
+    } else setTimeout(launchServers, AUTO_START_DELAY_MS)
     // Timers stall while the machine sleeps, so check as soon as it wakes.
     powerMonitor.on('resume', () => void updates?.check())
   })
