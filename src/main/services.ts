@@ -1,7 +1,7 @@
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { EventChannel, EventPayloads } from '../shared/api'
-import type { ServerType } from '../shared/types'
+import { autoRestartEnabled, type ServerType } from '../shared/types'
 import { BackupScheduler } from './backups/scheduler'
 import { BackupService } from './backups/service'
 import { JsonCache } from './cache'
@@ -20,6 +20,7 @@ import { defaultWatch, PlayerService } from './players/service'
 import { createProviders } from './providers'
 import type { ServerProvider } from './providers/types'
 import { createMojangJavaLookup } from './providers/vanilla'
+import { CrashWatcher } from './servers/crashWatcher'
 import { ServerInstaller } from './servers/installer'
 import { defaultSpawn, killTree, ProcessManager } from './servers/process'
 import { ServerService } from './servers/service'
@@ -43,6 +44,7 @@ export interface Services {
   installer: ServerInstaller
   processes: ProcessManager
   servers: ServerService
+  crashWatcher: CrashWatcher
   players: PlayerService
   tunnels: TunnelService
   content: ContentService
@@ -94,6 +96,7 @@ export async function createServices(opts: {
       players.onStatus(event)
       tunnels.onServerStatus(event)
       stats.onStatus(event)
+      crashWatcher.onStatus(event)
     },
     onLog: (event) => {
       send('server:log', event)
@@ -180,9 +183,21 @@ export async function createServices(opts: {
     isPortFree: (port) => isPortFree(port),
     removeDir: (dir) => rm(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }),
     folderBytes,
-    onRemoved: (rec) => tunnels.onServerRemoved(rec),
+    onRemoved: (rec) => {
+      tunnels.onServerRemoved(rec)
+      crashWatcher.forget(rec.id)
+    },
+    cancelAutoRestart: (id) => crashWatcher.cancel(id),
     isBackupBusy: (id) => backups.isBusy(id),
     removeBackups: (id) => backups.deleteAll(id)
+  })
+  const crashWatcher = new CrashWatcher({
+    enabled: (id) => store.list().some((s) => s.id === id && autoRestartEnabled(s)),
+    status: (id) => processes.status(id),
+    isBusy: (id) => backups.isBusy(id),
+    start: (id) => servers.start(id),
+    log: (id, line) => processes.appendLog(id, line),
+    emit: (e) => send('server:autoRestart', e)
   })
   return {
     paths: { dataDir, serversDir },
@@ -192,6 +207,7 @@ export async function createServices(opts: {
     installer,
     processes,
     servers,
+    crashWatcher,
     players,
     tunnels,
     content,

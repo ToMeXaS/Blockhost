@@ -1,4 +1,5 @@
 import type {
+  AutoRestartEvent,
   BackupProgress,
   BackupsChangedEvent,
   InstallProgress,
@@ -23,6 +24,8 @@ export const INVOKE_CHANNELS = [
   'servers:stop',
   'servers:restart',
   'servers:kill',
+  'servers:autoRestartState',
+  'servers:cancelAutoRestart',
   'servers:sendCommand',
   'servers:getLog',
   'servers:getInstallLog',
@@ -86,6 +89,7 @@ export type InvokeChannel = (typeof INVOKE_CHANNELS)[number]
 export const EVENT_CHANNELS = [
   'server:status',
   'server:log',
+  'server:autoRestart',
   'players:changed',
   'stats:sample',
   'backup:progress',
@@ -101,6 +105,7 @@ export type EventChannel = (typeof EVENT_CHANNELS)[number]
 export interface EventPayloads {
   'server:status': ServerStatusEvent
   'server:log': ServerLogEvent
+  'server:autoRestart': AutoRestartEvent
   'players:changed': PlayersChangedEvent
   'stats:sample': StatsSampleEvent
   'backup:progress': BackupProgress

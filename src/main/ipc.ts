@@ -63,6 +63,7 @@ export function registerIpc(
 ): void {
   const {
     servers,
+    crashWatcher,
     installer,
     providers,
     javaManager,
@@ -107,6 +108,8 @@ export function registerIpc(
   handle('servers:stop', z.tuple([idSchema]), (id) => servers.stop(id))
   handle('servers:restart', z.tuple([idSchema]), (id) => servers.restart(id))
   handle('servers:kill', z.tuple([idSchema]), (id) => servers.kill(id))
+  handle('servers:autoRestartState', z.tuple([idSchema]), (id) => crashWatcher.state(id))
+  handle('servers:cancelAutoRestart', z.tuple([idSchema]), (id) => crashWatcher.cancel(id))
   handle('servers:sendCommand', z.tuple([idSchema, commandSchema]), (id, command) =>
     servers.sendCommand(id, command)
   )

@@ -34,6 +34,8 @@ export interface ServerServiceDeps {
   folderBytes: (dir: string) => Promise<number>
   /** Called after a server has been removed from the store. */
   onRemoved?: (rec: ServerRecord) => void
+  /** Drops a pending automatic restart; called on user stop, kill and delete. */
+  cancelAutoRestart?: (id: string) => void
   /** True while a backup or restore holds the server. */
   isBackupBusy?: (id: string) => boolean
   /** Deletes the server's backups; used when the user ticks the box on delete. */
@@ -124,6 +126,7 @@ export class ServerService {
   }
 
   async remove(id: string, keepFiles: boolean, deleteBackups = false): Promise<void> {
+    this.deps.cancelAutoRestart?.(id)
     if (this.deps.processes.isActive(id)) {
       throw new AppError('SERVER_RUNNING', 'Stop the server before deleting it')
     }
@@ -169,6 +172,7 @@ export class ServerService {
   }
 
   stop(id: string): void {
+    this.deps.cancelAutoRestart?.(id)
     this.assertNotBackingUp(id)
     this.deps.processes.stop(id)
   }
@@ -184,6 +188,7 @@ export class ServerService {
   }
 
   kill(id: string): Promise<void> {
+    this.deps.cancelAutoRestart?.(id)
     return this.deps.processes.kill(id)
   }
 

@@ -96,6 +96,15 @@ export interface InstallProgress {
   percent?: number
 }
 
+export interface AutoRestartEvent {
+  serverId: string
+  /** Epoch ms of the pending restart, or null when none is pending. */
+  restartAt: number | null
+  attempt: number
+  gaveUp?: boolean
+  error?: string
+}
+
 export interface ServerStatusEvent {
   serverId: string
   status: ServerStatus

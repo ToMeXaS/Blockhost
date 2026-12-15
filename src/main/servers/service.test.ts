@@ -152,6 +152,13 @@ describe('ServerService', () => {
     await expect(service.start(ID)).rejects.toMatchObject({ code: 'JAVA_MISSING' })
   })
 
+  it('stop cancels a pending auto-restart', async () => {
+    const cancelAutoRestart = vi.fn()
+    const { service } = await setup({ cancelAutoRestart })
+    service.stop(ID)
+    expect(cancelAutoRestart).toHaveBeenCalledWith(ID)
+  })
+
   it('restart stops, waits, then starts', async () => {
     const { processes, service } = await setup()
     processes.isActive.mockReturnValueOnce(true).mockReturnValue(false)

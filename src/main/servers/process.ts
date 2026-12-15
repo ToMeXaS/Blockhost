@@ -222,6 +222,10 @@ export class ProcessManager {
     return entry
   }
 
+  appendLog(id: string, line: string): void {
+    this.append(id, line)
+  }
+
   private append(id: string, line: string): void {
     const entry = this.entry(id)
     entry.log.push(line)
