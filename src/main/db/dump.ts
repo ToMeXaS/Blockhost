@@ -126,18 +126,21 @@ export function rewriteDefiners(line: string): string {
  * A line-by-line stream version of `rewriteDefiners`. mariadb-dump writes an extended INSERT
  * as `INSERT INTO ... VALUES` followed by one row per line, the last ending in `;` (strings
  * never span lines, newlines in them are escaped), so every line up to that `;` is data and
- * passes through unchanged.
+ * passes through unchanged. Bytes are read as latin1 (one character per byte) and written back
+ * the same way, so data that is not valid UTF-8 comes out exactly as it went in; the patterns
+ * only look for ASCII.
  */
 export function definerRewriter(): Transform {
-  const decoder = new StringDecoder('utf8')
+  const decoder = new StringDecoder('latin1')
   let rest = ''
   let inInsert = false
   const line = (l: string): string => {
     if (l === '') return l
     if (!inInsert && !/^INSERT INTO /i.test(l)) return rewriteDefiners(l)
-    inInsert = !/;\s*$/.test(l)
+    inInsert = !/;[ \t\r]*$/.test(l)
     return l
   }
+  const bytes = (s: string): Buffer => Buffer.from(s, 'latin1')
   return new Transform({
     transform(chunk: Buffer, _encoding, next) {
       const text = rest + decoder.write(chunk)
@@ -148,11 +151,11 @@ export function definerRewriter(): Transform {
       }
       rest = text.slice(end + 1)
       const lines = text.slice(0, end + 1).split('\n')
-      next(null, lines.map(line).join('\n'))
+      next(null, bytes(lines.map(line).join('\n')))
     },
     flush(next) {
       const text = rest + decoder.end()
-      next(null, text ? line(text) : undefined)
+      next(null, text ? bytes(line(text)) : undefined)
     }
   })
 }
@@ -198,7 +201,8 @@ export function dumpDatabase(deps: DumpDeps, db: string, destFile: string): Prom
   return withTool(deps, 'dump', db, root, async (exe, base, env) => {
     const proc = (deps.spawn ?? defaultSpawn)(
       exe,
-      [...base, '--single-transaction', '--routines', '--triggers', '--events', db],
+      // --hex-blob writes binary columns as 0x… literals, so their bytes survive any text handling.
+      [...base, '--single-transaction', '--hex-blob', '--routines', '--triggers', '--events', db],
       { env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }
     )
     await finish(

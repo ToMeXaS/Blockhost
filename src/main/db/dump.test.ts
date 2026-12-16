@@ -89,6 +89,7 @@ describe('dumpDatabase', () => {
         '--port=3307',
         '--user=root',
         '--single-transaction',
+        '--hex-blob',
         '--routines',
         '--triggers',
         '--events',
@@ -323,6 +324,29 @@ describe('definer rewriting', () => {
     stream.end()
     await done
     expect(Buffer.concat(out).toString('utf8')).toBe(`${rows}\nCREATE ${to} VIEW v AS SELECT 1;\n`)
+  })
+
+  it('passes bytes that are not valid UTF-8 through unchanged', async () => {
+    const stream = definerRewriter()
+    const out: Buffer[] = []
+    stream.on('data', (c: Buffer) => out.push(Buffer.from(c)))
+    const done = new Promise((r) => stream.on('end', r))
+    const raw = Buffer.from([0xff, 0x80, 0xc3, 0x00, 0xa0, 0xc3])
+    const dump = (definer: string): Buffer =>
+      Buffer.concat([
+        Buffer.from("INSERT INTO `t` VALUES (1,'"),
+        raw,
+        Buffer.from(`');\nCREATE ${definer} VIEW v AS SELECT '`),
+        raw,
+        Buffer.from("';\n")
+      ])
+    const input = dump('DEFINER=`root`@`%`')
+    // Split inside the bytes, as a read stream may.
+    stream.write(input.subarray(0, 29))
+    stream.write(input.subarray(29))
+    stream.end()
+    await done
+    expect(Buffer.concat(out)).toEqual(dump(to))
   })
 
   it('imports with definers turned into the importing account', async () => {

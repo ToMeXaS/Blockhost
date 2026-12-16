@@ -26,6 +26,10 @@ const fakeCrypto: Crypto = {
 
 const SERVER = { id: 'srv-1', name: 'Survival' } as ServerRecord
 
+/** Bytes that are not valid UTF-8, plus quote, backslash, newline and NUL. */
+const SKIN_HASH = Buffer.from([0xff, 0x80, 0xc3, 0x00, 0x27, 0x5c, 0x0a, 0xa0, 0xc3])
+const SKIN_DATA = Buffer.from(Array.from({ length: 1024 }, (_, i) => (i * 37) % 256))
+
 describe('MariaDB end to end (real download)', () => {
   let root: string
   let engine: DbEngine
@@ -91,6 +95,8 @@ describe('MariaDB end to end (real download)', () => {
         await conn.query(
           "INSERT INTO players VALUES (1, 'Steve', 'DEFINER=`root`@`localhost`'), (2, 'Alex', NULL), (3, 'Notch', 'é')"
         )
+        await conn.query('CREATE TABLE skins (id INT PRIMARY KEY, hash VARBINARY(16), data BLOB)')
+        await conn.query('INSERT INTO skins VALUES (1, ?, ?)', [SKIN_HASH, SKIN_DATA])
         await conn.query('CREATE VIEW player_names AS SELECT name FROM players')
         await conn.query('CREATE TABLE audit (player INT)')
         await conn.query(
@@ -101,7 +107,12 @@ describe('MariaDB end to end (real download)', () => {
       }
 
       const tables = await databases.tables(db.id)
-      expect(tables.map((t) => t.name).sort()).toEqual(['audit', 'player_names', 'players'])
+      expect(tables.map((t) => t.name).sort()).toEqual([
+        'audit',
+        'player_names',
+        'players',
+        'skins'
+      ])
       const page = await databases.rows(db.id, 'players', 0)
       expect(page.total).toBe(3)
       expect(page.columns).toEqual(['id', 'name', 'note'])
@@ -113,6 +124,7 @@ describe('MariaDB end to end (real download)', () => {
       const drop = await connectAs(db.id)
       try {
         await drop.query('DROP TABLE players')
+        await drop.query('DROP TABLE skins')
       } finally {
         await drop.end()
       }
@@ -140,6 +152,13 @@ describe('MariaDB end to end (real download)', () => {
           unknown
         ]
         expect(view.map((r) => r.name)).toEqual(['Alex', 'Notch', 'Steve'])
+        // Binary columns come back byte for byte, bytes that are not valid UTF-8 included.
+        const [skins] = (await check.query('SELECT hash, data FROM skins WHERE id = 1')) as [
+          { hash: Buffer; data: Buffer }[],
+          unknown
+        ]
+        expect(Buffer.compare(skins[0].hash, SKIN_HASH)).toBe(0)
+        expect(Buffer.compare(skins[0].data, SKIN_DATA)).toBe(0)
         await check.query("INSERT INTO players VALUES (4, 'Herobrine', NULL)")
         const [audit] = (await check.query('SELECT player FROM audit ORDER BY player')) as [
           { player: number }[],
