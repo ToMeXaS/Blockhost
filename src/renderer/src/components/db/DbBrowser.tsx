@@ -172,6 +172,7 @@ export function DbBrowser({
             <div className="space-y-4">
               <h2 className="text-[15px] font-semibold text-text">SQL console</h2>
               <SqlTab
+                key={database.id}
                 database={database}
                 serverRunning={serverRunning}
                 onWrote={() => setLoadCount((n) => n + 1)}

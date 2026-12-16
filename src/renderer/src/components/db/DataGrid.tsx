@@ -70,11 +70,11 @@ export function DataGrid({
       <table className="w-full border-separate border-spacing-0 text-sm">
         <thead className="sticky top-0 z-10">
           <tr>
-            {columns.map((c) => {
+            {columns.map((c, j) => {
               const dir = sort?.column === c.name ? sort.dir : undefined
               return (
                 <Th
-                  key={c.name}
+                  key={`${j}:${c.name}`}
                   plain
                   className="whitespace-nowrap align-bottom"
                   aria-sort={
