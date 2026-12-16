@@ -1,14 +1,23 @@
 import type {
+  DbApplyResult,
   DbCell,
   DbColumnInfo,
   DbForeignKeyInfo,
   DbIndexInfo,
+  DbQueryResult,
   DbRowsPage,
   DbRowsQuery,
   DbStructure,
   DbTableInfo
 } from '../../shared/types'
-import { escapeLike, quoteName } from '../../shared/dbChanges'
+import {
+  buildChanges,
+  escapeLike,
+  quoteName,
+  refusedReason,
+  stripTrailingSemicolons,
+  type DbChange
+} from '../../shared/dbChanges'
 import { AppError } from '../errors'
 import type { DbEngine } from './engine'
 import { browserError } from './friendly'
@@ -18,6 +27,7 @@ import type { DatabaseRegistry } from './registry'
 export const PAGE_SIZES = [25, 50, 100, 250] as const
 export const MAX_CELL_CHARS = 200
 export const MAX_VALUE_CHARS = 1_048_576
+export const MAX_RESULT_ROWS = 1000
 
 const BINARY_TYPES = new Set(['binary', 'varbinary', 'tinyblob', 'blob', 'mediumblob', 'longblob'])
 
@@ -178,6 +188,68 @@ export class DbBrowser {
         collation: t.TABLE_COLLATION == null ? null : String(t.TABLE_COLLATION),
         rows: Number(t.TABLE_ROWS ?? 0),
         bytes: Number(t.DATA_LENGTH ?? 0) + Number(t.INDEX_LENGTH ?? 0)
+      }
+    })
+  }
+
+  apply(id: string, table: string, changes: DbChange[]): Promise<DbApplyResult> {
+    return this.withConn(id, async (c, db) => {
+      const meta = await this.meta(c, db, table)
+      // Read-only tables are refused outright (throws DB_READ_ONLY), before any other check.
+      if (!meta.keyColumns) this.checkKey(meta, {})
+      const writable = (name: string): void => {
+        const col = meta.columns.find((x) => x.name === name)
+        if (!col || col.binary) throw badName(`Column ${name} can't be changed here.`)
+      }
+      for (const ch of changes) {
+        if (ch.op !== 'insert') this.checkKey(meta, ch.key as Record<string, string>)
+        if (ch.op !== 'delete') Object.keys(ch.values).forEach(writable)
+      }
+      const statements = buildChanges(table, changes)
+      await c.query('START TRANSACTION')
+      try {
+        for (const s of statements) {
+          const res = await c.query(s.sql, s.params)
+          const affected = Number((res.rows as { affectedRows?: unknown }).affectedRows ?? 0)
+          if (s.expectOne && affected !== 1) {
+            throw new AppError(
+              'DB_CONFLICT',
+              'A row changed or was removed since it was loaded. Reload and try again.'
+            )
+          }
+        }
+        await c.query('COMMIT')
+      } catch (err) {
+        await c.query('ROLLBACK').catch(() => {})
+        throw err
+      }
+      return { applied: changes.length }
+    })
+  }
+
+  query(id: string, sql: string): Promise<DbQueryResult> {
+    const text = stripTrailingSemicolons(sql)
+    if (!text) return Promise.reject(new AppError('DB_QUERY', 'Type a query first.'))
+    const refused = refusedReason(text)
+    if (refused) return Promise.reject(new AppError('DB_REFUSED', refused))
+    return this.withConn(id, async (c) => {
+      // Plain SELECTs without their own LIMIT stop at 1,001 rows on the server.
+      await c.query(`SET SESSION sql_select_limit = ${MAX_RESULT_ROWS + 1}`)
+      const res = await c.query(text, undefined, { arrays: true })
+      if (Array.isArray(res.rows)) {
+        const rows = res.rows as unknown[][]
+        return {
+          kind: 'rows',
+          columns: (res.fields ?? []).map((f) => f.name),
+          rows: rows.slice(0, MAX_RESULT_ROWS).map((r) => r.map(cellOf)),
+          truncated: rows.length > MAX_RESULT_ROWS
+        }
+      }
+      const h = res.rows as { affectedRows?: unknown; insertId?: unknown }
+      return {
+        kind: 'ok',
+        affected: Number(h.affectedRows ?? 0),
+        insertId: Number(h.insertId ?? 0)
       }
     })
   }

@@ -270,3 +270,120 @@ describe('DbBrowser', () => {
     await expect(browser.tables('d1')).rejects.toBeInstanceOf(AppError)
   })
 })
+
+describe('DbBrowser.apply', () => {
+  const ok = { affectedRows: 1, insertId: 0 }
+
+  it('runs every change in one transaction', async () => {
+    const { browser, calls } = setup((c) => schema(c) ?? ok)
+    const res = await browser.apply('d1', 'players', [
+      { op: 'update', key: { id: '1' }, values: { name: 'Steve' } },
+      { op: 'insert', values: { name: 'New' } },
+      { op: 'delete', key: { id: '2' } }
+    ])
+    expect(res).toEqual({ applied: 3 })
+    const writes = calls.filter((c) => !c.sql.includes('information_schema')).map((c) => c.sql)
+    expect(writes).toEqual([
+      'START TRANSACTION',
+      'UPDATE `players` SET `name` = ? WHERE `id` = ? LIMIT 1',
+      'INSERT INTO `players` (`name`) VALUES (?)',
+      'DELETE FROM `players` WHERE `id` = ? LIMIT 1',
+      'COMMIT'
+    ])
+  })
+
+  it('rolls back when a row is gone', async () => {
+    const { browser, calls } = setup(
+      (c) => schema(c) ?? (c.sql.startsWith('DELETE') ? { affectedRows: 0 } : ok)
+    )
+    await expect(
+      browser.apply('d1', 'players', [
+        { op: 'update', key: { id: '1' }, values: { name: 'a' } },
+        { op: 'delete', key: { id: '2' } }
+      ])
+    ).rejects.toMatchObject({
+      code: 'DB_CONFLICT',
+      message: 'A row changed or was removed since it was loaded. Reload and try again.'
+    })
+    expect(calls.at(-1)?.sql).toBe('ROLLBACK')
+    expect(calls.some((c) => c.sql === 'COMMIT')).toBe(false)
+  })
+
+  it('rolls back and keeps the MariaDB message on a bad value', async () => {
+    const { browser, calls } = setup((c) => {
+      const s = schema(c)
+      if (s) return s
+      if (c.sql.startsWith('UPDATE'))
+        throw Object.assign(new Error('x'), {
+          errno: 1366,
+          sqlMessage: "Incorrect integer value: 'abc'"
+        })
+      return ok
+    })
+    await expect(
+      browser.apply('d1', 'players', [{ op: 'update', key: { id: '1' }, values: { id: 'abc' } }])
+    ).rejects.toMatchObject({ code: 'DB_QUERY', message: "Incorrect integer value: 'abc'" })
+    expect(calls.at(-1)?.sql).toBe('ROLLBACK')
+  })
+
+  it('refuses read-only tables, unknown and binary columns, and bad keys before writing', async () => {
+    let stats: unknown[] = PK
+    const { browser, calls } = setup((c) =>
+      c.sql.includes('information_schema.STATISTICS') ? stats : (schema(c) ?? ok)
+    )
+    await expect(
+      browser.apply('d1', 'players', [{ op: 'insert', values: { nope: '1' } }])
+    ).rejects.toMatchObject({ code: 'DB_BAD_NAME' })
+    await expect(
+      browser.apply('d1', 'players', [{ op: 'insert', values: { skin: '1' } }])
+    ).rejects.toMatchObject({ code: 'DB_BAD_NAME' })
+    await expect(
+      browser.apply('d1', 'players', [{ op: 'delete', key: { name: 'x' } }])
+    ).rejects.toMatchObject({ code: 'DB_BAD_NAME' })
+    stats = []
+    await expect(
+      browser.apply('d1', 'players', [{ op: 'delete', key: { id: '1' } }])
+    ).rejects.toMatchObject({ code: 'DB_READ_ONLY' })
+    expect(calls.some((c) => c.sql === 'START TRANSACTION')).toBe(false)
+  })
+})
+
+describe('DbBrowser.query', () => {
+  it('returns result sets capped at 1,000 rows', async () => {
+    const many = Array.from({ length: 1001 }, (_, i) => [String(i)])
+    const { browser, calls } = setup(() => many)
+    const res = await browser.query('d1', 'SELECT id FROM players;')
+    expect(calls.at(-1)).toMatchObject({ sql: 'SELECT id FROM players', arrays: true })
+    expect(res).toMatchObject({ kind: 'rows', truncated: true })
+    if (res.kind === 'rows') expect(res.rows).toHaveLength(1000)
+  })
+
+  it('returns affected rows for writes', async () => {
+    const { browser } = setup(() => ({ affectedRows: 3, insertId: 7 }))
+    expect(await browser.query('d1', 'UPDATE players SET name = 1')).toEqual({
+      kind: 'ok',
+      affected: 3,
+      insertId: 7
+    })
+  })
+
+  it('refuses dropping or creating databases and empty input', async () => {
+    const { browser, calls } = setup(() => [])
+    await expect(browser.query('d1', 'DROP DATABASE my_db')).rejects.toMatchObject({
+      code: 'DB_REFUSED',
+      message: 'Use Delete on the database card instead.'
+    })
+    await expect(browser.query('d1', ' ; ')).rejects.toMatchObject({ code: 'DB_QUERY' })
+    expect(calls).toHaveLength(0)
+  })
+
+  it('maps the statement timeout', async () => {
+    const { browser } = setup(() => {
+      throw Object.assign(new Error('x'), { errno: 1969 })
+    })
+    await expect(browser.query('d1', 'SELECT SLEEP(40)')).rejects.toMatchObject({
+      code: 'DB_TIMEOUT',
+      message: 'The query took longer than 30 seconds and was stopped.'
+    })
+  })
+})
