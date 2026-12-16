@@ -157,7 +157,14 @@ describe('importDatabase', () => {
 
     expect(runs[0]).toMatchObject({
       exe: 'C:\\mariadb\\bin\\mariadb.exe',
-      args: ['--no-defaults', '--host=127.0.0.1', '--port=3307', '--user=srv_main', 'srv_main'],
+      args: [
+        '--no-defaults',
+        '--sandbox',
+        '--host=127.0.0.1',
+        '--port=3307',
+        '--user=srv_main',
+        'srv_main'
+      ],
       windowsHide: true,
       stdin: 'INSERT INTO t VALUES (1);\n'
     })

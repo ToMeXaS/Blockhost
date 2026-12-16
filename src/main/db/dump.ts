@@ -185,7 +185,15 @@ async function withTool(
     if (port === null || !who || !who.password) throw failure(op, db)
     quoteIdent(who.user)
     const exe = deps.binary.exe(op === 'dump' ? 'mariadb-dump' : 'mariadb')
-    const base = ['--no-defaults', '--host=127.0.0.1', `--port=${port}`, `--user=${who.user}`]
+    // --sandbox (client only) refuses client commands such as \! (run a shell command) in the file.
+    const sandbox = op === 'import' ? ['--sandbox'] : []
+    const base = [
+      '--no-defaults',
+      ...sandbox,
+      '--host=127.0.0.1',
+      `--port=${port}`,
+      `--user=${who.user}`
+    ]
     await fn(exe, base, { ...process.env, MYSQL_PWD: who.password })
   } finally {
     release()
