@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { readFile, rename } from 'node:fs/promises'
 import type { DatabaseInfo } from '../../shared/types'
 import { AppError } from '../errors'
 import { writeFileAtomic } from '../util/fs'
@@ -28,6 +28,7 @@ function publicInfo({ password: _password, ...info }: StoredDatabase): DatabaseI
 /** Database metadata plus DPAPI-encrypted passwords, stored in one JSON file. */
 export class DatabaseRegistry {
   private data: RegistryFile = { version: 1, databases: [] }
+  private queue: Promise<void> = Promise.resolve()
 
   constructor(
     private readonly file: string,
@@ -35,20 +36,31 @@ export class DatabaseRegistry {
   ) {}
 
   async load(): Promise<void> {
+    let text: string
     try {
-      const parsed = JSON.parse(await readFile(this.file, 'utf8')) as Partial<RegistryFile>
-      this.data = {
-        version: 1,
-        port: parsed.port,
-        root: parsed.root,
-        databases: Array.isArray(parsed.databases) ? parsed.databases : []
-      }
+      text = await readFile(this.file, 'utf8')
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'ENOENT' && !(err instanceof SyntaxError)) {
-        throw err
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+        this.data = { version: 1, databases: [] }
+        return
       }
-      this.data = { version: 1, databases: [] }
+      throw err
     }
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(text)
+    } catch {
+      parsed = undefined
+    }
+    const valid = parseFile(parsed)
+    if (valid) {
+      this.data = valid
+      return
+    }
+    const backup = `${this.file}.corrupt-${Date.now()}`
+    await rename(this.file, backup)
+    console.warn(`Database registry was unreadable; moved it to ${backup} and started empty`)
+    this.data = { version: 1, databases: [] }
   }
 
   list(serverId?: string): DatabaseInfo[] {
@@ -62,15 +74,16 @@ export class DatabaseRegistry {
   }
 
   async add(info: Omit<DatabaseInfo, 'id' | 'createdAt'>, password: string): Promise<DatabaseInfo> {
-    const stored: StoredDatabase = {
-      ...info,
-      id: randomUUID(),
-      createdAt: new Date().toISOString(),
-      password: this.seal(password)
-    }
-    this.data.databases.push(stored)
-    await this.save()
-    return publicInfo(stored)
+    return this.mutate((draft) => {
+      const stored: StoredDatabase = {
+        ...info,
+        id: randomUUID(),
+        createdAt: new Date().toISOString(),
+        password: this.seal(password)
+      }
+      draft.databases.push(stored)
+      return publicInfo(stored)
+    })
   }
 
   password(id: string): string {
@@ -78,15 +91,16 @@ export class DatabaseRegistry {
   }
 
   async setPassword(id: string, password: string): Promise<void> {
-    const entry = this.find(id)
-    entry.password = this.seal(password)
-    await this.save()
+    await this.mutate((draft) => {
+      this.find(id, draft).password = this.seal(password)
+    })
   }
 
   async remove(id: string): Promise<void> {
-    this.find(id)
-    this.data.databases = this.data.databases.filter((d) => d.id !== id)
-    await this.save()
+    await this.mutate((draft) => {
+      this.find(id, draft)
+      draft.databases = draft.databases.filter((d) => d.id !== id)
+    })
   }
 
   rootPassword(): string | null {
@@ -94,8 +108,9 @@ export class DatabaseRegistry {
   }
 
   async setRootPassword(p: string): Promise<void> {
-    this.data.root = this.seal(p)
-    await this.save()
+    await this.mutate((draft) => {
+      draft.root = this.seal(p)
+    })
   }
 
   port(): number | null {
@@ -103,33 +118,70 @@ export class DatabaseRegistry {
   }
 
   async setPort(p: number): Promise<void> {
-    this.data.port = p
-    await this.save()
+    await this.mutate((draft) => {
+      draft.port = p
+    })
   }
 
-  private find(id: string): StoredDatabase {
-    const found = this.data.databases.find((d) => d.id === id)
+  private find(id: string, from: RegistryFile = this.data): StoredDatabase {
+    const found = from.databases.find((d) => d.id === id)
     if (!found) throw new AppError('DB_NOT_FOUND', 'That database no longer exists')
     return found
   }
 
   private seal(plain: string): string {
-    this.requireEncryption()
+    if (!this.crypto.available()) {
+      throw new AppError(
+        'DB_NO_ENCRYPTION',
+        "Windows couldn't protect the database passwords, so databases can't be created on this PC."
+      )
+    }
     return this.crypto.encrypt(plain).toString('base64')
   }
 
   private open(b64: string): string {
-    this.requireEncryption()
-    return this.crypto.decrypt(Buffer.from(b64, 'base64'))
-  }
-
-  private requireEncryption(): void {
-    if (!this.crypto.available()) {
-      throw new AppError('DB_NO_ENCRYPTION', 'Secure storage is not available on this system')
+    try {
+      if (!this.crypto.available()) throw new Error('unavailable')
+      return this.crypto.decrypt(Buffer.from(b64, 'base64'))
+    } catch {
+      throw new AppError('DB_LOCKED', "Windows couldn't unlock the database passwords.")
     }
   }
 
-  private save(): Promise<void> {
-    return writeFileAtomic(this.file, JSON.stringify(this.data, null, 2))
+  /** Applies `fn` to a copy of the state, saves it, and only then adopts it; saves run one at a time. */
+  private mutate<T>(fn: (draft: RegistryFile) => T): Promise<T> {
+    const run = this.queue.then(async () => {
+      const draft = structuredClone(this.data)
+      const result = fn(draft)
+      await writeFileAtomic(this.file, JSON.stringify(draft, null, 2))
+      this.data = draft
+      return result
+    })
+    this.queue = run.then(
+      () => undefined,
+      () => undefined
+    )
+    return run
+  }
+}
+
+function parseFile(raw: unknown): RegistryFile | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null
+  const o = raw as Record<string, unknown>
+  if (!Array.isArray(o.databases)) return null
+  if (o.port !== undefined && typeof o.port !== 'number') return null
+  if (o.root !== undefined && typeof o.root !== 'string') return null
+  for (const d of o.databases) {
+    if (typeof d !== 'object' || d === null) return null
+    const e = d as Record<string, unknown>
+    for (const k of ['id', 'serverId', 'name', 'user', 'createdAt', 'password']) {
+      if (typeof e[k] !== 'string') return null
+    }
+  }
+  return {
+    version: 1,
+    port: o.port as number | undefined,
+    root: o.root as string | undefined,
+    databases: o.databases as StoredDatabase[]
   }
 }

@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { readdir, rename, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { AppError } from '../errors'
 import type { DownloadFn } from '../net/download'
 import type { HttpClient } from '../net/http'
@@ -35,6 +35,18 @@ interface ApiResponse {
   releases?: Record<string, { files?: ApiFile[] }>
 }
 
+function isTrustedUrl(url: string): boolean {
+  try {
+    const u = new URL(url)
+    return (
+      u.protocol === 'https:' &&
+      (u.hostname.endsWith('.mariadb.org') || u.hostname.endsWith('.mariadb.com'))
+    )
+  } catch {
+    return false
+  }
+}
+
 function parseRelease(body: ApiResponse): MariaDbRelease | null {
   const [entry] = Object.entries(body.releases ?? {})
   if (!entry) return null
@@ -44,13 +56,12 @@ function parseRelease(body: ApiResponse): MariaDbRelease | null {
   )
   const sha256 = file?.checksum?.sha256sum
   if (!file || !sha256 || !file.file_download_url) return null
-  return {
-    version,
-    // The API reports plain http links; the same path is served over https.
-    url: file.file_download_url.replace(/^http:\/\//, 'https://'),
-    sha256,
-    fileName: file.file_name
-  }
+  // The API reports plain http links; the same path is served over https.
+  const url = file.file_download_url.replace(/^http:\/\//, 'https://')
+  if (!isTrustedUrl(url)) return null
+  const fileName = basename(file.file_name)
+  if (!fileName.endsWith('-winx64.zip') || !/^[\w.-]+$/.test(version)) return null
+  return { version, url, sha256, fileName }
 }
 
 export async function resolveRelease(http: HttpClient): Promise<MariaDbRelease> {
@@ -97,6 +108,7 @@ async function renameWithRetry(renameFn: typeof rename, from: string, to: string
 export class MariaDbBinary {
   private readonly deps: MariaDbBinaryDeps
   private inflight: Promise<void> | null = null
+  private readonly listeners = new Set<(percent: number) => void>()
 
   constructor(deps: MariaDbBinaryDeps) {
     this.deps = deps
@@ -130,9 +142,11 @@ export class MariaDbBinary {
   }
 
   ensure(onProgress?: (percent: number) => void): Promise<void> {
+    if (onProgress) this.listeners.add(onProgress)
     if (this.inflight) return this.inflight
-    const job = this.install(onProgress).finally(() => {
+    const job = this.install((p) => this.listeners.forEach((l) => l(p))).finally(() => {
       this.inflight = null
+      this.listeners.clear()
     })
     this.inflight = job
     return job
@@ -157,7 +171,7 @@ export class MariaDbBinary {
     await rm(staging, { recursive: true, force: true })
     await this.deps.extractZip(zip, staging)
     // The zip holds one top-level folder such as "mariadb-11.4.14-winx64".
-    const [top] = await readdir(staging)
+    const top = (await readdir(staging, { withFileTypes: true })).find((e) => e.isDirectory())?.name
     if (!top) throw new AppError('DB_EXTRACT', 'The database archive was empty')
     await rm(final, { recursive: true, force: true })
     await renameWithRetry(this.deps.rename ?? rename, join(staging, top), final)

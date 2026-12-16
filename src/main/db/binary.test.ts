@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { AppError } from '../errors'
+import type { DownloadFn } from '../net/download'
 import type { HttpClient } from '../net/http'
 import { fakeDownload, fakeHttp, tempDir } from '../test-utils'
 import { pathExists } from '../util/fs'
@@ -47,7 +48,91 @@ describe('resolveRelease', () => {
   })
 })
 
+describe('resolveRelease url trust', () => {
+  const withUrl = (url: string, fileName = 'mariadb-11.4.14-winx64.zip') =>
+    fakeHttp({
+      [API]: {
+        releases: {
+          '11.4.14': {
+            files: [
+              {
+                file_name: fileName,
+                os: 'Windows',
+                cpu: 'x86_64',
+                checksum: { sha256sum: 'abc' },
+                file_download_url: url
+              }
+            ]
+          }
+        }
+      }
+    })
+
+  it('accepts mariadb.org and mariadb.com hosts after upgrading http', async () => {
+    const r = await resolveRelease(
+      withUrl('http://downloads.mariadb.com/x/mariadb-11.4.14-winx64.zip')
+    )
+    expect(r.url).toBe('https://downloads.mariadb.com/x/mariadb-11.4.14-winx64.zip')
+    expect(r.sha256).toBe('abc')
+  })
+
+  it.each([
+    'https://evil.example.com/mariadb-11.4.14-winx64.zip',
+    'https://mariadb.org.evil.com/mariadb-11.4.14-winx64.zip',
+    'https://evilmariadb.org/mariadb-11.4.14-winx64.zip',
+    'not a url'
+  ])('falls back to pinned for %s', async (url) => {
+    expect(await resolveRelease(withUrl(url))).toEqual(PINNED_RELEASE)
+  })
+
+  it('uses only the base name of the file name', async () => {
+    const r = await resolveRelease(
+      withUrl('https://downloads.mariadb.org/a.zip', '../../x/mariadb-11.4.14-winx64.zip')
+    )
+    expect(r.fileName).toBe('mariadb-11.4.14-winx64.zip')
+  })
+})
+
 describe('MariaDbBinary', () => {
+  it('ignores stray files when finding the top folder', async () => {
+    const root = await tempDir()
+    const dl = fakeDownload()
+    const extractZip = async (_zip: string, dest: string) => {
+      await mkdir(join(dest, 'mariadb-11.4.14-winx64', 'bin'), { recursive: true })
+      await writeFile(join(dest, 'mariadb-11.4.14-winx64', 'bin', 'mariadbd.exe'), '')
+      await writeFile(join(dest, '0-readme.txt'), '')
+    }
+    const binary = new MariaDbBinary({
+      root,
+      http: fakeHttp({ [API]: fixture }),
+      download: dl.fn,
+      extractZip
+    })
+    await binary.ensure()
+    expect(await binary.isInstalled()).toBe(true)
+  })
+
+  it('gives progress to every caller of an in-flight install', async () => {
+    const { root, extractZip } = await setup()
+    const download: DownloadFn = async (o) => {
+      await new Promise((r) => setTimeout(r, 10))
+      o.onProgress?.(50, 100)
+      await mkdir(join(root, 'mariadb'), { recursive: true })
+      await writeFile(o.dest, 'x')
+    }
+    const binary = new MariaDbBinary({
+      root,
+      http: fakeHttp({ [API]: fixture }),
+      download,
+      extractZip
+    })
+    const a: number[] = []
+    const b: number[] = []
+    await Promise.all([binary.ensure((p) => a.push(p)), binary.ensure((p) => b.push(p))])
+    expect(a).toEqual([50])
+    expect(b).toEqual([50])
+  })
+
   it('is not installed at first and throws for exe()', async () => {
     const { binary } = await setup()
     expect(await binary.isInstalled()).toBe(false)
