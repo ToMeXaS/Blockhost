@@ -4,7 +4,14 @@ import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
 import { tempDir } from '../test-utils'
-import { type DumpDeps, type ToolProcess, dumpDatabase, importDatabase } from './dump'
+import {
+  type DumpDeps,
+  type ToolProcess,
+  definerRewriter,
+  dumpDatabase,
+  importDatabase,
+  rewriteDefiners
+} from './dump'
 
 interface FakeRun {
   exe: string
@@ -15,7 +22,7 @@ interface FakeRun {
 }
 
 /** A spawn stand-in: writes `output` to stdout, collects stdin, then exits with `code`. */
-function fakeSpawn(opts: { code?: number; output?: string; fail?: Error } = {}) {
+function fakeSpawn(opts: { code?: number; output?: string; fail?: Error; stderr?: string } = {}) {
   const runs: FakeRun[] = []
   const spawn = vi.fn(
     (
@@ -37,7 +44,7 @@ function fakeSpawn(opts: { code?: number; output?: string; fail?: Error } = {}) 
           proc.emit('error', opts.fail)
           return
         }
-        stderr.end('some warning\n')
+        stderr.end(opts.stderr ?? 'some warning\n')
         stdout.end(opts.output ?? '')
         let closed = false
         const finish = (): void => {
@@ -142,7 +149,7 @@ describe('importDatabase', () => {
     const file = join(await tempDir(), 'srv_main.sql')
     await writeFile(file, 'INSERT INTO t VALUES (1);\n')
 
-    await importDatabase(d, 'srv_main', file)
+    await importDatabase(d, 'srv_main', 'srv_main', file)
 
     expect(runs[0]).toMatchObject({
       exe: 'C:\\mariadb\\bin\\mariadb.exe',
@@ -159,10 +166,99 @@ describe('importDatabase', () => {
     const { d, release } = deps(spawn)
     const file = join(await tempDir(), 'srv_main.sql')
     await writeFile(file, 'garbage'.repeat(100_000))
-    const err = await importDatabase(d, 'srv_main', file).catch((e) => e)
+    const err = await importDatabase(d, 'srv_main', 'srv_main', file).catch((e) => e)
     expect(err).toMatchObject({ code: 'DB_IMPORT_FAILED' })
     expect(err.message).toContain('1')
     expect(err.message).not.toContain('r00t-secret')
     expect(release).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('tool failures', () => {
+  it('logs the end of stderr with the tool name but keeps it out of the error', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { spawn } = fakeSpawn({ code: 2, stderr: 'x'.repeat(5000) + 'Got error 1045' })
+    const { d } = deps(spawn)
+    const err = await dumpDatabase(d, 'srv_main', join(await tempDir(), 'x.sql')).catch((e) => e)
+    expect(err.message).not.toContain('Got error')
+    expect(warn).toHaveBeenCalledTimes(1)
+    const logged = String(warn.mock.calls[0][0])
+    expect(logged.startsWith('[mariadb-dump] ')).toBe(true)
+    expect(logged).toContain('Got error 1045')
+    expect(logged.length).toBeLessThanOrEqual(2048 + '[mariadb-dump] '.length)
+    warn.mockRestore()
+  })
+
+  it('kills the dump tool when the file cannot be written', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { spawn } = fakeSpawn({ output: 'data' })
+    const { d } = deps(spawn)
+    const file = join(await tempDir(), 'missing-folder', 'x.sql')
+    await expect(dumpDatabase(d, 'srv_main', file)).rejects.toMatchObject({
+      code: 'DB_DUMP_FAILED'
+    })
+    const proc = spawn.mock.results[0].value as ToolProcess
+    expect(proc.kill).toHaveBeenCalled()
+    warn.mockRestore()
+  })
+})
+
+describe('definer rewriting', () => {
+  const to = '`srv_new`@`localhost`'
+
+  it('rewrites the definers mariadb-dump writes for views, triggers, routines and events', () => {
+    expect(
+      rewriteDefiners('/*!50013 DEFINER=`old_user`@`localhost` SQL SECURITY DEFINER */', 'srv_new')
+    ).toBe(`/*!50013 DEFINER=${to} SQL SECURITY DEFINER */`)
+    expect(
+      rewriteDefiners(
+        '/*!50003 CREATE*/ /*!50017 DEFINER=`root`@`%`*/ /*!50003 TRIGGER t BEFORE INSERT ON a FOR EACH ROW SET NEW.x = 1 */;;',
+        'srv_new'
+      )
+    ).toBe(
+      `/*!50003 CREATE*/ /*!50017 DEFINER=${to}*/ /*!50003 TRIGGER t BEFORE INSERT ON a FOR EACH ROW SET NEW.x = 1 */;;`
+    )
+    expect(rewriteDefiners("CREATE DEFINER='a b'@'127.0.0.1' PROCEDURE `p`()", 'srv_new')).toBe(
+      `CREATE DEFINER=${to} PROCEDURE \`p\`()`
+    )
+    expect(
+      rewriteDefiners(
+        '/*!50106 CREATE*/ /*!50117 DEFINER=`we``ird`@`localhost`*/ /*!50106 EVENT `e` ON SCHEDULE EVERY 1 DAY DO SELECT 1 */ ;;',
+        'srv_new'
+      )
+    ).toBe(
+      `/*!50106 CREATE*/ /*!50117 DEFINER=${to}*/ /*!50106 EVENT \`e\` ON SCHEDULE EVERY 1 DAY DO SELECT 1 */ ;;`
+    )
+    expect(rewriteDefiners('CREATE DEFINER=root@localhost FUNCTION f() RETURNS int', 'u')).toBe(
+      'CREATE DEFINER=`u`@`localhost` FUNCTION f() RETURNS int'
+    )
+  })
+
+  it('leaves data rows alone', () => {
+    const row = "INSERT INTO `t` VALUES (1,'DEFINER=`root`@`localhost`');"
+    expect(rewriteDefiners(row, 'srv_new')).toBe(row)
+  })
+
+  it('rewrites across chunk boundaries in the stream', async () => {
+    const stream = definerRewriter('u')
+    const out: Buffer[] = []
+    stream.on('data', (c: Buffer) => out.push(Buffer.from(c)))
+    const done = new Promise((r) => stream.on('end', r))
+    stream.write('SELECT 1;\nCREATE DEFINER=`ro')
+    stream.write("ot`@`localhost` VIEW v AS SELECT 1;\nINSERT INTO t VALUES ('é')")
+    stream.end()
+    await done
+    expect(Buffer.concat(out).toString('utf8')).toBe(
+      "SELECT 1;\nCREATE DEFINER=`u`@`localhost` VIEW v AS SELECT 1;\nINSERT INTO t VALUES ('é')"
+    )
+  })
+
+  it('imports with definers pointed at the database account', async () => {
+    const { spawn, runs } = fakeSpawn()
+    const { d } = deps(spawn)
+    const file = join(await tempDir(), 'srv_main.sql')
+    await writeFile(file, 'CREATE DEFINER=`gone`@`localhost` PROCEDURE p() SELECT 1;\n')
+    await importDatabase(d, 'srv_main_2', 'srv_main_2', file)
+    expect(runs[0].stdin).toBe('CREATE DEFINER=`srv_main_2`@`localhost` PROCEDURE p() SELECT 1;\n')
   })
 })

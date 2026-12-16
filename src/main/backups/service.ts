@@ -24,7 +24,14 @@ import type { ServerStore } from '../servers/store'
 import type { SettingsStore } from '../settings'
 import { updateProperties } from '../servers/properties'
 import { isEmptyOrMissingDir, pathExists } from '../util/fs'
-import { extractDatabases, readMeta, unzipTo, zipFolder, type ExtraFile } from './archive'
+import {
+  DATABASES_DIR,
+  extractDatabases,
+  readMeta,
+  unzipTo,
+  zipFolder,
+  type ExtraFile
+} from './archive'
 import {
   backupFileName,
   isBackupFileName,
@@ -46,12 +53,13 @@ export interface BackupDatabases {
   recreate(id: string): Promise<void>
   remove(id: string): Promise<void>
   dump(name: string, file: string): Promise<void>
-  import(name: string, file: string): Promise<void>
+  /** Imports with every DEFINER pointed at `user`, the database's own account. */
+  import(name: string, user: string, file: string): Promise<void>
 }
 
 export interface BackupServiceDeps {
   store: Pick<ServerStore, 'get' | 'list' | 'add' | 'update' | 'remove'>
-  processes: Pick<ProcessManager, 'isActive' | 'status' | 'sendCommand'>
+  processes: Pick<ProcessManager, 'isActive' | 'status' | 'sendCommand' | 'appendLog'>
   settings: Pick<SettingsStore, 'get' | 'setBackupsDir'>
   defaultRoot: string
   isPortFree: (port: number) => Promise<boolean>
@@ -185,14 +193,7 @@ export class BackupService {
       await this.withDumps(zip, dbNames, async (dumps) => {
         await this.restoreFiles(rec, zip, meta, dbNames.length > 0)
         try {
-          await this.importDumps(dumps, async (name) => {
-            const existing = this.db()
-              .list(id)
-              .find((d) => d.name === name)
-            if (!existing) return this.createDatabase(id, name)
-            await this.db().recreate(existing.id)
-            return existing
-          })
+          await this.importInPlace(id, dumps)
         } finally {
           this.deps.emitChanged({ serverId: id })
         }
@@ -304,7 +305,7 @@ export class BackupService {
         installState: 'ready',
         createdAt: this.now().toISOString()
       }
-      const created: DatabaseInfo[] = []
+      const created: { from: string; info: DatabaseInfo }[] = []
       let added = false
       try {
         await this.withDumps(zip, dbNames, async (dumps) => {
@@ -320,25 +321,71 @@ export class BackupService {
           await this.deps.store.add(rec)
           added = true
           // New names follow the new server: `survival_main` becomes `<new slug>_main`.
-          await this.importDumps(dumps, async (old) => {
+          for (const [old, dumpFile] of Object.entries(dumps)) {
             const info = await this.createDatabase(
               rec.id,
               databaseName(rec.name, suffixOf(old, s.name))
             )
-            created.push(info)
-            return info
-          })
+            created.push({ from: old, info })
+            await this.db().import(info.name, info.user, dumpFile)
+          }
         })
       } catch (err) {
-        for (const info of created) {
+        for (const { info } of created) {
           await this.deps.databases?.remove(info.id).catch(() => {})
         }
         if (added) await this.deps.store.remove(rec.id).catch(() => {})
         await this.cleanupRestored(input.dir, existed)
         throw err
       }
+      for (const { from, info } of created) this.logRenamed(rec.id, from, info.name)
       return rec
     })
+  }
+
+  /**
+   * Imports each dump into the server's database of the same name, emptied first, or into a
+   * new one when it no longer exists. Carries on past failures, then reports them together.
+   */
+  private async importInPlace(id: string, dumps: Record<string, string>): Promise<void> {
+    let failed = 0
+    for (const [name, dumpFile] of Object.entries(dumps)) {
+      try {
+        const existing = this.db()
+          .list(id)
+          .find((d) => d.name === name)
+        let info: DatabaseInfo
+        if (existing) {
+          await this.db().recreate(existing.id)
+          info = existing
+        } else {
+          info = await this.createDatabase(id, name)
+          this.logRenamed(id, name, info.name)
+        }
+        await this.db().import(info.name, info.user, dumpFile)
+      } catch (err) {
+        failed++
+        this.log(id, `[Blockhost] Database ${name} couldn't be restored: ${(err as Error).message}`)
+      }
+    }
+    if (failed > 0) {
+      throw new AppError(
+        'DB_RESTORE_PARTIAL',
+        "Some databases couldn't be restored. The backup taken just before restoring can undo this."
+      )
+    }
+  }
+
+  private logRenamed(serverId: string, from: string, to: string): void {
+    if (from === to) return
+    this.log(
+      serverId,
+      `[Blockhost] Database ${from} was restored as ${to} — update your plugin configs.`
+    )
+  }
+
+  private log(serverId: string, line: string): void {
+    this.deps.processes.appendLog(serverId, line)
   }
 
   private db(): BackupDatabases {
@@ -361,17 +408,6 @@ export class BackupService {
       return await fn(await extractDatabases(zip, names, tmp))
     } finally {
       await rm(tmp, RM_OPTS).catch(() => {})
-    }
-  }
-
-  /** For each dump, `target` supplies an empty database and the dump is imported into it. */
-  private async importDumps(
-    dumps: Record<string, string>,
-    target: (name: string) => Promise<DatabaseInfo>
-  ): Promise<void> {
-    for (const [name, file] of Object.entries(dumps)) {
-      const info = await target(name)
-      await this.db().import(info.name, file)
     }
   }
 
@@ -537,7 +573,7 @@ export class BackupService {
       for (const db of dbs) {
         const dump = join(tmp!, `${db.name}.sql`)
         await this.db().dump(db.name, dump)
-        extra.push({ name: `databases/${db.name}.sql`, path: dump })
+        extra.push({ name: `${DATABASES_DIR}/${db.name}.sql`, path: dump })
       }
       if (dbs.length > 0) meta.databases = dbs.map((d) => d.name)
       await zipFolder(rec.dir, path, {

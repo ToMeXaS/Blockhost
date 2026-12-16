@@ -78,6 +78,25 @@ describe('DatabaseService', () => {
     })
   })
 
+  it('treats a database or account left in the engine but not registered as taken', async () => {
+    const orphanDb = await setup((c) =>
+      c.sql.startsWith('SELECT SCHEMA_NAME') ? [{ SCHEMA_NAME: 'srv_main' }] : []
+    )
+    await expect(orphanDb.service.createNamed('s1', 'srv_main')).rejects.toMatchObject({
+      code: 'DB_EXISTS'
+    })
+    expect(orphanDb.calls).toHaveLength(1)
+    expect(orphanDb.reg.list()).toHaveLength(0)
+
+    const orphanUser = await setup((c) => {
+      if (c.sql.startsWith('CREATE USER')) throw Object.assign(new Error('x'), { errno: 1396 })
+      return []
+    })
+    await expect(orphanUser.service.createNamed('s1', 'srv_main')).rejects.toMatchObject({
+      code: 'DB_EXISTS'
+    })
+  })
+
   it('recreates a database empty, keeping its character set, account and grant', async () => {
     const { service, calls } = await setup((c) =>
       c.sql.startsWith('SELECT DEFAULT_CHARACTER_SET_NAME')

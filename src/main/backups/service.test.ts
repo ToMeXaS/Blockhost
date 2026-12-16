@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BackupProgress, DatabaseInfo, ServerRecord, ServerStatus } from '../../shared/types'
 import { AppError } from '../errors'
+import { eachEntry, openZip } from '../util/zip'
 import { extractDatabases, readMeta } from './archive'
 import { BackupService } from './service'
 
@@ -42,7 +43,7 @@ function fakeDatabases(initial: Omit<DatabaseInfo, 'user' | 'createdAt'>[] = [])
       dumpFiles.push(file)
       await writeFile(file, `-- dump of ${name}`)
     }),
-    import: vi.fn(async (name: string, file: string) => {
+    import: vi.fn(async (name: string, _user: string, file: string) => {
       imports.push({ name, sql: await readFile(file, 'utf8') })
     })
   }
@@ -98,7 +99,11 @@ async function setup(
   }
   let status: ServerStatus = 'stopped'
   const commands: string[] = []
+  const logs: string[] = []
   const processes = {
+    appendLog: vi.fn((_id: string, line: string) => {
+      logs.push(line)
+    }),
     isActive: vi.fn(() => status === 'running' || status === 'starting' || status === 'stopping'),
     status: vi.fn(() => status),
     sendCommand: vi.fn((_id: string, command: string) => {
@@ -134,6 +139,7 @@ async function setup(
     dir,
     processes,
     commands,
+    logs,
     progress,
     changed,
     setStatus: (s: ServerStatus) => {
@@ -460,6 +466,17 @@ describe('BackupService hardening', () => {
   })
 })
 
+async function zipEntries(zip: string): Promise<string[]> {
+  const file = await openZip(zip)
+  const names: string[] = []
+  try {
+    for await (const entry of eachEntry(file)) names.push(entry.fileName)
+  } finally {
+    file.close()
+  }
+  return names
+}
+
 describe('BackupService with databases', () => {
   const MAIN = { id: 'd1', serverId: ID, name: 'survival_main' }
   const LOGS = { id: 'd2', serverId: ID, name: 'survival_logs' }
@@ -513,11 +530,14 @@ describe('BackupService with databases', () => {
 
   it('picks a free name when the old one now belongs to another server', async () => {
     const db = fakeDatabases([MAIN])
-    const { service } = await setup({}, db.fake)
+    const { service, logs } = await setup({}, db.fake)
     const backup = await service.create(ID, 'manual')
     db.dbs[0] = { ...db.dbs[0], id: 'other', serverId: 'someone-else' }
     await service.restore(ID, backup.file)
     expect(db.imports).toEqual([{ name: 'survival_main_2', sql: '-- dump of survival_main' }])
+    expect(logs).toContain(
+      '[Blockhost] Database survival_main was restored as survival_main_2 — update your plugin configs.'
+    )
   })
 
   it('restores as new under new names for the new server', async () => {
@@ -534,8 +554,13 @@ describe('BackupService with databases', () => {
     expect(db.imports).toEqual([
       { name: 'survival_restored_main', sql: '-- dump of survival_main' }
     ])
-    expect(await readdir(target)).not.toContain('databases')
+    expect(await readdir(target)).not.toContain('blockhost-databases')
     expect(db.fake.recreate).not.toHaveBeenCalled()
+    expect(db.fake.import).toHaveBeenCalledWith(
+      'survival_restored_main',
+      'survival_restored_main',
+      expect.any(String)
+    )
   })
 
   it('undoes a restore as new when an import fails', async () => {
@@ -550,5 +575,61 @@ describe('BackupService with databases', () => {
     expect(records).toHaveLength(1)
     expect(db.dbs.map((d) => d.name)).toEqual(['survival_main'])
     expect(await readdir(join(tmp, 'servers'))).toEqual(['survival'])
+  })
+})
+
+describe('BackupService with databases, edge cases', () => {
+  const MAIN = { id: 'd1', serverId: ID, name: 'survival_main' }
+  const LOGS = { id: 'd2', serverId: ID, name: 'survival_logs' }
+
+  it("keeps the server's own databases folder and stores dumps under blockhost-databases", async () => {
+    const db = fakeDatabases([MAIN])
+    const { service, dir, setClock } = await setup({}, db.fake)
+    await mkdir(join(dir, 'databases'), { recursive: true })
+    await writeFile(join(dir, 'databases', 'plugin.db'), 'plugin data')
+    const backup = await service.create(ID, 'manual')
+    const entries = await zipEntries(await service.filePath(ID, backup.file))
+    expect(entries).toContain('blockhost-databases/survival_main.sql')
+    expect(entries).toContain('databases/plugin.db')
+
+    await rm(join(dir, 'databases'), { recursive: true })
+    setClock('2026-10-23T11:00:00.000Z')
+    await service.restore(ID, backup.file)
+    expect(await readFile(join(dir, 'databases', 'plugin.db'), 'utf8')).toBe('plugin data')
+    expect(await readdir(dir)).not.toContain('blockhost-databases')
+  })
+
+  it('includes the databases in the pre-restore backup', async () => {
+    const db = fakeDatabases([MAIN])
+    const { service, setClock } = await setup({}, db.fake)
+    const backup = await service.create(ID, 'manual')
+    setClock('2026-10-23T11:00:00.000Z')
+    await service.restore(ID, backup.file)
+    const pre = (await service.list(ID)).items.find((b) => b.kind === 'pre-restore')!
+    expect((await service.meta(ID, pre.file))?.databases).toEqual(['survival_main'])
+    expect(await zipEntries(await service.filePath(ID, pre.file))).toContain(
+      'blockhost-databases/survival_main.sql'
+    )
+  })
+
+  it('restores the other databases and explains how to undo when one import fails', async () => {
+    const db = fakeDatabases([MAIN, LOGS])
+    const { service, logs, changed } = await setup({}, db.fake)
+    const backup = await service.create(ID, 'manual')
+    db.fake.import.mockImplementationOnce(async () => {
+      throw new AppError('DB_IMPORT_FAILED', 'Could not restore the database survival_main.')
+    })
+    changed.length = 0
+    const err = await service.restore(ID, backup.file).catch((e) => e)
+    expect(err).toMatchObject({
+      code: 'DB_RESTORE_PARTIAL',
+      message:
+        "Some databases couldn't be restored. The backup taken just before restoring can undo this."
+    })
+    expect(db.imports.map((i) => i.name)).toEqual(['survival_logs'])
+    expect(logs).toContain(
+      "[Blockhost] Database survival_main couldn't be restored: Could not restore the database survival_main."
+    )
+    expect(changed).toContain(ID)
   })
 })

@@ -110,7 +110,7 @@ describe('database dumps in the zip', () => {
   async function withDumps() {
     const src = join(tmp, 'server')
     await put(join(src, 'world', 'level.dat'), 'level')
-    await put(join(src, 'databases', 'mine.txt'), 'server file that would collide')
+    await put(join(src, 'databases', 'mine.txt'), 'plugin data')
     await put(join(tmp, 'dumps', 'srv_main.sql'), 'CREATE TABLE a (id int);')
     await put(join(tmp, 'dumps', 'srv_logs.sql'), 'CREATE TABLE b (id int);')
     const zip = join(tmp, 'b.zip')
@@ -118,8 +118,8 @@ describe('database dumps in the zip', () => {
     await zipFolder(src, zip, {
       meta,
       extra: [
-        { name: 'databases/srv_main.sql', path: join(tmp, 'dumps', 'srv_main.sql') },
-        { name: 'databases/srv_logs.sql', path: join(tmp, 'dumps', 'srv_logs.sql') }
+        { name: 'blockhost-databases/srv_main.sql', path: join(tmp, 'dumps', 'srv_main.sql') },
+        { name: 'blockhost-databases/srv_logs.sql', path: join(tmp, 'dumps', 'srv_logs.sql') }
       ]
     })
     return { zip, meta }
@@ -137,11 +137,12 @@ describe('database dumps in the zip', () => {
     expect(await readFile(found.srv_main, 'utf8')).toBe('CREATE TABLE a (id int);')
   })
 
-  it('keeps database dumps out of the server folder', async () => {
+  it('keeps the dumps out of the server folder but keeps its own databases folder', async () => {
     const { zip } = await withDumps()
     const out = join(tmp, 'restored')
     await unzipTo(zip, out, undefined, { skipDatabases: true })
-    expect(await readdir(out)).toEqual(['world'])
+    expect((await readdir(out)).sort()).toEqual(['databases', 'world'])
+    expect(await readFile(join(out, 'databases', 'mine.txt'), 'utf8')).toBe('plugin data')
   })
 
   it('fails when a listed dump is missing and ignores unlisted or invalid names', async () => {
@@ -165,6 +166,19 @@ describe('database dumps in the zip', () => {
     const out = join(tmp, 'restored')
     await unzipTo(zip, out)
     expect(await readFile(join(out, 'databases', 'mine.txt'), 'utf8')).toBe('plugin data')
+  })
+})
+
+describe('readMeta database names', () => {
+  it('rejects metadata listing a crafted database name', async () => {
+    const src = join(tmp, 'server')
+    await put(join(src, 'a.txt'), 'a')
+    for (const name of ['../evil', 'a`b', 'UPPER', 'x'.repeat(65)]) {
+      const zip = join(tmp, 'crafted.zip')
+      await zipFolder(src, zip, { meta: { ...META, databases: [name] } })
+      expect(await readMeta(zip)).toBeNull()
+      await rm(zip)
+    }
   })
 })
 

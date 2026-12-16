@@ -234,7 +234,7 @@ export async function createServices(opts: {
       recreate: (id) => databases.recreate(id),
       remove: (id) => databases.remove(id),
       dump: (name, file) => dumpDatabase(dumpDeps, name, file),
-      import: (name, file) => importDatabase(dumpDeps, name, file)
+      import: (name, user, file) => importDatabase(dumpDeps, name, user, file)
     }
   })
   await backups.recover()

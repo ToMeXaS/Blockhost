@@ -21,8 +21,8 @@ import {
 import { eachEntry, openEntry, openZip } from '../util/zip'
 
 export const META_FILE = 'blockhost-backup.json'
-/** Top-level folder holding database dumps in backups that include databases. */
-export const DATABASES_DIR = 'databases'
+/** Reserved top-level zip folder holding database dumps (`<name>.sql`), like META_FILE. */
+export const DATABASES_DIR = 'blockhost-databases'
 
 const EXCLUDED_TOP = new Set(['logs', 'crash-reports', 'cache'])
 
@@ -101,8 +101,8 @@ export interface ExtraFile {
 
 /**
  * Zips `src` into `dest` (via `dest.partial`, renamed when complete). `extra` files are added
- * under their own names; when there are any, the server's own top-level `databases` folder is
- * left out so it can't mix with the dumps.
+ * under their own names; when there are any, a server folder using the reserved
+ * `blockhost-databases` name is left out so it can't mix with the dumps.
  */
 export async function zipFolder(
   src: string,
@@ -169,7 +169,7 @@ export async function zipFolder(
 
 /**
  * Extracts `zipPath` into `destDir`, skipping the metadata file and, with `skipDatabases`
- * (backups whose metadata lists databases), the `databases/` dumps.
+ * (backups whose metadata lists databases), the `blockhost-databases/` dumps.
  */
 export async function unzipTo(
   zipPath: string,
@@ -205,7 +205,7 @@ export async function unzipTo(
 }
 
 /**
- * Extracts the dumps of `names` (`databases/<name>.sql`) into `destDir`.
+ * Extracts the dumps of `names` (`blockhost-databases/<name>.sql`) into `destDir`.
  * Returns each name's file; throws if one is missing.
  */
 export async function extractDatabases(
@@ -224,7 +224,7 @@ export async function extractDatabases(
   const zip = await openZip(zipPath)
   try {
     for await (const entry of eachEntry(zip)) {
-      const match = /^databases\/([a-z0-9_]{1,64})\.sql$/.exec(entry.fileName)
+      const match = /^blockhost-databases\/([a-z0-9_]{1,64})\.sql$/.exec(entry.fileName)
       if (!match || !wanted.has(match[1]) || found[match[1]]) continue
       const target = join(destDir, `${match[1]}.sql`)
       await pipeline(await openEntry(zip, entry), createWriteStream(target))
