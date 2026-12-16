@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { DatabaseInfo, DbEngineStatus, ServerView } from '../../../../shared/types'
 import { DatabaseCard } from '../../components/DatabaseCard'
+import { DbTablesView } from '../../components/DbTablesView'
 import { Button, Card, ErrorText, Field, inputClass, Notice } from '../../components/ui'
 import { useDbStatus } from '../../hooks/useDbStatus'
 import { api, errorMessage } from '../../lib/api'
@@ -102,6 +103,7 @@ export function DatabasesSection({ server }: { server: ServerView }) {
   const [list, setList] = useState<DatabaseInfo[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
+  const [browsing, setBrowsing] = useState<DatabaseInfo | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -115,6 +117,7 @@ export function DatabasesSection({ server }: { server: ServerView }) {
   useEffect(() => {
     setList(null)
     setCreating(false)
+    setBrowsing(null)
     void load()
   }, [load])
 
@@ -129,6 +132,8 @@ export function DatabasesSection({ server }: { server: ServerView }) {
   }
 
   const items = list ?? []
+
+  if (browsing) return <DbTablesView database={browsing} onBack={() => setBrowsing(null)} />
 
   return (
     <div className="space-y-4 pb-6">
@@ -177,7 +182,13 @@ export function DatabasesSection({ server }: { server: ServerView }) {
             </Card>
           )}
           {items.map((db) => (
-            <DatabaseCard key={db.id} database={db} engine={status} onDeleted={() => void load()} />
+            <DatabaseCard
+              key={db.id}
+              database={db}
+              engine={status}
+              onBrowse={() => setBrowsing(db)}
+              onDeleted={() => void load()}
+            />
           ))}
           {creating ? (
             <Card title="Add another database">

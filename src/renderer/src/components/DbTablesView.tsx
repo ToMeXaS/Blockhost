@@ -1,0 +1,197 @@
+import { useEffect, useState } from 'react'
+import type { DatabaseInfo, DbRowsPage, DbTableInfo } from '../../../shared/types'
+import { api, errorMessage } from '../lib/api'
+import { formatBytes } from '../lib/format'
+import { ArrowLeftIcon } from './icons'
+import { Button, Card, ErrorText, Table, Td, Th, trClass } from './ui'
+
+const PAGE_SIZE = 50
+const count = (n: number) => n.toLocaleString('en-US')
+
+function RowsViewer({ database, table }: { database: DatabaseInfo; table: string }) {
+  const [offset, setOffset] = useState(0)
+  const [page, setPage] = useState<DbRowsPage | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    setLoading(true)
+    setError(null)
+    api
+      .dbRows(database.id, table, offset)
+      .then((p) => {
+        if (alive) setPage(p)
+      })
+      .catch((err) => {
+        if (alive) setError(errorMessage(err))
+      })
+      .finally(() => {
+        if (alive) setLoading(false)
+      })
+    return () => {
+      alive = false
+    }
+  }, [database.id, table, offset])
+
+  if (error) return <ErrorText>{error}</ErrorText>
+  if (!page) return <p className="text-sm text-faint">Loading…</p>
+  if (page.total === 0 && page.rows.length === 0) {
+    return <p className="text-sm text-faint">This table is empty.</p>
+  }
+
+  const first = page.offset + 1
+  const last = page.offset + page.rows.length
+
+  return (
+    <div className="space-y-3">
+      <Table>
+        <thead>
+          <tr>
+            {page.columns.map((c) => (
+              <Th key={c} className="font-mono normal-case tracking-normal">
+                {c}
+              </Th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {page.rows.map((row, i) => (
+            <tr key={page.offset + i} className={trClass}>
+              {row.map((cell, j) => (
+                <Td
+                  key={j}
+                  title={cell ?? 'NULL'}
+                  className="max-w-[320px] truncate font-mono text-[13px] whitespace-nowrap"
+                >
+                  {cell === null ? <span className="text-faint italic">NULL</span> : cell}
+                </Td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </Table>
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-[13px] text-muted">
+          Rows {count(first)}–{count(last)} of {count(page.total)}
+        </span>
+        <div className="flex gap-2">
+          <Button
+            size="sm"
+            disabled={loading || page.offset === 0}
+            onClick={() => setOffset(Math.max(0, page.offset - PAGE_SIZE))}
+          >
+            Previous
+          </Button>
+          <Button
+            size="sm"
+            disabled={loading || last >= page.total}
+            onClick={() => setOffset(page.offset + PAGE_SIZE)}
+          >
+            Next
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Read-only browser for one database: its tables, then a table's rows. */
+export function DbTablesView({ database, onBack }: { database: DatabaseInfo; onBack: () => void }) {
+  const [tables, setTables] = useState<DbTableInfo[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [selected, setSelected] = useState<string | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    api
+      .dbTables(database.id)
+      .then((t) => {
+        if (alive) setTables(t)
+      })
+      .catch((err) => {
+        if (alive) setError(errorMessage(err))
+      })
+    return () => {
+      alive = false
+    }
+  }, [database.id])
+
+  return (
+    <div className="space-y-4 pb-6">
+      <button
+        type="button"
+        onClick={onBack}
+        className="inline-flex items-center gap-2 text-sm text-text-2 transition-colors hover:text-text"
+      >
+        <ArrowLeftIcon className="h-4 w-4" />
+        Databases
+      </button>
+
+      {selected === null ? (
+        <Card
+          title={<span className="font-mono">{database.name}</span>}
+          description="Tables in this database. Read-only."
+        >
+          {error ? (
+            <ErrorText>{error}</ErrorText>
+          ) : tables === null ? (
+            <p className="text-sm text-faint">Loading…</p>
+          ) : tables.length === 0 ? (
+            <p className="text-sm text-faint">
+              No tables yet. Plugins create them the first time they connect.
+            </p>
+          ) : (
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Name</Th>
+                  <Th className="text-right">Rows</Th>
+                  <Th className="text-right">Size</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {tables.map((t) => (
+                  <tr
+                    key={t.name}
+                    tabIndex={0}
+                    className={`${trClass} cursor-pointer`}
+                    onClick={() => setSelected(t.name)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        setSelected(t.name)
+                      }
+                    }}
+                  >
+                    <Td className="font-mono text-text">{t.name}</Td>
+                    <Td className="text-right font-mono">{count(t.rows)}</Td>
+                    <Td className="text-right font-mono">{formatBytes(t.bytes)}</Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          )}
+        </Card>
+      ) : (
+        <Card
+          title={
+            <span className="font-mono">
+              <button
+                type="button"
+                onClick={() => setSelected(null)}
+                className="text-muted transition-colors hover:text-text"
+              >
+                {database.name}
+              </button>
+              <span className="px-1.5 text-faint">/</span>
+              {selected}
+            </span>
+          }
+        >
+          <RowsViewer key={selected} database={database} table={selected} />
+        </Card>
+      )}
+    </div>
+  )
+}
