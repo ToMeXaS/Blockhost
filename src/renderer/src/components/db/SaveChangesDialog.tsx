@@ -1,8 +1,9 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { buildChanges, previewSql, type DbChange } from '../../../../shared/dbChanges'
 import { errorMessage } from '../../lib/api'
 import { Button, ErrorText, Notice } from '../ui'
+import { RUNNING_WARNING } from './copy'
 
 /** Confirms a batch of staged changes, showing the SQL that will run. */
 export function SaveChangesDialog({
@@ -34,7 +35,7 @@ export function SaveChangesDialog({
   // Read during the first render, before Cancel takes focus: the element to return focus to.
   const [returnFocus] = useState(() => document.activeElement)
   const pressedOverlay = useRef(false)
-  const sql = useMemo(() => previewSql(buildChanges(table, changes)), [table, changes])
+  const sql = previewSql(buildChanges(table, changes))
   const n = changes.length
 
   useEffect(() => {
@@ -96,11 +97,7 @@ export function SaveChangesDialog({
         <h2 id={titleId} className="text-[15px] font-semibold break-all text-text">
           Save {n} {n === 1 ? 'change' : 'changes'} to {table}?
         </h2>
-        {serverRunning && (
-          <Notice tone="warn">
-            The server is running — plugins may overwrite these changes. Stop it first to be safe.
-          </Notice>
-        )}
+        {serverRunning && <Notice tone="warn">{RUNNING_WARNING}</Notice>}
         <pre
           tabIndex={0}
           aria-label="SQL to run"

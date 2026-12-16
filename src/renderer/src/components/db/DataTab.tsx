@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import type { DbChange } from '../../../../shared/dbChanges'
 import type { DatabaseInfo, DbCell, DbRowsPage, DbRowsQuery } from '../../../../shared/types'
 import { api, errorMessage } from '../../lib/api'
 import {
@@ -21,6 +22,7 @@ import { useToast } from '../Toaster'
 import { Button, ErrorText, inputClass, Notice } from '../ui'
 import { CellPanel } from './CellPanel'
 import { DataGrid } from './DataGrid'
+import { RUNNING_WARNING } from './copy'
 import { SaveChangesDialog } from './SaveChangesDialog'
 
 const PAGE_SIZES: DbRowsQuery['limit'][] = [25, 50, 100, 250]
@@ -34,9 +36,9 @@ const unsaved = (n: number) => `${n} unsaved ${n === 1 ? 'change' : 'changes'}`
 const selectClass =
   'h-9 rounded-btn border border-border-strong bg-sidebar px-2 text-sm text-text outline-none transition-colors focus:border-accent'
 const iconButtonClass =
-  'inline-flex h-7 w-7 items-center justify-center rounded-btn text-muted transition-colors hover:bg-panel hover:text-text'
-const RUNNING_WARNING =
-  'The server is running — plugins may overwrite these changes. Stop it first to be safe.'
+  'inline-flex h-7 w-7 items-center justify-center rounded-btn text-muted transition-colors hover:bg-panel hover:text-text disabled:cursor-not-allowed disabled:opacity-50'
+/** Matches the per-save limit enforced by the main process. */
+const MAX_CHANGES = 1000
 
 /** A cell position: in a draft row (index into `staged.inserts`) or a loaded row (page index). */
 interface Pos {
@@ -80,6 +82,8 @@ function InlineEditor({
       }}
       onKeyDown={(e) => {
         if (e.key !== 'Enter' && e.key !== 'Escape') return
+        // Enter that confirms an IME composition belongs to the composition.
+        if (e.nativeEvent.isComposing) return
         e.preventDefault()
         e.stopPropagation()
         finish(e.key === 'Enter', e)
@@ -115,9 +119,10 @@ export function DataTab({
   const [staged, setStaged] = useState<Staged>(EMPTY_STAGED)
   /** Bumped when a value is applied, so an open CellPanel remounts with the new value. */
   const [panelVersion, setPanelVersion] = useState(0)
-  /** A query change waiting for "Discard unsaved changes?". */
-  const [pendingQuery, setPendingQuery] = useState<DbRowsQuery | null>(null)
-  const [saveOpen, setSaveOpen] = useState(false)
+  /** A reload waiting for "Discard unsaved changes?". */
+  const [pendingReload, setPendingReload] = useState<(() => void) | null>(null)
+  /** The changes in the open Save dialog, frozen when it opened: exactly what's previewed is saved. */
+  const [saveChanges, setSaveChanges] = useState<DbChange[] | null>(null)
   const toast = useToast()
 
   const changes = changeCount(staged)
@@ -126,11 +131,12 @@ export function DataTab({
     lastLimit = query.limit
   }, [query.limit])
 
-  /** Loads `next`, once the user agrees to drop staged changes (they belong to this page). */
-  const requestQuery = (next: DbRowsQuery) => {
-    if (changes > 0) setPendingQuery(next)
-    else setQuery(next)
+  /** Runs a reload, once the user agrees to drop staged changes (they belong to this page). */
+  const guardReload = (reload: () => void) => {
+    if (changes > 0) setPendingReload(() => reload)
+    else reload()
   }
+  const requestQuery = (next: DbRowsQuery) => guardReload(() => setQuery(next))
   // The debounced search reads the latest of these without restarting its timer.
   const latest = useRef({ query, requestQuery })
   latest.current = { query, requestQuery }
@@ -216,8 +222,12 @@ export function DataTab({
 
   const editable = !!page && page.keyColumns !== null
   const isDeleted = (p: Pos) => !p.draft && staged.deleted.includes(p.row)
-  /** Whether this cell's value can be changed (inline or in the panel). */
+  /**
+   * Whether this cell's value can be changed (inline or in the panel). Not while a page loads:
+   * the rows on screen are about to be replaced, and staged edits with them.
+   */
   const canEdit = (p: Pos) =>
+    !loading &&
     !!page &&
     editable &&
     !page.columns[p.column].binary &&
@@ -264,6 +274,7 @@ export function DataTab({
           className={iconButtonClass}
           aria-label="Remove new row"
           title="Remove new row"
+          disabled={loading}
           onClick={() => {
             dropDraftPositions()
             setStaged((s) => removeInsert(s, p.row))
@@ -280,6 +291,7 @@ export function DataTab({
         className={iconButtonClass}
         aria-label={deleted ? 'Keep row' : 'Delete row'}
         title={deleted ? 'Keep row' : 'Delete row'}
+        disabled={loading}
         onClick={() => {
           if (!deleted) setEditing((e) => (e && !e.draft && e.row === p.row ? null : e))
           setStaged((s) => toggleDelete(s, page, p.row))
@@ -293,7 +305,11 @@ export function DataTab({
   const errorBlock = error && (
     <div className="space-y-2">
       <ErrorText>{error}</ErrorText>
-      <Button size="sm" disabled={loading} onClick={() => setAttempt((a) => a + 1)}>
+      <Button
+        size="sm"
+        disabled={loading}
+        onClick={() => guardReload(() => setAttempt((a) => a + 1))}
+      >
         Try again
       </Button>
     </div>
@@ -347,6 +363,7 @@ export function DataTab({
       {editable && (
         <Button
           size="sm"
+          disabled={loading}
           onClick={() => {
             dropDraftPositions()
             setStaged(addInsert)
@@ -359,7 +376,7 @@ export function DataTab({
     </div>
   )
 
-  const discardDialog = pendingQuery && (
+  const discardDialog = pendingReload && (
     <ConfirmDialog
       title={`Discard ${unsaved(changes)}?`}
       body="Your edits to this page haven't been saved."
@@ -367,11 +384,11 @@ export function DataTab({
       danger
       onConfirm={() => {
         discardAll()
-        setQuery(pendingQuery)
-        setPendingQuery(null)
+        setPendingReload(null)
+        pendingReload()
       }}
       onCancel={() => {
-        setPendingQuery(null)
+        setPendingReload(null)
         // Put the search box back to what the rows on screen were searched for.
         setSearchText(query.search?.term ?? '')
         setSearchColumn(query.search?.column ?? '')
@@ -388,10 +405,10 @@ export function DataTab({
     )
   }
 
-  const save = async () => {
-    const r = await api.dbApply(database.id, table, toChanges(staged, page))
+  const save = async (list: DbChange[]) => {
+    const r = await api.dbApply(database.id, table, list)
     toast.success(`Saved ${r.applied} change${r.applied === 1 ? '' : 's'}`)
-    setSaveOpen(false)
+    setSaveChanges(null)
     setStaged(EMPTY_STAGED)
     setSelected(null)
     setEditing(null)
@@ -407,6 +424,7 @@ export function DataTab({
       : null
   const selKey = sel && !sel.draft ? rowKey(page, sel.row) : null
   const selColumn = sel ? page.columns[sel.column] : null
+  const tooMany = changes > MAX_CHANGES
 
   return (
     <div className="space-y-3">
@@ -513,25 +531,37 @@ export function DataTab({
       )}
       {changes > 0 && (
         <div className="sticky bottom-0 mt-3 flex items-center justify-between rounded-btn border border-border-strong bg-panel-2 px-3 py-2">
-          <span className="text-sm text-text-2">{unsaved(changes)}</span>
+          <span className="text-sm text-text-2">
+            {unsaved(changes)}
+            {tooMany && (
+              <span className="ml-2 text-warn">
+                Save at most {count(MAX_CHANGES)} changes at a time.
+              </span>
+            )}
+          </span>
           <div className="flex gap-2">
             <Button size="sm" variant="ghost" onClick={discardAll}>
               Discard
             </Button>
-            <Button size="sm" variant="primary" onClick={() => setSaveOpen(true)}>
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={loading || tooMany}
+              onClick={() => setSaveChanges(toChanges(staged, page))}
+            >
               Save…
             </Button>
           </div>
         </div>
       )}
       {discardDialog}
-      {saveOpen && (
+      {saveChanges && (
         <SaveChangesDialog
           table={table}
-          changes={toChanges(staged, page)}
+          changes={saveChanges}
           serverRunning={serverRunning}
-          onSave={save}
-          onCancel={() => setSaveOpen(false)}
+          onSave={() => save(saveChanges)}
+          onCancel={() => setSaveChanges(null)}
         />
       )}
     </div>
