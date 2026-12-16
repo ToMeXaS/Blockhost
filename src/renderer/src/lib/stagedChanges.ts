@@ -34,6 +34,7 @@ export function editCell(
   column: string,
   value: string | null
 ): Staged {
+  if (!canEditRow(page, row) || colIndex(page, column) === -1) return s
   const original = page.rows[row]?.[colIndex(page, column)]
   const rowEdits = { ...(s.edits[row] ?? {}) }
   if (original && !original.truncated && original.v === value) delete rowEdits[column]
@@ -44,7 +45,8 @@ export function editCell(
   return { ...s, edits }
 }
 
-export function toggleDelete(s: Staged, row: number): Staged {
+export function toggleDelete(s: Staged, page: DbRowsPage, row: number): Staged {
+  if (!canEditRow(page, row)) return s
   return {
     ...s,
     deleted: s.deleted.includes(row) ? s.deleted.filter((r) => r !== row) : [...s.deleted, row]
