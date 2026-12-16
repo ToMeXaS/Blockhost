@@ -45,9 +45,11 @@ disable, update one or all, and removal cleans up orphaned dependencies.
 | ![Plugin search results from Modrinth, Hangar and SpigotMC](docs/images/plugins.png) | ![A project page with gallery, dependencies and versions](docs/images/plugin-detail.png) |
 
 **Databases for plugins.** One click creates a MariaDB database for plugins like LuckPerms and
-CoreProtect — no install, no account. Browse tables, copy connection details, and databases are
-included in backups. If the database engine can't start, backups of servers with databases fail
-until it's fixed.
+CoreProtect — no install, no account. Browse tables with sorting and search, edit, add and delete
+rows (saved together after a preview), see each table's structure, and run SQL in a console — all
+as the database's own account, so nothing outside that database can be touched. Connection details
+are one click to copy, and databases are included in backups. If the database engine can't start,
+backups of servers with databases fail until it's fixed.
 
 ![The Databases page with a database's connection details, JDBC URL and plugin setup help](docs/images/databases.png)
 
