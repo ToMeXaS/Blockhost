@@ -46,6 +46,10 @@ afterEach(async () => {
   await rm(base, { recursive: true, force: true })
 })
 
+/** The --datadir value from an argument list, wherever it sits. */
+const datadirArg = (args: string[]): string =>
+  (args.find((a) => a.startsWith('--datadir=')) ?? '').slice('--datadir='.length)
+
 function setup(
   opts: {
     installed?: boolean
@@ -103,8 +107,6 @@ function setup(
     }),
     list: vi.fn(() => Array.from({ length: opts.databases ?? 0 }) as never[])
   }
-  const datadirArg = (args: string[]): string =>
-    (args.find((a) => a.startsWith('--datadir=')) ?? '').slice('--datadir='.length)
   const run = vi.fn(async (_exe: string, args: string[]) => {
     await mkdir(join(datadirArg(args), 'mysql'), { recursive: true })
     return { code: 0, output: '' }
@@ -192,8 +194,8 @@ describe('DbEngine start', () => {
 
     const password = t.rootPassword()
     expect(password).toMatch(/^[A-Za-z0-9]{32}$/)
+    // The Windows mariadb-install-db exits with code 2 on --no-defaults.
     expect(t.run).toHaveBeenCalledWith('C:/mdb/bin/mariadb-install-db.exe', [
-      '--no-defaults',
       `--datadir=${t.dataDir}.tmp`,
       `--password=${password}`
     ])
@@ -229,7 +231,7 @@ describe('DbEngine start', () => {
     await mkdir(`${t.dataDir}.tmp`, { recursive: true })
     await writeFile(join(`${t.dataDir}.tmp`, 'stale.txt'), 'x')
     t.run.mockImplementationOnce(async (_exe, args) => {
-      const dir = args[1].slice('--datadir='.length)
+      const dir = datadirArg(args)
       expect(await pathExists(join(dir, 'stale.txt'))).toBe(false)
       await mkdir(join(dir, 'mysql'), { recursive: true })
       return { code: 0, output: '' }
@@ -292,7 +294,7 @@ describe('DbEngine initialisation failures', () => {
   it('cleans up after a non-zero exit and recovers on the next start', async () => {
     const t = setup()
     t.run.mockImplementationOnce(async (_exe, args) => {
-      await mkdir(join(args[1].slice('--datadir='.length), 'mysql'), { recursive: true })
+      await mkdir(join(datadirArg(args), 'mysql'), { recursive: true })
       return { code: 1, output: 'ERROR: could not create database' }
     })
     const err = (await t.engine.hold('a').catch((e: unknown) => e)) as Failure
@@ -312,7 +314,7 @@ describe('DbEngine initialisation failures', () => {
   it('never leaks the root password when the setup tool fails to run', async () => {
     const t = setup()
     t.run.mockImplementationOnce(async (exe, args) => {
-      await mkdir(args[1].slice('--datadir='.length), { recursive: true })
+      await mkdir(datadirArg(args), { recursive: true })
       throw new Error(`spawn failed: ${exe} ${args.join(' ')}`)
     })
     const err = (await t.engine.hold('a').catch((e: unknown) => e)) as Failure

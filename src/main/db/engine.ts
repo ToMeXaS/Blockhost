@@ -356,8 +356,9 @@ export class DbEngine {
       try {
         // The password has to go on the command line here; this argv is never logged,
         // and errors from the run are replaced so it can't leak through them.
+        // The Windows mariadb-install-db rejects --no-defaults (exit code 2); it bootstraps
+        // with its own generated my.ini, so a system-wide one does not leak in anyway.
         result = await this.deps.run(this.deps.binary.exe('mariadb-install-db'), [
-          '--no-defaults',
           `--datadir=${tmp}`,
           `--password=${password}`
         ])
