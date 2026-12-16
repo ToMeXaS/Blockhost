@@ -61,6 +61,15 @@ class ClosingError extends Error {
   }
 }
 
+/** Closes a connection, ignoring any failure (sync or async); a broken one may reject. */
+function endQuietly(conn: AdminConnection): void {
+  try {
+    void Promise.resolve(conn.end()).catch(() => {})
+  } catch {
+    // Already gone.
+  }
+}
+
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
@@ -164,7 +173,15 @@ export class DbEngine {
   async admin<T>(fn: (c: AdminConnection) => Promise<T>): Promise<T> {
     const release = await this.hold('admin')
     try {
-      return await fn(await this.connection())
+      const conn = await this.connection()
+      try {
+        return await fn(conn)
+      } catch (err) {
+        if ((err as { code?: unknown } | null)?.code !== 'DB_DISCONNECTED') throw err
+        // The connection dropped under us: reconnect once and retry.
+        this.dropConnection(conn)
+        return await fn(await this.connection())
+      }
     } finally {
       release()
     }
@@ -347,7 +364,7 @@ export class DbEngine {
       try {
         const conn = await this.connectWithin(saved, password, CONNECT_ATTEMPT_MS)
         await conn.query('SHUTDOWN').catch(() => {})
-        await conn.end().catch(() => {})
+        endQuietly(conn)
         const deadline = this.now() + STOP_KILL_MS
         while (!(await isPortFree(saved)) && this.now() < deadline) {
           this.checkClosing()
@@ -458,14 +475,14 @@ export class DbEngine {
         const attempt = this.connectWithin(proc.port, password, budget)
         try {
           const conn = await this.untilClosing(attempt)
-          await conn.end().catch(() => {})
+          endQuietly(conn)
           if (!proc.exited) return
           continue
         } catch (err) {
           if (err instanceof ClosingError) {
             // Close a connection that arrives after we gave up.
             attempt.then(
-              (c) => void c.end().catch(() => {}),
+              (c) => endQuietly(c),
               () => {}
             )
             throw err
@@ -490,7 +507,7 @@ export class DbEngine {
       this.deps.connectAdmin(port, password).then(
         (conn) => {
           if (settled) {
-            void conn.end().catch(() => {})
+            endQuietly(conn)
             return
           }
           settled = true
@@ -522,7 +539,7 @@ export class DbEngine {
     const job = this.connectWithin(port, password, CONNECT_ATTEMPT_MS)
       .then(async (conn) => {
         if (this.proc !== proc || proc.exited || proc.stopping) {
-          await conn.end().catch(() => {})
+          endQuietly(conn)
           throw new AppError('DB_START_FAILED', 'The database engine stopped')
         }
         this.conn = conn
@@ -546,7 +563,13 @@ export class DbEngine {
   private closeConnection(): void {
     const conn = this.conn
     this.conn = null
-    if (conn) void conn.end().catch(() => {})
+    if (conn) endQuietly(conn)
+  }
+
+  /** Forgets `conn` if it is still the cached connection, and closes it. */
+  private dropConnection(conn: AdminConnection): void {
+    if (this.conn === conn) this.conn = null
+    endQuietly(conn)
   }
 
   private async stopEngine(): Promise<void> {
@@ -575,7 +598,9 @@ export class DbEngine {
       }
       // The server drops the connection as it shuts down, so the reply may be an error.
       await conn.query('SHUTDOWN').catch(() => {})
-      if (owned) await conn.end().catch(() => {})
+      // The connection is dead after SHUTDOWN either way.
+      if (owned) endQuietly(conn)
+      else this.dropConnection(conn)
     } catch {
       // Could not reach it; the kill takes over.
     }

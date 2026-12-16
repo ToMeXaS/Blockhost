@@ -6,6 +6,7 @@ import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DbEngineStatus } from '../../shared/types'
 import type { ChildLike } from '../servers/process'
+import { AppError } from '../errors'
 import { pathExists } from '../util/fs'
 import { DbEngine, IDLE_STOP_MS, reasonFrom, STOP_KILL_MS, type AdminConnection } from './engine'
 
@@ -685,6 +686,119 @@ describe('DbEngine admin', () => {
     expect(t.connectAdmin.mock.calls.length - before).toBe(1)
     await t.engine.admin(async (c) => c.query('SELECT 4'))
     expect(t.connectAdmin.mock.calls.length - before).toBe(1)
+  })
+})
+
+describe('DbEngine dropped connections', () => {
+  const dropped = (): AppError => new AppError('DB_DISCONNECTED', 'The connection was lost')
+
+  it('reconnects once and retries when the admin connection drops', async () => {
+    const t = setup()
+    await t.engine.hold('keep')
+    await t.engine.admin(async (c) => c.query('SELECT 0'))
+    const stale = t.conns.at(-1) as AdminConnection
+    const before = t.connectAdmin.mock.calls.length
+    let calls = 0
+    const result = await t.engine.admin(async (c) => {
+      calls++
+      if (c === stale) throw dropped()
+      await c.query('SELECT 1')
+      return 'ok'
+    })
+    expect(result).toBe('ok')
+    expect(calls).toBe(2)
+    expect(t.connectAdmin.mock.calls.length - before).toBe(1)
+    expect(stale.end).toHaveBeenCalled()
+    // The fresh connection is cached for later calls.
+    await t.engine.admin(async (c) => c.query('SELECT 2'))
+    expect(t.connectAdmin.mock.calls.length - before).toBe(1)
+  })
+
+  it('rethrows when the retry drops too', async () => {
+    const t = setup()
+    await t.engine.hold('keep')
+    let calls = 0
+    const err = await t.engine
+      .admin(async () => {
+        calls++
+        throw dropped()
+      })
+      .catch((e: unknown) => e)
+    expect(err).toMatchObject({ code: 'DB_DISCONNECTED' })
+    expect(calls).toBe(2)
+  })
+
+  it('does not retry other errors', async () => {
+    const t = setup()
+    await t.engine.hold('keep')
+    let calls = 0
+    const err = await t.engine
+      .admin(async () => {
+        calls++
+        throw new AppError('DB_QUERY', 'bad')
+      })
+      .catch((e: unknown) => e)
+    expect(err).toMatchObject({ code: 'DB_QUERY' })
+    expect(calls).toBe(1)
+  })
+
+  it('bounds the reconnect to 3 s', async () => {
+    const t = setup()
+    await t.engine.hold('keep')
+    await t.engine.admin(async (c) => c.query('SELECT 0'))
+    t.setConnect(() => new Promise<AdminConnection>(() => {}))
+    let calls = 0
+    const caught = t.engine
+      .admin(async () => {
+        calls++
+        throw dropped()
+      })
+      .catch((e: unknown) => e)
+    await t.advance(2_999)
+    let settled = false
+    void caught.then(() => (settled = true))
+    await t.advance(0)
+    expect(settled).toBe(false)
+    await t.advance(1)
+    expect(await caught).toMatchObject({ code: 'DB_START_FAILED' })
+    expect(calls).toBe(1)
+  })
+
+  it('clears the cached connection on exit even when closing it fails', async () => {
+    const t = setup()
+    const release = await t.engine.hold('keep')
+    await t.engine.admin(async (c) => c.query('SELECT 0'))
+    const cached = t.conns.at(-1) as AdminConnection
+    cached.end = vi.fn(() => Promise.reject(new Error('socket closed')))
+    t.children[0].exit(1)
+    await t.advance(0)
+    expect(cached.end).toHaveBeenCalled()
+    expect(t.engine.status().state).toBe('error')
+
+    await t.engine.admin(async (c) => {
+      expect(c).not.toBe(cached)
+      return c.query('SELECT 1')
+    })
+    release()
+  })
+
+  it('stops cleanly when the cached connection throws on close', async () => {
+    const t = setup()
+    await t.engine.admin(async (c) => c.query('SELECT 0'))
+    const cached = t.conns.at(-1) as AdminConnection
+    cached.end = vi.fn(() => {
+      throw new Error('already closed')
+    })
+    await t.advance(IDLE_STOP_MS)
+    expect(t.queries).toEqual(['SELECT 0', 'SHUTDOWN'])
+    expect(cached.end).toHaveBeenCalled()
+    expect(t.engine.status()).toEqual({ state: 'stopped' })
+
+    // A new start gets a new connection.
+    await t.engine.admin(async (c) => {
+      expect(c).not.toBe(cached)
+      return c.query('SELECT 1')
+    })
   })
 })
 
