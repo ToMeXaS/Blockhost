@@ -4,6 +4,7 @@ import {
   dialog,
   Notification,
   powerMonitor,
+  safeStorage,
   shell,
   type MessageBoxOptions
 } from 'electron'
@@ -19,12 +20,14 @@ import { UpdateService } from './updater'
 
 const QUIT_STOP_TIMEOUT_MS = 60_000
 const UPNP_CLOSE_TIMEOUT_MS = 3_000
+const DB_SHUTDOWN_TIMEOUT_MS = 12_000
 
 let mainWindow: BrowserWindow | null = null
 let services: Services | null = null
 let updates: UpdateService | null = null
 let quitting = false
 let confirming = false
+let dbStopped: Promise<void> | null = null
 
 function send<C extends EventChannel>(channel: C, payload: EventPayloads[C]): void {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload)
@@ -63,6 +66,21 @@ function closeUpnp(): Promise<void> {
     closed,
     new Promise<void>((resolve) => setTimeout(resolve, UPNP_CLOSE_TIMEOUT_MS))
   ])
+}
+
+/** Shuts the database engine down once (SHUTDOWN, kill after 10 s), giving up after 12 s. */
+function stopDatabases(): Promise<void> {
+  if (!services) return Promise.resolve()
+  if (!dbStopped) {
+    const stopped = services.dbEngine
+      .shutdown()
+      .catch((err) => console.warn('Blockhost: could not stop the database engine', err))
+    dbStopped = Promise.race([
+      stopped,
+      new Promise<void>((resolve) => setTimeout(resolve, DB_SHUTDOWN_TIMEOUT_MS))
+    ])
+  }
+  return dbStopped
 }
 
 function shouldConfirmQuit(): boolean {
@@ -107,7 +125,8 @@ async function confirmQuit(finish: () => void = quitNow): Promise<void> {
       ids.map((id) => processes.waitForExit(id, QUIT_STOP_TIMEOUT_MS))
     )
     await Promise.all(ids.filter((_, i) => !stopped[i]).map((id) => processes.kill(id)))
-    await upnpClosed
+    // After the servers, so plugins can save to their databases on the way down.
+    await Promise.all([upnpClosed, stopDatabases()])
     try {
       finish()
     } catch (err) {
@@ -119,7 +138,7 @@ async function confirmQuit(finish: () => void = quitNow): Promise<void> {
   }
 }
 
-function requestUpdateInstall(): void {
+async function requestUpdateInstall(): Promise<void> {
   if (!updates) return
   if (updates.status().state !== 'ready')
     throw new AppError('NO_UPDATE', 'No update is ready to install')
@@ -129,6 +148,7 @@ function requestUpdateInstall(): void {
     quitting = true
     services?.crashWatcher.dispose()
     services?.restartScheduler.dispose()
+    await stopDatabases()
     try {
       updates.install()
     } catch (err) {
@@ -190,7 +210,18 @@ app.on('before-quit', (event) => {
 })
 
 app.on('window-all-closed', () => app.quit())
-app.on('will-quit', () => {
+app.on('will-quit', (event) => {
+  // Give the database engine a clean SHUTDOWN if it may be running, then quit again.
+  const db = services?.dbEngine.status().state
+  if (!dbStopped && db && db !== 'stopped' && db !== 'not-installed') {
+    event.preventDefault()
+    quitting = true
+    services?.crashWatcher.dispose()
+    services?.restartScheduler.dispose()
+    void stopDatabases().then(() => app.quit())
+    return
+  }
+  void stopDatabases()
   services?.crashWatcher.dispose()
   services?.restartScheduler.dispose()
   services?.tunnels.dispose()
@@ -221,6 +252,11 @@ if (!app.requestSingleInstanceLock()) {
         send,
         openUrl: (url) => shell.openExternal(url),
         appVersion: app.getVersion(),
+        crypto: {
+          available: () => safeStorage.isEncryptionAvailable(),
+          encrypt: (s) => safeStorage.encryptString(s),
+          decrypt: (b) => safeStorage.decryptString(b)
+        },
         desktop: {
           show: showDesktopNotification,
           isWindowFocused: () =>

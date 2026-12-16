@@ -6,6 +6,10 @@ import {
   contentFileSchema,
   contentRefSchema,
   contentSearchSchema,
+  dbIdSchema,
+  dbOffsetSchema,
+  dbSuffixSchema,
+  dbTableSchema,
   versionIdSchema,
   createServerSchema,
   httpsUrlSchema,
@@ -236,5 +240,37 @@ describe('configChangeSchema', () => {
         .success
     ).toBe(false)
     expect(configChangeSchema.safeParse({ mode: 'delete' }).success).toBe(false)
+  })
+})
+
+describe('database schemas', () => {
+  it('accepts database ids only as uuids', () => {
+    expect(dbIdSchema.safeParse('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa').success).toBe(true)
+    expect(dbIdSchema.safeParse('survival_db').success).toBe(false)
+  })
+
+  it('accepts suffixes of 1 to 24 letters, numbers, spaces, hyphens or underscores', () => {
+    for (const ok of ['LuckPerms', 'core protect', 'a-b_c', 'x', 'a'.repeat(24)]) {
+      expect(dbSuffixSchema.safeParse(ok).success).toBe(true)
+    }
+    for (const bad of ['', 'a'.repeat(25), 'a;drop', 'a`b', "a'b", 'ä', 'a.b', 'a\nb']) {
+      expect(dbSuffixSchema.safeParse(bad).success).toBe(false)
+    }
+  })
+
+  it('accepts table names of up to 64 word characters or dollar signs', () => {
+    for (const ok of ['users', 'lp_$perm', 'A1', 'a'.repeat(64)]) {
+      expect(dbTableSchema.safeParse(ok).success).toBe(true)
+    }
+    for (const bad of ['', 'a'.repeat(65), 'a b', 'a`b', 'a.b', 'a-b', 'a?']) {
+      expect(dbTableSchema.safeParse(bad).success).toBe(false)
+    }
+  })
+
+  it('accepts whole row offsets from 0 to 10 000 000', () => {
+    for (const ok of [0, 50, 10_000_000]) expect(dbOffsetSchema.safeParse(ok).success).toBe(true)
+    for (const bad of [-1, 1.5, 10_000_001, '50', NaN]) {
+      expect(dbOffsetSchema.safeParse(bad).success).toBe(false)
+    }
   })
 })

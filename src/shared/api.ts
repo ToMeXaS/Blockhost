@@ -2,6 +2,7 @@ import type {
   AutoRestartEvent,
   BackupProgress,
   BackupsChangedEvent,
+  DbEngineStatus,
   InstallProgress,
   PlayersChangedEvent,
   Result,
@@ -79,6 +80,15 @@ export const INVOKE_CHANNELS = [
   'content:updateAll',
   'content:orphans',
   'content:setIncludeBeta',
+  'db:status',
+  'db:list',
+  'db:create',
+  'db:revealPassword',
+  'db:resetPassword',
+  'db:delete',
+  'db:tables',
+  'db:rows',
+  'db:connection',
   'java:install',
   'system:info',
   'system:netInfo',
@@ -109,6 +119,7 @@ export const EVENT_CHANNELS = [
   'net:offline',
   'update:status',
   'content:updates',
+  'db:status',
   'app:openServer'
 ] as const
 export type EventChannel = (typeof EVENT_CHANNELS)[number]
@@ -128,6 +139,7 @@ export interface EventPayloads {
   'net:offline': { url: string }
   'update:status': UpdateStatus
   'content:updates': { serverId: string; count: number }
+  'db:status': DbEngineStatus
   'app:openServer': { serverId: string }
 }
 

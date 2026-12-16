@@ -21,6 +21,11 @@ import type {
   ContentUpdateAllResult,
   ContentVersionView,
   CreateServerInput,
+  DatabaseInfo,
+  DbConnectionInfo,
+  DbEngineStatus,
+  DbRowsPage,
+  DbTableInfo,
   ImportInspection,
   ImportServerInput,
   DiskUsage,
@@ -75,8 +80,8 @@ export const api = {
   importServer: (input: ImportServerInput) => call<ServerView>('servers:import', input),
   retryInstall: (id: string) => call<ServerView>('servers:retryInstall', id),
   updateServer: (id: string, patch: ServerPatch) => call<UpdateResult>('servers:update', id, patch),
-  removeServer: (id: string, keepFiles: boolean, deleteBackups = false) =>
-    call<void>('servers:remove', id, keepFiles, deleteBackups),
+  removeServer: (id: string, keepFiles: boolean, deleteBackups = false, deleteDatabases = false) =>
+    call<void>('servers:remove', id, keepFiles, deleteBackups, deleteDatabases),
   start: (id: string) => call<void>('servers:start', id),
   stop: (id: string) => call<void>('servers:stop', id),
   restart: (id: string) => call<void>('servers:restart', id),
@@ -152,6 +157,17 @@ export const api = {
     call<ContentOrphan[]>('content:orphans', id, fileName),
   contentSetIncludeBeta: (id: string, value: boolean) =>
     call<void>('content:setIncludeBeta', id, value),
+
+  dbStatus: () => call<DbEngineStatus>('db:status'),
+  dbList: (id: string) => call<DatabaseInfo[]>('db:list', id),
+  dbCreate: (id: string, suffix: string) => call<DatabaseInfo>('db:create', id, suffix),
+  dbRevealPassword: (dbId: string) => call<string>('db:revealPassword', dbId),
+  dbResetPassword: (dbId: string) => call<void>('db:resetPassword', dbId),
+  dbDelete: (dbId: string) => call<void>('db:delete', dbId),
+  dbTables: (dbId: string) => call<DbTableInfo[]>('db:tables', dbId),
+  dbRows: (dbId: string, table: string, offset: number) =>
+    call<DbRowsPage>('db:rows', dbId, table, offset),
+  dbConnection: (dbId: string) => call<DbConnectionInfo>('db:connection', dbId),
 
   installJava: (major: number) => call<void>('java:install', major),
   systemInfo: () => call<SystemInfo>('system:info'),

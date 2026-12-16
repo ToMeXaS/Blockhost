@@ -7,6 +7,7 @@ import type {
   PropertyEntry,
   ServerPatch,
   ServerRecord,
+  ServerStatusEvent,
   ServerView,
   UpdateResult
 } from '../../shared/types'
@@ -50,11 +51,25 @@ export interface ServerServiceDeps {
   isBackupBusy?: (id: string) => boolean
   /** Deletes the server's backups; used when the user ticks the box on delete. */
   removeBackups?: (id: string) => Promise<void>
+  /** Holds the database engine for a starting server; null when it has no databases. */
+  dbHold?: (serverId: string) => Promise<(() => void) | null>
+  /** Deletes the server's databases; used when the user ticks the box on delete. */
+  removeDatabases?: (id: string) => Promise<void>
+}
+
+/** Builds `dbHold`: only servers with databases keep the engine running. */
+export function dbHoldFor(
+  hasDatabases: (serverId: string) => boolean,
+  hold: (reason: string) => Promise<() => void>
+): (serverId: string) => Promise<(() => void) | null> {
+  return async (serverId) => (hasDatabases(serverId) ? hold(`server:${serverId}`) : null)
 }
 
 export class ServerService {
   private readonly deps: ServerServiceDeps
   private readonly approvedJavaPaths = new Set<string>()
+  /** Database engine holds taken by running servers, released when they stop or crash. */
+  private readonly dbReleases = new Map<string, () => void>()
 
   constructor(deps: ServerServiceDeps) {
     this.deps = deps
@@ -144,7 +159,12 @@ export class ServerService {
     return { server: this.view(updated), ...(warning ? { warning } : {}) }
   }
 
-  async remove(id: string, keepFiles: boolean, deleteBackups = false): Promise<void> {
+  async remove(
+    id: string,
+    keepFiles: boolean,
+    deleteBackups = false,
+    deleteDatabases = false
+  ): Promise<void> {
     this.deps.cancelAutoRestart?.(id)
     if (this.deps.processes.isActive(id)) {
       throw new AppError('SERVER_RUNNING', 'Stop the server before deleting it')
@@ -158,6 +178,7 @@ export class ServerService {
     this.deps.onRemoved?.(rec)
     if (!keepFiles) await this.deps.removeDir(rec.dir)
     if (deleteBackups) await this.deps.removeBackups?.(id)
+    if (deleteDatabases) await this.deps.removeDatabases?.(id)
   }
 
   async start(id: string): Promise<void> {
@@ -187,7 +208,24 @@ export class ServerService {
       }
     }
     const javaPath = await this.deps.java.forStart(rec)
-    this.deps.processes.start(rec, javaPath)
+    const release = (await this.deps.dbHold?.(id)) ?? null
+    try {
+      this.deps.processes.start(rec, javaPath)
+    } catch (err) {
+      release?.()
+      throw err
+    }
+    // Stop and crash events are asynchronous, so a hold left over from an earlier run is
+    // swapped out only once this start has succeeded.
+    this.releaseDatabases(id)
+    if (release) this.dbReleases.set(id, release)
+  }
+
+  /** Fed from the process status fan-out; lets go of the database engine once a server is down. */
+  onStatus(event: ServerStatusEvent): void {
+    if (event.status === 'stopped' || event.status === 'crashed') {
+      this.releaseDatabases(event.serverId)
+    }
   }
 
   stop(id: string): void {
@@ -238,6 +276,13 @@ export class ServerService {
 
   writeConfigFile(id: string, fileId: ConfigFileId, change: ConfigFileChange): Promise<void> {
     return writeConfigFile(this.deps.store.get(id).dir, fileId, change)
+  }
+
+  private releaseDatabases(id: string): void {
+    const release = this.dbReleases.get(id)
+    if (!release) return
+    this.dbReleases.delete(id)
+    release()
   }
 
   private assertNotBackingUp(id: string): void {

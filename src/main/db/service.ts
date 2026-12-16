@@ -1,4 +1,10 @@
-import type { DatabaseInfo, DbRowsPage, DbTableInfo, ServerRecord } from '../../shared/types'
+import type {
+  DatabaseInfo,
+  DbConnectionInfo,
+  DbRowsPage,
+  DbTableInfo,
+  ServerRecord
+} from '../../shared/types'
 import { AppError } from '../errors'
 import type { AdminConnection, DbEngine } from './engine'
 import { databaseName, newPassword, quoteIdent, userName } from './names'
@@ -26,13 +32,7 @@ export interface DatabaseServiceDeps {
   servers: () => ServerRecord[]
 }
 
-export interface ConnectionInfo {
-  host: '127.0.0.1'
-  port: number | null
-  database: string
-  user: string
-  jdbcUrl: string | null
-}
+export type ConnectionInfo = DbConnectionInfo
 
 const existsError = (): AppError =>
   new AppError('DB_EXISTS', 'A database with that name already exists.')

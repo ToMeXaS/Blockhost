@@ -598,6 +598,15 @@ export interface DbEngineStatus {
   progress?: number
 }
 
+export interface DbConnectionInfo {
+  host: '127.0.0.1'
+  /** Null until the engine has picked a port. */
+  port: number | null
+  database: string
+  user: string
+  jdbcUrl: string | null
+}
+
 export interface DbTableInfo {
   name: string
   rows: number

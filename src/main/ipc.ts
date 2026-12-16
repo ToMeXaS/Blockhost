@@ -17,6 +17,10 @@ import {
   contentRefSchema,
   contentSearchSchema,
   createServerSchema,
+  dbIdSchema,
+  dbOffsetSchema,
+  dbSuffixSchema,
+  dbTableSchema,
   httpsUrlSchema,
   iconDataSchema,
   importServerSchema,
@@ -53,7 +57,7 @@ function handle<A extends unknown[]>(
 /** What the renderer may do with app updates. */
 export interface UpdateControls {
   status(): UpdateStatus
-  requestInstall(): void
+  requestInstall(): void | Promise<void>
   check(): Promise<UpdateStatus>
   download(): void
   setAuto(on: boolean): Promise<void>
@@ -78,7 +82,9 @@ export function registerIpc(
     upnp,
     content,
     stats,
-    backups
+    backups,
+    databases,
+    dbEngine
   } = services
 
   const openDialog = async (options: OpenDialogOptions): Promise<string | null> => {
@@ -119,8 +125,9 @@ export function registerIpc(
   )
   handle(
     'servers:remove',
-    z.tuple([idSchema, z.boolean(), z.boolean()]),
-    (id, keepFiles, deleteBackups) => servers.remove(id, keepFiles, deleteBackups)
+    z.tuple([idSchema, z.boolean(), z.boolean(), z.boolean().optional()]),
+    (id, keepFiles, deleteBackups, deleteDatabases?: boolean) =>
+      servers.remove(id, keepFiles, deleteBackups, deleteDatabases ?? false)
   )
   handle('servers:start', z.tuple([idSchema]), (id) => servers.start(id))
   handle('servers:stop', z.tuple([idSchema]), (id) => servers.stop(id))
@@ -257,6 +264,20 @@ export function registerIpc(
   handle('content:setIncludeBeta', z.tuple([idSchema, z.boolean()]), (id, v) =>
     content.setIncludeBeta(id, v)
   )
+
+  handle('db:status', z.tuple([]), () => dbEngine.refresh())
+  handle('db:list', z.tuple([idSchema]), (id) => databases.list(id))
+  handle('db:create', z.tuple([idSchema, dbSuffixSchema]), (id, suffix) =>
+    databases.create(id, suffix)
+  )
+  handle('db:revealPassword', z.tuple([dbIdSchema]), (dbId) => databases.revealPassword(dbId))
+  handle('db:resetPassword', z.tuple([dbIdSchema]), (dbId) => databases.resetPassword(dbId))
+  handle('db:delete', z.tuple([dbIdSchema]), (dbId) => databases.remove(dbId))
+  handle('db:tables', z.tuple([dbIdSchema]), (dbId) => databases.tables(dbId))
+  handle('db:rows', z.tuple([dbIdSchema, dbTableSchema, dbOffsetSchema]), (dbId, table, offset) =>
+    databases.rows(dbId, table, offset)
+  )
+  handle('db:connection', z.tuple([dbIdSchema]), (dbId) => databases.connectionInfo(dbId))
 
   handle('java:install', z.tuple([javaMajorSchema]), async (major) => {
     await javaManager.ensure(major)

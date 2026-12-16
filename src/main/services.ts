@@ -1,10 +1,16 @@
+import { execFile } from 'node:child_process'
 import { rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import type { EventChannel, EventPayloads } from '../shared/api'
 import { autoRestartEnabled, type ServerType } from '../shared/types'
 import { BackupScheduler } from './backups/scheduler'
 import { BackupService } from './backups/service'
 import { JsonCache } from './cache'
+import { MariaDbBinary } from './db/binary'
+import { DbEngine } from './db/engine'
+import { connectAdmin } from './db/mysql'
+import { type Crypto, DatabaseRegistry } from './db/registry'
+import { DatabaseService } from './db/service'
 import { folderBytes } from './disk/usage'
 import { createContentProviders } from './content/providers'
 import { ContentService } from './content/service'
@@ -28,7 +34,7 @@ import { RestartScheduler } from './servers/restartScheduler'
 import { ServerImporter } from './servers/importer'
 import { ServerInstaller } from './servers/installer'
 import { defaultSpawn, killTree, ProcessManager } from './servers/process'
-import { ServerService } from './servers/service'
+import { dbHoldFor, ServerService } from './servers/service'
 import { ServerStore } from './servers/store'
 import { createCrashNotifier } from './notify'
 import { SettingsStore } from './settings'
@@ -39,6 +45,30 @@ import { AgentProcess } from './tunnel/agent'
 import { createPlayitApi } from './tunnel/api'
 import { PlayitdBinary } from './tunnel/binary'
 import { TunnelService } from './tunnel/service'
+
+const TOOL_TIMEOUT_MS = 5 * 60_000
+
+/**
+ * Runs a short-lived tool to completion. A non-zero exit resolves with its code; only a
+ * failure to run at all rejects, with a message that leaves out the arguments (they may
+ * hold a password).
+ */
+function runTool(exe: string, args: string[]): Promise<{ code: number; output: string }> {
+  return new Promise((resolve, reject) => {
+    execFile(
+      exe,
+      args,
+      { windowsHide: true, timeout: TOOL_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 },
+      (err, stdout, stderr) => {
+        const output = `${String(stdout)}${String(stderr)}`
+        if (!err) return resolve({ code: 0, output })
+        const code = (err as { code?: unknown }).code
+        if (typeof code === 'number') return resolve({ code, output })
+        reject(new Error(`Could not run ${basename(exe)}`))
+      }
+    )
+  })
+}
 
 export type SendEvent = <C extends EventChannel>(channel: C, payload: EventPayloads[C]) => void
 
@@ -61,6 +91,8 @@ export interface Services {
   backups: BackupService
   backupScheduler: BackupScheduler
   settings: SettingsStore
+  databases: DatabaseService
+  dbEngine: DbEngine
 }
 
 export async function createServices(opts: {
@@ -69,13 +101,15 @@ export async function createServices(opts: {
   send: SendEvent
   openUrl: (url: string) => Promise<void>
   appVersion: string
+  /** Protects database passwords; Electron's safeStorage in the app. */
+  crypto: Crypto
   desktop: {
     show: (title: string, body: string, onClick: () => void) => void
     isWindowFocused: () => boolean
     focusServer: (id: string) => void
   }
 }): Promise<Services> {
-  const { dataDir, serversDir, send, openUrl, appVersion, desktop } = opts
+  const { dataDir, serversDir, send, openUrl, appVersion, crypto, desktop } = opts
   const http = createHttpClient({
     cache: new JsonCache(join(dataDir, 'cache')),
     onStale: (url) => send('net:offline', { url })
@@ -96,6 +130,8 @@ export async function createServices(opts: {
   await store.load()
   const settings = new SettingsStore(join(dataDir, 'settings.json'))
   await settings.load()
+  const dbRegistry = new DatabaseRegistry(join(dataDir, 'databases.json'), crypto)
+  await dbRegistry.load()
   const installer = new ServerInstaller({
     store,
     providers,
@@ -114,6 +150,7 @@ export async function createServices(opts: {
       stats.onStatus(event)
       crashWatcher.onStatus(event)
       crashNotifier.onStatus(event)
+      servers.onStatus(event)
     },
     onLog: (event) => {
       send('server:log', event)
@@ -198,6 +235,23 @@ export async function createServices(opts: {
     latestAutoAt: (id) => backups.latestAutoAt(id),
     backup: (id) => backups.create(id, 'auto')
   })
+  const dbEngine = new DbEngine({
+    binary: new MariaDbBinary({ root: dataDir, http, download: downloadFile, extractZip }),
+    registry: dbRegistry,
+    dataDir: join(dataDir, 'mariadb', 'data'),
+    spawn: defaultSpawn,
+    kill: killTree,
+    run: runTool,
+    // MariaDB binds 127.0.0.1; a listener on all interfaces would also block it.
+    isPortFree: async (port) => (await isPortFree(port, '127.0.0.1')) && (await isPortFree(port)),
+    connectAdmin: (port, password) => connectAdmin(port, password),
+    emit: (status) => send('db:status', status)
+  })
+  const databases = new DatabaseService({
+    registry: dbRegistry,
+    engine: dbEngine,
+    servers: () => store.list()
+  })
   const servers = new ServerService({
     store,
     installer,
@@ -215,7 +269,12 @@ export async function createServices(opts: {
     },
     cancelAutoRestart: (id) => crashWatcher.cancel(id),
     isBackupBusy: (id) => backups.isBusy(id),
-    removeBackups: (id) => backups.deleteAll(id)
+    removeBackups: (id) => backups.deleteAll(id),
+    dbHold: dbHoldFor(
+      (id) => databases.hasDatabases(id),
+      (reason) => dbEngine.hold(reason)
+    ),
+    removeDatabases: (id) => databases.removeAllFor(id)
   })
   const crashWatcher = new CrashWatcher({
     enabled: (id) => store.list().some((s) => s.id === id && autoRestartEnabled(s)),
@@ -260,6 +319,8 @@ export async function createServices(opts: {
     stats,
     backups,
     backupScheduler,
-    settings
+    settings,
+    databases,
+    dbEngine
   }
 }
