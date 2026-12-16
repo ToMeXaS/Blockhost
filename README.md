@@ -44,7 +44,8 @@ disable, update one or all, and removal cleans up orphaned dependencies.
 
 **Databases for plugins.** One click creates a MariaDB database for plugins like LuckPerms and
 CoreProtect — no install, no account. Browse tables, copy connection details, and databases are
-included in backups.
+included in backups. If the database engine can't start, backups of servers with databases fail
+until it's fixed.
 
 **Edit the config without hunting through files.** A searchable, categorised `server.properties`
 editor explains each setting. `bukkit.yml`, `spigot.yml`, Paper's configs and other YAML files get

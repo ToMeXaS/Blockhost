@@ -106,8 +106,9 @@ Run on a clean Windows 10/11 machine (no Java installed) using `dist/Blockhost-<
 ## Databases
 
 - [ ] Paper server, Databases: "Create database" downloads and sets up MariaDB (progress shown), then shows the database with host 127.0.0.1, port, name, user and a hidden password; Show reveals it, copy buttons copy each field and the JDBC URL
-- [ ] Put the details into LuckPerms' `config.yml` (storage-method: MariaDB), start the server: LuckPerms connects and its tables appear when browsing the database; a table shows its rows 50 per page
+- [ ] Put the details into LuckPerms' `config.yml` (`storage-method: MySQL`, as the card shows), start the server: LuckPerms connects and its tables appear when browsing the database; a table shows its rows 50 per page
 - [ ] Reset password: the old password stops working, the new one works after updating the plugin config
 - [ ] Back up the server, delete a table with LuckPerms stopped, restore the backup: the table and its rows are back
+- [ ] While the database engine can't start (the Databases tab shows the error), backing up a server with databases fails; after Try again starts the engine, the backup works
 - [ ] Close Blockhost with the engine running: no mariadbd.exe left in Task Manager; reopen and the server's databases still work
 - [ ] Settings → Delete server on a server with databases: "Also delete its databases (N)" is shown unticked; ticked, the databases disappear from MariaDB; unticked, they are kept
