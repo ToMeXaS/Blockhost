@@ -245,7 +245,7 @@ export class DatabaseService {
       port,
       database: info.name,
       user: info.user,
-      jdbcUrl: port === null ? null : `jdbc:mariadb://127.0.0.1:${port}/${info.name}`
+      jdbcUrl: port === null ? null : `jdbc:mysql://127.0.0.1:${port}/${info.name}`
     }
   }
 

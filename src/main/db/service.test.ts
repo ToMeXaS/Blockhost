@@ -245,7 +245,7 @@ describe('DatabaseService', () => {
     await reg.setPort(3310)
     expect(offline.connectionInfo(info.id)).toMatchObject({
       port: 3310,
-      jdbcUrl: 'jdbc:mariadb://127.0.0.1:3310/my_server_a'
+      jdbcUrl: 'jdbc:mysql://127.0.0.1:3310/my_server_a'
     })
   })
 
@@ -342,7 +342,7 @@ describe('DatabaseService', () => {
       port: 3307,
       database: 'my_server_a',
       user: 'my_server_a',
-      jdbcUrl: 'jdbc:mariadb://127.0.0.1:3307/my_server_a'
+      jdbcUrl: 'jdbc:mysql://127.0.0.1:3307/my_server_a'
     })
   })
 
