@@ -42,6 +42,10 @@ disable, update one or all, and removal cleans up orphaned dependencies.
 | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
 | ![Plugin search results from Modrinth, Hangar and SpigotMC](docs/images/plugins.png) | ![A project page with gallery, dependencies and versions](docs/images/plugin-detail.png) |
 
+**Databases for plugins.** One click creates a MariaDB database for plugins like LuckPerms and
+CoreProtect — no install, no account. Browse tables, copy connection details, and databases are
+included in backups.
+
 **Edit the config without hunting through files.** A searchable, categorised `server.properties`
 editor explains each setting. `bukkit.yml`, `spigot.yml`, Paper's configs and other YAML files get
 grouped, searchable forms that keep their comments and layout, or you can edit the raw text.
@@ -69,14 +73,14 @@ grouped, searchable forms that keep their comments and layout, or you can edit t
 npm install
 npm run dev               # start the app with hot reload
 npm test                  # unit tests
-npm run test:integration  # real downloads from Paper, Modrinth, Hangar, Spiget and playit (slow, needs internet)
+npm run test:integration  # real downloads from Paper, Modrinth, Hangar, Spiget, playit and MariaDB (slow, needs internet)
 npm run build:win         # build dist/Blockhost-<version>-setup.exe
 ```
 
 ## Where things live
 
 - App data: `%APPDATA%\Blockhost\` (`servers.json`, `settings.json`, `java\temurin-<major>\`,
-  `playit\`, `cache\`)
+  `playit\`, `cache\`, `mariadb\` (the database engine and its data), `databases.json`)
 - Backups: `%APPDATA%\Blockhost\backups\` by default, changeable in the app
 - Servers: `Documents\MinecraftServers\<name>` by default, chosen per server
 

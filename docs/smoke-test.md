@@ -102,3 +102,12 @@ Run on a clean Windows 10/11 machine (no Java installed) using `dist/Blockhost-<
 - [ ] With a daily restart set, a running server shows "Restarts at HH:MM"; clicking it opens Settings; within 5 minutes of the time it becomes a "Restarting in m:ss" countdown
 - [ ] Minimize Blockhost and kill the server's Java process: a Windows notification says it crashed (with "will try to restart" when auto-restart is on); clicking it restores the window and opens that server
 - [ ] With the window focused, a crash shows no desktop notification
+
+## Databases
+
+- [ ] Paper server, Databases: "Create database" downloads and sets up MariaDB (progress shown), then shows the database with host 127.0.0.1, port, name, user and a hidden password; Show reveals it, copy buttons copy each field and the JDBC URL
+- [ ] Put the details into LuckPerms' `config.yml` (storage-method: MariaDB), start the server: LuckPerms connects and its tables appear when browsing the database; a table shows its rows 50 per page
+- [ ] Reset password: the old password stops working, the new one works after updating the plugin config
+- [ ] Back up the server, delete a table with LuckPerms stopped, restore the backup: the table and its rows are back
+- [ ] Close Blockhost with the engine running: no mariadbd.exe left in Task Manager; reopen and the server's databases still work
+- [ ] Settings → Delete server on a server with databases: "Also delete its databases (N)" is shown unticked; ticked, the databases disappear from MariaDB; unticked, they are kept
