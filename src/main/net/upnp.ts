@@ -246,7 +246,11 @@ function envelope(serviceType: string, action: string, args: [string, string | n
 }
 
 class SoapFault extends Error {
-  constructor(readonly code: string) {
+  constructor(
+    readonly code: string,
+    /** False when the reply had no UPnP errorCode and `code` is the HTTP status. */
+    readonly upnp: boolean
+  ) {
     super(`The router refused to open the port (error ${code}).`)
   }
 }
@@ -262,7 +266,10 @@ async function call(
     `${gw.serviceType}#${action}`,
     envelope(gw.serviceType, action, args)
   )
-  if (res.status !== 200) throw new SoapFault(tag(res.body, 'errorCode') ?? String(res.status))
+  if (res.status !== 200) {
+    const code = tag(res.body, 'errorCode')
+    throw code ? new SoapFault(code, true) : new SoapFault(String(res.status), false)
+  }
   return res.body
 }
 
@@ -319,12 +326,25 @@ export async function addMapping(
   }
 }
 
-/** The router's TCP entry for `port`, or null when there is none. */
+/** Returned by getMapping when the router doesn't implement the check. */
+export const UNSUPPORTED = 'unsupported'
+
+/** Invalid Action (401), Optional Action Not Implemented (602), or HTTP 404/501 without a UPnP error. */
+function isUnsupported(fault: SoapFault): boolean {
+  return fault.upnp
+    ? fault.code === '401' || fault.code === '602'
+    : fault.code === '404' || fault.code === '501'
+}
+
+/**
+ * The router's TCP entry for `port`, null when there is none, or UNSUPPORTED when the router
+ * can't answer (the caller then can't check ownership).
+ */
 export async function getMapping(
   t: UpnpTransport,
   gw: Gateway,
   port: number
-): Promise<{ description: string; client: string } | null> {
+): Promise<{ description: string; client: string } | null | typeof UNSUPPORTED> {
   let body: string
   try {
     body = await call(t, gw, 'GetSpecificPortMappingEntry', [
@@ -333,7 +353,8 @@ export async function getMapping(
       ['NewProtocol', 'TCP']
     ])
   } catch (err) {
-    if (err instanceof SoapFault && err.code === ERROR_NO_SUCH_ENTRY) return null
+    if (err instanceof SoapFault && err.upnp && err.code === ERROR_NO_SUCH_ENTRY) return null
+    if (err instanceof SoapFault && isUnsupported(err)) return UNSUPPORTED
     throw err instanceof SoapFault ? failed(err) : err
   }
   return {

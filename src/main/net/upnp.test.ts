@@ -13,6 +13,7 @@ import {
   listMappings,
   MAX_BODY_BYTES,
   ssdpLocation,
+  UNSUPPORTED,
   type Gateway,
   type SsdpReply,
   type UpnpTransport
@@ -366,7 +367,7 @@ describe('getMapping', () => {
     })
     const entry = await getMapping(t, GW, 25565)
     expect(entry).toEqual({ description: 'Blockhost A (abcd1234)', client: '192.168.1.20' })
-    expect(isOurs(GW, entry!)).toBe(true)
+    expect(isOurs(GW, entry as { description: string; client: string })).toBe(true)
     expect(isOurs(GW, { description: 'NAS', client: '192.168.1.20' })).toBe(false)
     expect(isOurs(GW, { description: 'Blockhost A (abcd1234)', client: '192.168.1.30' })).toBe(
       false
@@ -376,7 +377,17 @@ describe('getMapping', () => {
   it('throws on other faults', async () => {
     const { t } = fakeTransport({ soap: () => fault(501) })
     await expect(getMapping(t, GW, 25565)).rejects.toMatchObject({ code: 'UPNP_FAILED' })
+    const { t: t2 } = fakeTransport({ soap: () => ({ status: 500, body: '' }) })
+    await expect(getMapping(t2, GW, 25565)).rejects.toMatchObject({ code: 'UPNP_FAILED' })
   })
+
+  it.each([fault(401), fault(602), { status: 404, body: 'Not Found' }, { status: 501, body: '' }])(
+    'reports a router that cannot answer as unsupported (%o)',
+    async (reply) => {
+      const { t } = fakeTransport({ soap: () => reply })
+      expect(await getMapping(t, GW, 25565)).toBe(UNSUPPORTED)
+    }
+  )
 })
 
 describe('listMappings limit', () => {

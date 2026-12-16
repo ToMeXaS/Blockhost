@@ -54,6 +54,8 @@ function fakeRouter() {
     externalIp: '198.51.100.7',
     mappings: [] as Mapping[],
     fail: null as number | null,
+    /** Reply to GetSpecificPortMappingEntry with this UPnP error, or bare HTTP status. */
+    specific: null as { code: number } | { http: number } | null,
     actions: [] as string[]
   }
   const reply = (inner = ''): { status: number; body: string } => ({
@@ -97,6 +99,9 @@ function fakeRouter() {
           return before === router.mappings.length ? fault(714) : reply()
         }
         case 'GetSpecificPortMappingEntry': {
+          const sp = router.specific
+          if (sp && 'code' in sp) return fault(sp.code)
+          if (sp) return { status: sp.http, body: 'Not Found' }
           const m = router.mappings.find((x) => x.port === port)
           if (!m) return fault(714)
           return reply(
@@ -320,6 +325,31 @@ describe('UpnpService', () => {
     expect(router.mappings).toEqual([other])
     expect(router.actions.filter((a) => a === 'AddPortMapping')).toHaveLength(1)
     expect(router.actions).not.toContain('DeletePortMapping')
+  })
+
+  it.each([{ code: 401 }, { code: 602 }, { http: 404 }, { http: 501 }])(
+    'maps and later deletes when the router cannot check ownership (%o)',
+    async (specific) => {
+      const { router, service, setStatus } = await setup()
+      router.specific = specific
+      await setStatus(ID, 'running')
+      expect(service.status(ID).state).toBe('open')
+      expect(router.mappings.map((m) => m.port)).toEqual([25565])
+      await setStatus(ID, 'stopped')
+      expect(router.mappings).toEqual([])
+    }
+  )
+
+  it('fails closed on any other ownership check error', async () => {
+    const { router, service, setStatus } = await setup()
+    router.specific = { code: 501 }
+    await setStatus(ID, 'running')
+    expect(service.status(ID)).toEqual({
+      serverId: ID,
+      state: 'error',
+      message: 'The router refused to open the port (error 501).'
+    })
+    expect(router.actions).not.toContain('AddPortMapping')
   })
 
   it('reports a router refusal as an error', async () => {

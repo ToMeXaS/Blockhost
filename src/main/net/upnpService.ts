@@ -17,6 +17,7 @@ import {
   isSharedIpv4,
   listMappings,
   MAX_LIST_ENTRIES,
+  UNSUPPORTED,
   type Gateway,
   type UpnpTransport
 } from './upnp'
@@ -350,8 +351,11 @@ export class UpnpService {
         const { gw, port } = e.mapped
         try {
           // Re-check first: the entry may have expired and been taken by another device.
+          // When the router can't check, the port is still one we mapped this session.
           const current = await getMapping(this.deps.transport, gw, port)
-          if (current && isOurs(gw, current)) await deleteMapping(this.deps.transport, gw, port)
+          if (current === UNSUPPORTED || (current && isOurs(gw, current))) {
+            await deleteMapping(this.deps.transport, gw, port)
+          }
         } catch (err) {
           this.log(`could not close UPnP port ${e.mapped.port}: ${messageOf(err)}`)
         }
@@ -360,10 +364,13 @@ export class UpnpService {
     if (emit) this.emitFor(id)
   }
 
-  /** True when the router forwards `port` to something other than Blockhost on this PC. */
+  /**
+   * True when the router forwards `port` to something other than Blockhost on this PC.
+   * Routers that can't answer are trusted to refuse a conflicting AddPortMapping (718).
+   */
   private async takenByOther(gw: Gateway, port: number): Promise<boolean> {
     const current = await getMapping(this.deps.transport, gw, port)
-    return current !== null && !isOurs(gw, current)
+    return current !== null && current !== UNSUPPORTED && !isOurs(gw, current)
   }
 
   private emitFor(id: string): void {
