@@ -29,7 +29,24 @@ export const MAX_CELL_CHARS = 200
 export const MAX_VALUE_CHARS = 1_048_576
 export const MAX_RESULT_ROWS = 1000
 
-const BINARY_TYPES = new Set(['binary', 'varbinary', 'tinyblob', 'blob', 'mediumblob', 'longblob'])
+/** Types whose values arrive as raw bytes: not shown, searched, edited or used as a row key. */
+const BINARY_TYPES = new Set([
+  'binary',
+  'varbinary',
+  'tinyblob',
+  'blob',
+  'mediumblob',
+  'longblob',
+  'bit',
+  'geometry',
+  'point',
+  'linestring',
+  'polygon',
+  'multipoint',
+  'multilinestring',
+  'multipolygon',
+  'geometrycollection'
+])
 
 export interface DbBrowserDeps {
   registry: Pick<DatabaseRegistry, 'get' | 'password'>
@@ -208,13 +225,14 @@ export class DbBrowser {
       const statements = buildChanges(table, changes)
       await c.query('START TRANSACTION')
       try {
-        for (const s of statements) {
+        for (const [i, s] of statements.entries()) {
           const res = await c.query(s.sql, s.params)
           const affected = Number((res.rows as { affectedRows?: unknown }).affectedRows ?? 0)
           if (s.expectOne && affected !== 1) {
+            // One statement per change, so i + 1 is the change's place in the saved list.
             throw new AppError(
               'DB_CONFLICT',
-              'A row changed or was removed since it was loaded. Reload and try again.'
+              `Row ${i + 1} changed or was removed since it was loaded. Reload and try again.`
             )
           }
         }
@@ -236,11 +254,19 @@ export class DbBrowser {
       // Plain SELECTs without their own LIMIT stop at 1,001 rows on the server.
       await c.query(`SET SESSION sql_select_limit = ${MAX_RESULT_ROWS + 1}`)
       const res = await c.query(text, undefined, { arrays: true })
-      if (Array.isArray(res.rows)) {
-        const rows = res.rows as unknown[][]
+      let data = res.rows
+      let fields = res.fields
+      // A CALL returns its result sets followed by a status header: show the first result set.
+      if (Array.isArray(data) && data.length > 0 && !Array.isArray(data.at(-1))) {
+        if (!Array.isArray(data[0])) return { kind: 'ok', affected: 0, insertId: 0 }
+        data = data[0]
+        fields = (fields as unknown as ({ name: string }[] | undefined)[] | undefined)?.[0]
+      }
+      if (Array.isArray(data)) {
+        const rows = data as unknown[][]
         return {
           kind: 'rows',
-          columns: (res.fields ?? []).map((f) => f.name),
+          columns: (fields ?? []).map((f) => f.name),
           rows: rows.slice(0, MAX_RESULT_ROWS).map((r) => r.map(cellOf)),
           truncated: rows.length > MAX_RESULT_ROWS
         }

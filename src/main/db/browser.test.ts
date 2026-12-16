@@ -261,6 +261,58 @@ describe('DbBrowser', () => {
     })
   })
 
+  it('treats BIT and geometry columns as binary: not searched and never a key', async () => {
+    const bitCols = [
+      { ...COLS[0], COLUMN_NAME: 'flag', COLUMN_TYPE: 'bit(1)', DATA_TYPE: 'bit' },
+      { ...COLS[1], COLUMN_NAME: 'spot', COLUMN_TYPE: 'point', DATA_TYPE: 'point' },
+      COLS[1]
+    ]
+    const { browser, calls } = setup((c) => {
+      if (c.sql.includes('information_schema.COLUMNS')) return bitCols
+      if (c.sql.includes('information_schema.STATISTICS'))
+        return [{ INDEX_NAME: 'PRIMARY', COLUMN_NAME: 'flag', NON_UNIQUE: 0 }]
+      return schema(c) ?? (c.sql.startsWith('SELECT COUNT') ? [['0']] : [])
+    })
+    const page = await browser.rows('d1', 'players', {
+      offset: 0,
+      limit: 50,
+      search: { term: 'x' }
+    })
+    expect(page.columns.map((c) => [c.name, c.binary])).toEqual([
+      ['flag', true],
+      ['spot', true],
+      ['name', false]
+    ])
+    expect(page.keyColumns).toBeNull()
+    const select = calls.find((c) => c.sql.startsWith('SELECT `flag`'))!
+    expect(select.sql).toBe(
+      'SELECT `flag`, `spot`, `name` FROM `players` WHERE CAST(`name` AS CHAR) LIKE ? LIMIT 50 OFFSET 0'
+    )
+    expect(select.params).toEqual(['%x%'])
+  })
+
+  it('quotes odd table and column names when searching', async () => {
+    const oddCols = [{ ...COLS[0], COLUMN_NAME: 'a?b' }, COLS[1]]
+    const { browser, calls } = setup((c) => {
+      if (c.sql.includes('information_schema.TABLES')) return [{ TABLE_NAME: 'we`ird?' }]
+      if (c.sql.includes('information_schema.COLUMNS')) return oddCols
+      if (c.sql.includes('information_schema.STATISTICS'))
+        return [{ INDEX_NAME: 'PRIMARY', COLUMN_NAME: 'a?b', NON_UNIQUE: 0 }]
+      return c.sql.startsWith('SELECT COUNT') ? [['0']] : []
+    })
+    await browser.rows('d1', 'we`ird?', { offset: 0, limit: 25, search: { term: 'z' } })
+    const select = calls.find((c) => c.sql.startsWith('SELECT `a?b`'))!
+    expect(select.sql).toBe(
+      'SELECT `a?b`, `name` FROM `we``ird?` WHERE CAST(`a?b` AS CHAR) LIKE ? OR CAST(`name` AS CHAR) LIKE ? ORDER BY `a?b` LIMIT 25 OFFSET 0'
+    )
+    expect(select.params).toHaveLength(2)
+    const count = calls.find((c) => c.sql.startsWith('SELECT COUNT'))!
+    expect(count.sql).toBe(
+      'SELECT COUNT(*) FROM `we``ird?` WHERE CAST(`a?b` AS CHAR) LIKE ? OR CAST(`name` AS CHAR) LIKE ?'
+    )
+    expect(count.params).toHaveLength(2)
+  })
+
   it('fails clearly when the engine has no port', async () => {
     const browser = new DbBrowser({
       registry: { get: () => INFO, password: () => 'secret' },
@@ -303,7 +355,7 @@ describe('DbBrowser.apply', () => {
       ])
     ).rejects.toMatchObject({
       code: 'DB_CONFLICT',
-      message: 'A row changed or was removed since it was loaded. Reload and try again.'
+      message: 'Row 2 changed or was removed since it was loaded. Reload and try again.'
     })
     expect(calls.at(-1)?.sql).toBe('ROLLBACK')
     expect(calls.some((c) => c.sql === 'COMMIT')).toBe(false)
@@ -364,6 +416,39 @@ describe('DbBrowser.query', () => {
       kind: 'ok',
       affected: 3,
       insertId: 7
+    })
+  })
+
+  it('shows the first result set of a CALL', async () => {
+    const conn: UserConnection = {
+      query: async (sql) =>
+        sql.startsWith('SET SESSION')
+          ? { rows: { affectedRows: 0 } }
+          : {
+              rows: [[['1']], { affectedRows: 0 }],
+              fields: [[{ name: 'x' }], undefined] as unknown as { name: string }[]
+            },
+      end: async () => {}
+    }
+    const browser = new DbBrowser({
+      registry: { get: () => INFO, password: () => 'secret' },
+      engine: { hold: async () => () => {}, port: () => 3307 },
+      connect: async () => conn
+    })
+    expect(await browser.query('d1', 'CALL p()')).toEqual({
+      kind: 'rows',
+      columns: ['x'],
+      rows: [[{ v: '1' }]],
+      truncated: false
+    })
+  })
+
+  it('reports a CALL without result sets as done', async () => {
+    const { browser } = setup(() => [{ affectedRows: 0 }])
+    expect(await browser.query('d1', 'CALL p()')).toEqual({
+      kind: 'ok',
+      affected: 0,
+      insertId: 0
     })
   })
 
