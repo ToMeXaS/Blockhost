@@ -430,7 +430,8 @@ describe('DbEngine ports and leftovers', () => {
     expect(t.registry.setPort).not.toHaveBeenCalled()
   })
 
-  it('moves off a saved port held by something that is not our engine', async () => {
+  it('moves off a saved port held by something that is not our engine, and says so', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const t = setup({ savedPort: 3306, busy: [3306] })
     t.setConnect(async (port) => {
       if (port === 3306) throw new Error('Access denied')
@@ -439,6 +440,23 @@ describe('DbEngine ports and leftovers', () => {
     await t.engine.hold('a')
     expect(t.engine.port()).toBe(3307)
     expect(t.registry.setPort).toHaveBeenCalledWith(3307)
+    expect(warn).toHaveBeenCalledWith('[db] port 3306 is in use, so the engine moved to 3307')
+    expect(t.engine.status()).toEqual({
+      state: 'running',
+      port: 3307,
+      message: 'The database port changed to 3307. Update your plugin configs.'
+    })
+  })
+
+  it('says nothing about the port when it is first picked or kept', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const first = setup({ busy: [3306] })
+    await first.engine.hold('a')
+    expect(first.engine.status()).toEqual({ state: 'running', port: 3307 })
+    const kept = setup({ savedPort: 3310 })
+    await kept.engine.hold('a')
+    expect(kept.engine.status()).toEqual({ state: 'running', port: 3310 })
+    expect(warn).not.toHaveBeenCalled()
   })
 
   it('shuts down a leftover engine on the saved port and reuses the port', async () => {

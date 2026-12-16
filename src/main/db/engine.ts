@@ -319,12 +319,21 @@ export class DbEngine {
       this.checkClosing()
       await this.reclaimOrphan(password)
       this.checkClosing()
-      const port = await this.pickPort()
+      const { port, moved } = await this.pickPort()
       this.checkClosing()
       this.setStatus({ state: 'starting', port })
       const proc = this.spawnServer(port)
       await this.waitReady(proc, password)
-      this.setStatus({ state: 'running', port })
+      // Plugins configured with the old port can't connect until the user updates them.
+      this.setStatus(
+        moved
+          ? {
+              state: 'running',
+              port,
+              message: `The database port changed to ${port}. Update your plugin configs.`
+            }
+          : { state: 'running', port }
+      )
     } catch (err) {
       await this.killProc()
       if (err instanceof ClosingError) {
@@ -469,15 +478,18 @@ export class DbEngine {
     }
   }
 
-  private async pickPort(): Promise<number> {
+  /** The saved port if it is free, else the first free one; `moved` when the saved one is lost. */
+  private async pickPort(): Promise<{ port: number; moved: boolean }> {
     const { registry, isPortFree } = this.deps
     const saved = registry.port()
-    if (saved !== null && (await isPortFree(saved))) return saved
+    if (saved !== null && (await isPortFree(saved))) return { port: saved, moved: false }
     for (let p = DEFAULT_DB_PORT; p <= MAX_DB_PORT; p++) {
       if (p === saved) continue
       if (await isPortFree(p)) {
         await registry.setPort(p)
-        return p
+        if (saved !== null)
+          console.warn(`[db] port ${saved} is in use, so the engine moved to ${p}`)
+        return { port: p, moved: saved !== null }
       }
     }
     throw new Error(`no free port between ${DEFAULT_DB_PORT} and ${MAX_DB_PORT}`)

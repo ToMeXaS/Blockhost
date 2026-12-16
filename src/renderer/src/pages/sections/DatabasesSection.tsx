@@ -168,6 +168,9 @@ export function DatabasesSection({
           </div>
         </Notice>
       )}
+      {status?.state === 'running' && status.message && (
+        <Notice tone="warn">{status.message}</Notice>
+      )}
       {error && (
         <div className="space-y-2">
           <ErrorText>{error}</ErrorText>
