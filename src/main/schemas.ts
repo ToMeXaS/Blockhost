@@ -207,7 +207,11 @@ export const dbSuffixSchema = z
   .string()
   .regex(/^[A-Za-z0-9 _-]{1,24}$/, 'Use 1 to 24 letters, numbers, spaces, hyphens or underscores')
 /** Any 1–64 character name without control characters; the service checks it exists and quotes it. */
-export const dbTableSchema = z
-  .string()
-  .regex(/^[^\u0000-\u001f\u007f]{1,64}$/u, 'Not a table name')
-export const dbOffsetSchema = z.number().int().min(0).max(10_000_000)
+export const dbTableSchema = z.string().regex(/^[^\u0000-\u001f\u007f]{1,64}$/u, 'Not a table name')
+export const dbColumnSchema = dbTableSchema
+export const dbRowsQuerySchema = z.object({
+  offset: z.number().int().min(0).max(10_000_000),
+  limit: z.union([z.literal(25), z.literal(50), z.literal(100), z.literal(250)]),
+  sort: z.object({ column: dbColumnSchema, dir: z.enum(['asc', 'desc']) }).optional(),
+  search: z.object({ term: z.string().max(200), column: dbColumnSchema.optional() }).optional()
+})

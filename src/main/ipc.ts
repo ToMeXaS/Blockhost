@@ -18,7 +18,7 @@ import {
   contentSearchSchema,
   createServerSchema,
   dbIdSchema,
-  dbOffsetSchema,
+  dbRowsQuerySchema,
   dbSuffixSchema,
   dbTableSchema,
   httpsUrlSchema,
@@ -84,6 +84,7 @@ export function registerIpc(
     stats,
     backups,
     databases,
+    dbBrowser,
     dbEngine
   } = services
 
@@ -277,9 +278,9 @@ export function registerIpc(
   handle('db:revealPassword', z.tuple([dbIdSchema]), (dbId) => databases.revealPassword(dbId))
   handle('db:resetPassword', z.tuple([dbIdSchema]), (dbId) => databases.resetPassword(dbId))
   handle('db:delete', z.tuple([dbIdSchema]), (dbId) => databases.remove(dbId))
-  handle('db:tables', z.tuple([dbIdSchema]), (dbId) => databases.tables(dbId))
-  handle('db:rows', z.tuple([dbIdSchema, dbTableSchema, dbOffsetSchema]), (dbId, table, offset) =>
-    databases.rows(dbId, table, offset)
+  handle('db:tables', z.tuple([dbIdSchema]), (dbId) => dbBrowser.tables(dbId))
+  handle('db:rows', z.tuple([dbIdSchema, dbTableSchema, dbRowsQuerySchema]), (dbId, table, q) =>
+    dbBrowser.rows(dbId, table, q)
   )
   handle('db:connection', z.tuple([dbIdSchema]), (dbId) => databases.connectionInfo(dbId))
 

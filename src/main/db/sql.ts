@@ -78,15 +78,3 @@ export function passwordStatements(user: string, password: string): Statement[] 
     params: [user, password]
   }))
 }
-
-const MAX_CELL = 200
-
-export function displayCell(v: unknown): string | null {
-  if (v === null || v === undefined) return null
-  if (Buffer.isBuffer(v)) return `(binary, ${v.length} bytes)`
-  if (v instanceof Date) return Number.isNaN(v.getTime()) ? 'Invalid date' : v.toISOString()
-  const s = typeof v === 'object' ? (JSON.stringify(v) ?? String(v)) : String(v)
-  if (s.length <= MAX_CELL) return s
-  const chars = Array.from(s)
-  return chars.length > MAX_CELL ? `${chars.slice(0, MAX_CELL).join('')}…` : s
-}

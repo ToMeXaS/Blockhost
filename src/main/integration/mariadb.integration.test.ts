@@ -5,8 +5,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ServerRecord } from '../../shared/types'
 import { MariaDbBinary } from '../db/binary'
 import { dumpDatabase, importDatabase, type DumpDeps } from '../db/dump'
+import { DbBrowser } from '../db/browser'
 import { DbEngine } from '../db/engine'
-import { connectAdmin } from '../db/mysql'
+import { connectAdmin, connectUser } from '../db/mysql'
 import { type Crypto, DatabaseRegistry } from '../db/registry'
 import { DatabaseService } from '../db/service'
 import { extractZip } from '../java/extract'
@@ -34,6 +35,7 @@ describe('MariaDB end to end (real download)', () => {
   let root: string
   let engine: DbEngine
   let databases: DatabaseService
+  let browser: DbBrowser
   let dumpDeps: DumpDeps
 
   beforeAll(async () => {
@@ -59,6 +61,7 @@ describe('MariaDB end to end (real download)', () => {
     })
     dumpDeps = { engine, binary, rootPassword: () => registry.rootPassword() }
     databases = new DatabaseService({ registry, engine, servers: () => [SERVER] })
+    browser = new DbBrowser({ registry, engine, connect: connectUser })
   })
 
   afterAll(async () => {
@@ -106,17 +109,17 @@ describe('MariaDB end to end (real download)', () => {
         await conn.end()
       }
 
-      const tables = await databases.tables(db.id)
+      const tables = await browser.tables(db.id)
       expect(tables.map((t) => t.name).sort()).toEqual([
         'audit',
         'player_names',
         'players',
         'skins'
       ])
-      const page = await databases.rows(db.id, 'players', 0)
+      const page = await browser.rows(db.id, 'players', { offset: 0, limit: 50 })
       expect(page.total).toBe(3)
-      expect(page.columns).toEqual(['id', 'name', 'note'])
-      expect(page.rows.map((r) => r[1])).toEqual(['Steve', 'Alex', 'Notch'])
+      expect(page.columns.map((c) => c.name)).toEqual(['id', 'name', 'note'])
+      expect(page.rows.map((r) => r[1].v)).toEqual(['Steve', 'Alex', 'Notch'])
 
       const file = join(root, 'dump.sql')
       await dumpDatabase(dumpDeps, db.name, file)
@@ -128,7 +131,7 @@ describe('MariaDB end to end (real download)', () => {
       } finally {
         await drop.end()
       }
-      expect((await databases.tables(db.id)).map((t) => t.name)).not.toContain('players')
+      expect((await browser.tables(db.id)).map((t) => t.name)).not.toContain('players')
 
       // As a restore does: empty the database, then import as its own user.
       await databases.recreate(db.id)
@@ -139,11 +142,11 @@ describe('MariaDB end to end (real download)', () => {
         file
       )
 
-      const restored = await databases.rows(db.id, 'players', 0)
+      const restored = await browser.rows(db.id, 'players', { offset: 0, limit: 50 })
       expect(restored.total).toBe(3)
       // Data lines are imported unchanged, DEFINER-looking text included.
-      expect(restored.rows[0]).toEqual(['1', 'Steve', 'DEFINER=`root`@`localhost`'])
-      expect(restored.rows[2]).toEqual(['3', 'Notch', 'é'])
+      expect(restored.rows[0].map((c) => c.v)).toEqual(['1', 'Steve', 'DEFINER=`root`@`localhost`'])
+      expect(restored.rows[2].map((c) => c.v)).toEqual(['3', 'Notch', 'é'])
 
       const check = await connectAs(db.id)
       try {

@@ -670,8 +670,11 @@ export interface DbApplyResult {
 }
 
 export interface DbRowsPage {
-  columns: string[]
-  rows: (string | null)[][]
+  columns: DbColumnInfo[]
+  rows: DbCell[][]
+  /** Column names making up the row key, or null when the table has no usable key (read-only). */
+  keyColumns: string[] | null
   total: number
   offset: number
+  limit: number
 }

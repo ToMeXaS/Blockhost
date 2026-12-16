@@ -220,22 +220,6 @@ describe('DatabaseService', () => {
     expect(calls[3]?.params).toEqual([info.user, old])
   })
 
-  it('orders rows by primary key and allows odd table names', async () => {
-    const { service, calls } = await setup((c) => {
-      if (c.sql.includes('information_schema.TABLES'))
-        return [{ TABLE_NAME: 'we`ird-name', TABLE_ROWS: 0, DATA_LENGTH: 0, INDEX_LENGTH: 0 }]
-      if (c.sql.includes('information_schema.COLUMNS')) return [{ COLUMN_NAME: 'id' }]
-      if (c.sql.includes('KEY_COLUMN_USAGE')) return [{ COLUMN_NAME: 'id' }, { COLUMN_NAME: 'b`c' }]
-      if (c.sql.startsWith('SELECT COUNT')) return [{ n: 0 }]
-      return []
-    })
-    const info = await service.create('s1', 'a')
-    await service.rows(info.id, 'we`ird-name', 0)
-    expect(calls.find((c) => c.sql.startsWith('SELECT *'))?.sql).toBe(
-      'SELECT * FROM `my_server_a`.`we``ird-name` ORDER BY `id`, `b``c` LIMIT 50 OFFSET 0'
-    )
-  })
-
   it('falls back to the saved port, then to none', async () => {
     const { service, reg } = await setup()
     const info = await service.create('s1', 'a')
@@ -295,45 +279,6 @@ describe('DatabaseService', () => {
     expect(reg.list()).toHaveLength(0)
   })
 
-  it('lists tables with sizes', async () => {
-    const { service } = await setup((c) =>
-      c.sql.includes('information_schema.TABLES')
-        ? [{ TABLE_NAME: 'users', TABLE_ROWS: '5', DATA_LENGTH: '100', INDEX_LENGTH: '20' }]
-        : []
-    )
-    const info = await service.create('s1', 'a')
-    expect(await service.tables(info.id)).toEqual([{ name: 'users', rows: 5, bytes: 120 }])
-  })
-
-  it('pages rows only for known tables', async () => {
-    const { service, calls } = await setup((c) => {
-      if (c.sql.includes('information_schema.TABLES'))
-        return [{ TABLE_NAME: 'users', TABLE_ROWS: 1, DATA_LENGTH: 1, INDEX_LENGTH: 1 }]
-      if (c.sql.includes('information_schema.COLUMNS'))
-        return [{ COLUMN_NAME: 'id' }, { COLUMN_NAME: 'blob' }]
-      if (c.sql.startsWith('SELECT COUNT')) return [{ n: '120' }]
-      if (c.sql.startsWith('SELECT *')) return [{ id: 1, blob: Buffer.from([1, 2]) }]
-      return []
-    })
-    const info = await service.create('s1', 'a')
-    const page = await service.rows(info.id, 'users', 50)
-    expect(page).toEqual({
-      columns: ['id', 'blob'],
-      rows: [['1', '(binary, 2 bytes)']],
-      total: 120,
-      offset: 50
-    })
-    expect(calls.find((c) => c.sql.startsWith('SELECT *'))).toEqual({
-      sql: 'SELECT * FROM `my_server_a`.`users` LIMIT 50 OFFSET 50',
-      params: undefined
-    })
-    await expect(service.rows(info.id, 'users`; DROP', 0)).rejects.toMatchObject({
-      code: 'DB_BAD_NAME'
-    })
-    await expect(service.rows(info.id, 'other', 0)).rejects.toMatchObject({ code: 'DB_BAD_NAME' })
-    await expect(service.rows(info.id, 'users', -1)).rejects.toMatchObject({ code: 'DB_BAD_NAME' })
-  })
-
   it('describes the connection', async () => {
     const { service } = await setup()
     const info = await service.create('s1', 'a')
@@ -344,24 +289,5 @@ describe('DatabaseService', () => {
       user: 'my_server_a',
       jdbcUrl: 'jdbc:mysql://127.0.0.1:3307/my_server_a'
     })
-  })
-
-  it('keeps question marks in identifiers away from placeholders', async () => {
-    const { service, calls } = await setup((c) => {
-      if (c.sql.includes('information_schema.TABLES'))
-        return [{ TABLE_NAME: 't?', TABLE_ROWS: 0, DATA_LENGTH: 0, INDEX_LENGTH: 0 }]
-      if (c.sql.includes('information_schema.COLUMNS')) return [{ COLUMN_NAME: 'a?b' }]
-      if (c.sql.includes('KEY_COLUMN_USAGE')) return [{ COLUMN_NAME: 'a?b' }]
-      if (c.sql.startsWith('SELECT COUNT')) return [{ n: 0 }]
-      return []
-    })
-    const info = await service.create('s1', 'a')
-    await service.rows(info.id, 't?', 100)
-    for (const c of calls.filter((x) => x.sql.includes('`t?`'))) {
-      expect(c.params ?? []).toEqual([])
-    }
-    expect(calls.find((c) => c.sql.startsWith('SELECT *'))?.sql).toBe(
-      'SELECT * FROM `my_server_a`.`t?` ORDER BY `a?b` LIMIT 50 OFFSET 100'
-    )
   })
 })

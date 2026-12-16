@@ -25,6 +25,7 @@ import type {
   DbConnectionInfo,
   DbEngineStatus,
   DbRowsPage,
+  DbRowsQuery,
   DbTableInfo,
   ImportInspection,
   ImportServerInput,
@@ -166,8 +167,8 @@ export const api = {
   dbResetPassword: (dbId: string) => call<void>('db:resetPassword', dbId),
   dbDelete: (dbId: string) => call<void>('db:delete', dbId),
   dbTables: (dbId: string) => call<DbTableInfo[]>('db:tables', dbId),
-  dbRows: (dbId: string, table: string, offset: number) =>
-    call<DbRowsPage>('db:rows', dbId, table, offset),
+  dbRows: (dbId: string, table: string, query: DbRowsQuery) =>
+    call<DbRowsPage>('db:rows', dbId, table, query),
   dbConnection: (dbId: string) => call<DbConnectionInfo>('db:connection', dbId),
 
   installJava: (major: number) => call<void>('java:install', major),

@@ -1,17 +1,11 @@
-import type {
-  DatabaseInfo,
-  DbConnectionInfo,
-  DbRowsPage,
-  DbTableInfo,
-  ServerRecord
-} from '../../shared/types'
+import type { DatabaseInfo, DbConnectionInfo, ServerRecord } from '../../shared/types'
 import { AppError } from '../errors'
 import type { AdminConnection, DbEngine } from './engine'
-import { IDENT_RE, databaseName, newPassword, quoteIdent, userName } from './names'
+import { existsError, friendly } from './friendly'
+import { IDENT_RE, databaseName, newPassword, userName } from './names'
 import type { DatabaseRegistry } from './registry'
 import {
   createStatements,
-  displayCell,
   dropDatabaseStatement,
   dropStatements,
   dropUserStatement,
@@ -20,9 +14,7 @@ import {
   type Statement
 } from './sql'
 
-export const PAGE_SIZE = 50
 const SUFFIX_RE = /^[A-Za-z0-9 _-]{1,24}$/
-const ER_CANNOT_USER = 1396
 
 export interface DatabaseServiceDeps {
   registry: Pick<
@@ -35,26 +27,9 @@ export interface DatabaseServiceDeps {
 
 export type ConnectionInfo = DbConnectionInfo
 
-const existsError = (): AppError =>
-  new AppError('DB_EXISTS', 'A database with that name already exists.')
-
-/** Turns raw driver errors into friendly AppErrors; anything else passes through. */
-function friendly(err: unknown): unknown {
-  if (err instanceof AppError) return err
-  const e = err as { errno?: unknown; code?: unknown } | null
-  if (e && typeof e === 'object' && (typeof e.errno === 'number' || typeof e.code === 'string')) {
-    if (e.errno === ER_CANNOT_USER) return existsError()
-    const code = typeof e.code === 'string' ? e.code : `error ${String(e.errno)}`
-    return new AppError('DB_FAILED', `The database engine refused the request: ${code}`)
-  }
-  return err
-}
-
 async function run(c: AdminConnection, statements: Statement[]): Promise<void> {
   for (const s of statements) await c.query(s.sql, s.params)
 }
-
-const ident = (name: string): string => `\`${name.replace(/`/g, '``')}\``
 
 export class DatabaseService {
   private createLock: Promise<unknown> = Promise.resolve()
@@ -192,51 +167,6 @@ export class DatabaseService {
     }
   }
 
-  async tables(id: string): Promise<DbTableInfo[]> {
-    const info = this.deps.registry.get(id)
-    return this.admin((c) => this.tablesOf(c, info.name))
-  }
-
-  async rows(id: string, table: string, offset: number): Promise<DbRowsPage> {
-    const info = this.deps.registry.get(id)
-    if (!Number.isSafeInteger(offset) || offset < 0) {
-      throw new AppError('DB_BAD_NAME', 'Invalid page offset.')
-    }
-    return this.admin(async (c) => {
-      const known = await this.tablesOf(c, info.name)
-      if (!known.some((t) => t.name === table)) {
-        throw new AppError('DB_BAD_NAME', 'That table does not exist.')
-      }
-      const from = `${quoteIdent(info.name)}.${ident(table)}`
-      const cols = (await c.query(
-        'SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? ORDER BY ORDINAL_POSITION',
-        [info.name, table]
-      )) as Record<string, unknown>[]
-      const columns = cols.map((r) => String(r.COLUMN_NAME))
-      const pk = (await c.query(
-        "SELECT COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND CONSTRAINT_NAME = 'PRIMARY' ORDER BY ORDINAL_POSITION",
-        [info.name, table]
-      )) as Record<string, unknown>[]
-      const order =
-        pk.length > 0 ? ` ORDER BY ${pk.map((r) => ident(String(r.COLUMN_NAME))).join(', ')}` : ''
-      // Identifiers are interpolated, so this statement takes no parameters: the offset is a
-      // validated safe integer, and a `?` in a name must not be read as a placeholder.
-      const data = (await c.query(
-        `SELECT * FROM ${from}${order} LIMIT ${PAGE_SIZE} OFFSET ${offset}`
-      )) as Record<string, unknown>[]
-      const count = (await c.query(`SELECT COUNT(*) AS n FROM ${from}`)) as Record<
-        string,
-        unknown
-      >[]
-      return {
-        columns,
-        rows: data.map((r) => columns.map((k) => displayCell(r[k]))),
-        total: Number(count[0]?.n ?? 0),
-        offset
-      }
-    })
-  }
-
   connectionInfo(id: string): ConnectionInfo {
     const info = this.deps.registry.get(id)
     const port = this.deps.engine.port() ?? this.deps.registry.port()
@@ -255,17 +185,5 @@ export class DatabaseService {
     } catch (err) {
       throw friendly(err)
     }
-  }
-
-  private async tablesOf(c: AdminConnection, schema: string): Promise<DbTableInfo[]> {
-    const rows = (await c.query(
-      'SELECT TABLE_NAME, TABLE_ROWS, DATA_LENGTH, INDEX_LENGTH FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME',
-      [schema]
-    )) as Record<string, unknown>[]
-    return rows.map((r) => ({
-      name: String(r.TABLE_NAME),
-      rows: Number(r.TABLE_ROWS ?? 0),
-      bytes: Number(r.DATA_LENGTH ?? 0) + Number(r.INDEX_LENGTH ?? 0)
-    }))
   }
 }

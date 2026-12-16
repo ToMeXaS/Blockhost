@@ -20,7 +20,7 @@ function RowsViewer({ database, table }: { database: DatabaseInfo; table: string
     setLoading(true)
     setError(null)
     api
-      .dbRows(database.id, table, offset)
+      .dbRows(database.id, table, { offset, limit: PAGE_SIZE })
       .then((p) => {
         if (!alive) return
         // Rows were deleted since the last page: jump to the last page that still exists.
@@ -67,8 +67,8 @@ function RowsViewer({ database, table }: { database: DatabaseInfo; table: string
         <thead>
           <tr>
             {page.columns.map((c) => (
-              <Th key={c} plain>
-                {c}
+              <Th key={c.name} plain>
+                {c.name}
               </Th>
             ))}
           </tr>
@@ -79,10 +79,10 @@ function RowsViewer({ database, table }: { database: DatabaseInfo; table: string
               {row.map((cell, j) => (
                 <Td
                   key={j}
-                  title={cell ?? 'NULL'}
+                  title={cell.v ?? 'NULL'}
                   className="max-w-[320px] truncate font-mono text-[13px] whitespace-nowrap"
                 >
-                  {cell === null ? <span className="text-faint italic">NULL</span> : cell}
+                  {cell.v === null ? <span className="text-faint italic">NULL</span> : cell.v}
                 </Td>
               ))}
             </tr>

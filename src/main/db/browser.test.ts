@@ -1,0 +1,272 @@
+import { describe, expect, it, vi } from 'vitest'
+import { AppError } from '../errors'
+import { DbBrowser } from './browser'
+import type { UserConnection, UserQueryResult } from './mysql'
+
+type Call = { sql: string; params?: (string | null)[]; arrays?: boolean }
+const INFO = { id: 'd1', serverId: 's1', name: 'my_db', user: 'my_user', createdAt: '' }
+
+const COLS = [
+  {
+    COLUMN_NAME: 'id',
+    COLUMN_TYPE: 'int(11)',
+    DATA_TYPE: 'int',
+    IS_NULLABLE: 'NO',
+    COLUMN_DEFAULT: null,
+    EXTRA: 'auto_increment',
+    COLUMN_COMMENT: ''
+  },
+  {
+    COLUMN_NAME: 'name',
+    COLUMN_TYPE: 'varchar(32)',
+    DATA_TYPE: 'varchar',
+    IS_NULLABLE: 'YES',
+    COLUMN_DEFAULT: null,
+    EXTRA: '',
+    COLUMN_COMMENT: ''
+  },
+  {
+    COLUMN_NAME: 'skin',
+    COLUMN_TYPE: 'blob',
+    DATA_TYPE: 'blob',
+    IS_NULLABLE: 'YES',
+    COLUMN_DEFAULT: null,
+    EXTRA: '',
+    COLUMN_COMMENT: ''
+  }
+]
+const PK = [{ INDEX_NAME: 'PRIMARY', COLUMN_NAME: 'id', NON_UNIQUE: 0 }]
+
+function setup(respond: (c: Call) => UserQueryResult['rows']) {
+  const calls: Call[] = []
+  const conn: UserConnection = {
+    query: async (sql, params, opts) => {
+      calls.push({ sql, params, arrays: opts?.arrays })
+      return { rows: respond({ sql, params }), fields: [] }
+    },
+    end: vi.fn(async () => {})
+  }
+  const release = vi.fn()
+  const connect = vi.fn(async () => conn)
+  const browser = new DbBrowser({
+    registry: { get: () => INFO, password: () => 'secret' },
+    engine: { hold: async () => release, port: () => 3307 },
+    connect
+  })
+  return { browser, calls, connect, release, conn }
+}
+
+const schema = (c: Call) => {
+  if (c.sql.includes('information_schema.TABLES'))
+    return [
+      {
+        TABLE_NAME: 'players',
+        TABLE_ROWS: '2',
+        DATA_LENGTH: '10',
+        INDEX_LENGTH: '5',
+        ENGINE: 'InnoDB',
+        TABLE_COLLATION: 'utf8mb4_unicode_ci'
+      }
+    ]
+  if (c.sql.includes('information_schema.COLUMNS')) return COLS
+  if (c.sql.includes('information_schema.STATISTICS')) return PK
+  return undefined
+}
+
+describe('DbBrowser', () => {
+  it('connects as the database user and releases the hold', async () => {
+    const { browser, connect, release, conn } = setup((c) => schema(c) ?? [])
+    expect(await browser.tables('d1')).toEqual([{ name: 'players', rows: 2, bytes: 15 }])
+    expect(connect).toHaveBeenCalledWith(3307, 'my_user', 'secret', 'my_db')
+    expect(release).toHaveBeenCalledTimes(1)
+    expect(conn.end).toHaveBeenCalledTimes(1)
+  })
+
+  it('releases the hold when the query fails', async () => {
+    const { browser, release } = setup(() => {
+      throw Object.assign(new Error('x'), { errno: 1146, sqlMessage: "Table doesn't exist" })
+    })
+    await expect(browser.tables('d1')).rejects.toMatchObject({
+      code: 'DB_QUERY',
+      message: "Table doesn't exist"
+    })
+    expect(release).toHaveBeenCalledTimes(1)
+  })
+
+  it('pages rows with columns, key, truncation and binary cells', async () => {
+    const long = 'x'.repeat(250)
+    const { browser, calls } = setup((c) => {
+      const s = schema(c)
+      if (s) return s
+      if (c.sql.startsWith('SELECT COUNT(*)')) return [['120']]
+      if (c.sql.startsWith('SELECT `id`'))
+        return [
+          ['1', long, Buffer.from([1, 2])],
+          ['2', null, null]
+        ]
+      return []
+    })
+    const page = await browser.rows('d1', 'players', { offset: 50, limit: 25 })
+    expect(page.columns.map((c) => [c.name, c.key, c.binary, c.nullable])).toEqual([
+      ['id', true, false, false],
+      ['name', false, false, true],
+      ['skin', false, true, true]
+    ])
+    expect(page.keyColumns).toEqual(['id'])
+    expect(page.rows[0]).toEqual([
+      { v: '1' },
+      { v: 'x'.repeat(200), truncated: true },
+      { v: '(binary, 2 bytes)' }
+    ])
+    expect(page.rows[1]).toEqual([{ v: '2' }, { v: null }, { v: null }])
+    expect(page).toMatchObject({ total: 120, offset: 50, limit: 25 })
+    const select = calls.find((c) => c.sql.startsWith('SELECT `id`'))!
+    expect(select.sql).toBe(
+      'SELECT `id`, `name`, `skin` FROM `players` ORDER BY `id` LIMIT 25 OFFSET 50'
+    )
+    expect(select.arrays).toBe(true)
+  })
+
+  it('sorts, searches non-binary columns and counts with the same filter', async () => {
+    const { browser, calls } = setup(
+      (c) => schema(c) ?? (c.sql.startsWith('SELECT COUNT') ? [['0']] : [])
+    )
+    await browser.rows('d1', 'players', {
+      offset: 0,
+      limit: 50,
+      sort: { column: 'name', dir: 'desc' },
+      search: { term: '5%' }
+    })
+    const select = calls.find((c) => c.sql.startsWith('SELECT `id`'))!
+    expect(select.sql).toBe(
+      'SELECT `id`, `name`, `skin` FROM `players` WHERE CAST(`id` AS CHAR) LIKE ? OR CAST(`name` AS CHAR) LIKE ? ORDER BY `name` DESC, `id` LIMIT 50 OFFSET 0'
+    )
+    expect(select.params).toEqual(['%5\\%%', '%5\\%%'])
+    const count = calls.find((c) => c.sql.startsWith('SELECT COUNT'))!
+    expect(count.sql).toBe(
+      'SELECT COUNT(*) FROM `players` WHERE CAST(`id` AS CHAR) LIKE ? OR CAST(`name` AS CHAR) LIKE ?'
+    )
+    await browser.rows('d1', 'players', {
+      offset: 0,
+      limit: 50,
+      search: { term: 'a', column: 'name' }
+    })
+    expect(calls.filter((c) => c.sql.startsWith('SELECT `id`')).at(-1)!.sql).toContain(
+      'WHERE CAST(`name` AS CHAR) LIKE ? ORDER BY `id`'
+    )
+  })
+
+  it('rejects unknown tables, columns, binary search columns and bad limits', async () => {
+    const { browser } = setup((c) => schema(c) ?? [])
+    const bad = { code: 'DB_BAD_NAME' }
+    await expect(browser.rows('d1', 'nope', { offset: 0, limit: 50 })).rejects.toMatchObject(bad)
+    await expect(
+      browser.rows('d1', 'players', { offset: 0, limit: 50, sort: { column: 'x', dir: 'asc' } })
+    ).rejects.toMatchObject(bad)
+    await expect(
+      browser.rows('d1', 'players', { offset: 0, limit: 50, search: { term: 'a', column: 'skin' } })
+    ).rejects.toMatchObject(bad)
+    await expect(
+      browser.rows('d1', 'players', { offset: 0, limit: 7 as 50 })
+    ).rejects.toMatchObject(bad)
+    await expect(browser.rows('d1', 'players', { offset: -1, limit: 50 })).rejects.toMatchObject(
+      bad
+    )
+  })
+
+  it('falls back to a unique NOT NULL key and to read-only', async () => {
+    let stats: unknown[] = [{ INDEX_NAME: 'u_name', COLUMN_NAME: 'id', NON_UNIQUE: 0 }]
+    const { browser } = setup((c) => {
+      if (c.sql.includes('information_schema.STATISTICS')) return stats
+      return schema(c) ?? (c.sql.startsWith('SELECT COUNT') ? [['0']] : [])
+    })
+    expect((await browser.rows('d1', 'players', { offset: 0, limit: 50 })).keyColumns).toEqual([
+      'id'
+    ])
+    stats = [{ INDEX_NAME: 'u_name', COLUMN_NAME: 'name', NON_UNIQUE: 0 }] // nullable column
+    expect((await browser.rows('d1', 'players', { offset: 0, limit: 50 })).keyColumns).toBeNull()
+    stats = []
+    expect((await browser.rows('d1', 'players', { offset: 0, limit: 50 })).keyColumns).toBeNull()
+  })
+
+  it('reads one full value by key', async () => {
+    const { browser, calls } = setup(
+      (c) => schema(c) ?? (c.sql.startsWith('SELECT `name`') ? [['full value']] : [])
+    )
+    expect(await browser.cell('d1', 'players', { id: '1' }, 'name')).toBe('full value')
+    expect(calls.at(-1)).toMatchObject({
+      sql: 'SELECT `name` FROM `players` WHERE `id` = ? LIMIT 2',
+      params: ['1']
+    })
+  })
+
+  it('reports a missing row, a wrong key and an oversized value', async () => {
+    let result: unknown[] = []
+    const { browser } = setup((c) => schema(c) ?? result)
+    await expect(browser.cell('d1', 'players', { id: '1' }, 'name')).rejects.toMatchObject({
+      code: 'DB_GONE'
+    })
+    await expect(browser.cell('d1', 'players', { name: '1' }, 'name')).rejects.toMatchObject({
+      code: 'DB_BAD_NAME'
+    })
+    result = [['y'.repeat(1_048_577)]]
+    await expect(browser.cell('d1', 'players', { id: '1' }, 'name')).rejects.toMatchObject({
+      code: 'DB_TOO_LARGE'
+    })
+  })
+
+  it('describes the structure', async () => {
+    const { browser } = setup((c) => {
+      if (c.sql.includes('information_schema.STATISTICS'))
+        return [...PK, { INDEX_NAME: 'idx_name', COLUMN_NAME: 'name', NON_UNIQUE: 1 }]
+      if (c.sql.includes('REFERENTIAL_CONSTRAINTS'))
+        return [
+          {
+            CONSTRAINT_NAME: 'fk_x',
+            COLUMN_NAME: 'id',
+            REFERENCED_TABLE_NAME: 'other',
+            REFERENCED_COLUMN_NAME: 'oid',
+            UPDATE_RULE: 'CASCADE',
+            DELETE_RULE: 'RESTRICT'
+          }
+        ]
+      return schema(c) ?? []
+    })
+    const s = await browser.structure('d1', 'players')
+    expect(s.indexes).toEqual([
+      { name: 'PRIMARY', columns: ['id'], unique: true },
+      { name: 'idx_name', columns: ['name'], unique: false }
+    ])
+    expect(s.foreignKeys).toEqual([
+      {
+        name: 'fk_x',
+        columns: ['id'],
+        refTable: 'other',
+        refColumns: ['oid'],
+        onUpdate: 'CASCADE',
+        onDelete: 'RESTRICT'
+      }
+    ])
+    expect(s).toMatchObject({
+      engine: 'InnoDB',
+      collation: 'utf8mb4_unicode_ci',
+      rows: 2,
+      bytes: 15
+    })
+    expect(s.columns[0]).toMatchObject({
+      name: 'id',
+      type: 'int(11)',
+      extra: 'auto_increment',
+      key: true
+    })
+  })
+
+  it('fails clearly when the engine has no port', async () => {
+    const browser = new DbBrowser({
+      registry: { get: () => INFO, password: () => 'secret' },
+      engine: { hold: async () => () => {}, port: () => null },
+      connect: vi.fn()
+    })
+    await expect(browser.tables('d1')).rejects.toBeInstanceOf(AppError)
+  })
+})

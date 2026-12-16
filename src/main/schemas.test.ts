@@ -7,7 +7,7 @@ import {
   contentRefSchema,
   contentSearchSchema,
   dbIdSchema,
-  dbOffsetSchema,
+  dbRowsQuerySchema,
   dbSuffixSchema,
   dbTableSchema,
   versionIdSchema,
@@ -280,10 +280,12 @@ describe('database schemas', () => {
     }
   })
 
-  it('accepts whole row offsets from 0 to 10 000 000', () => {
-    for (const ok of [0, 50, 10_000_000]) expect(dbOffsetSchema.safeParse(ok).success).toBe(true)
-    for (const bad of [-1, 1.5, 10_000_001, '50', NaN]) {
-      expect(dbOffsetSchema.safeParse(bad).success).toBe(false)
-    }
+  it('accepts valid row queries and rejects bad page sizes and long search terms', () => {
+    expect(dbRowsQuerySchema.safeParse({ offset: 0, limit: 50 }).success).toBe(true)
+    expect(dbRowsQuerySchema.safeParse({ offset: 0, limit: 7 }).success).toBe(false)
+    expect(
+      dbRowsQuerySchema.safeParse({ offset: 0, limit: 50, search: { term: 'a'.repeat(201) } })
+        .success
+    ).toBe(false)
   })
 })

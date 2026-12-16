@@ -8,8 +8,9 @@ import { BackupService } from './backups/service'
 import { JsonCache } from './cache'
 import { MariaDbBinary } from './db/binary'
 import { dumpDatabase, importDatabase, type DumpDeps } from './db/dump'
+import { DbBrowser } from './db/browser'
 import { DbEngine } from './db/engine'
-import { connectAdmin } from './db/mysql'
+import { connectAdmin, connectUser } from './db/mysql'
 import { type Crypto, DatabaseRegistry } from './db/registry'
 import { DatabaseService } from './db/service'
 import { folderBytes } from './disk/usage'
@@ -93,6 +94,7 @@ export interface Services {
   backupScheduler: BackupScheduler
   settings: SettingsStore
   databases: DatabaseService
+  dbBrowser: DbBrowser
   dbEngine: DbEngine
 }
 
@@ -274,6 +276,11 @@ export async function createServices(opts: {
     engine: dbEngine,
     servers: () => store.list()
   })
+  const dbBrowser = new DbBrowser({
+    registry: dbRegistry,
+    engine: dbEngine,
+    connect: (port, user, password, database) => connectUser(port, user, password, database)
+  })
   const servers = new ServerService({
     store,
     installer,
@@ -343,6 +350,7 @@ export async function createServices(opts: {
     backupScheduler,
     settings,
     databases,
+    dbBrowser,
     dbEngine
   }
 }
