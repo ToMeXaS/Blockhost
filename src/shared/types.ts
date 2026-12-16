@@ -557,6 +557,8 @@ export interface BackupMeta {
   createdAt: string
   kind: BackupKind
   server: BackupServerMeta
+  /** Databases dumped into `databases/<name>.sql`. */
+  databases?: string[]
 }
 
 export interface BackupProgress {

@@ -2,8 +2,9 @@ import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BackupProgress, ServerRecord, ServerStatus } from '../../shared/types'
-import { readMeta } from './archive'
+import type { BackupProgress, DatabaseInfo, ServerRecord, ServerStatus } from '../../shared/types'
+import { AppError } from '../errors'
+import { extractDatabases, readMeta } from './archive'
 import { BackupService } from './service'
 
 const ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
@@ -17,7 +18,41 @@ afterEach(async () => {
   await rm(tmp, { recursive: true, force: true })
 })
 
-async function setup(rec: Partial<ServerRecord> = {}) {
+function fakeDatabases(initial: Omit<DatabaseInfo, 'user' | 'createdAt'>[] = []) {
+  const dbs: DatabaseInfo[] = initial.map((d) => ({ ...d, user: d.name, createdAt: '' }))
+  const imports: { name: string; sql: string }[] = []
+  const dumpFiles: string[] = []
+  let next = 0
+  const fake = {
+    list: vi.fn((serverId: string) => dbs.filter((d) => d.serverId === serverId)),
+    createNamed: vi.fn(async (serverId: string, name: string) => {
+      if (dbs.some((d) => d.name === name)) throw new AppError('DB_EXISTS', 'exists')
+      const info = { id: `new${++next}`, serverId, name, user: name, createdAt: '' }
+      dbs.push(info)
+      return info
+    }),
+    recreate: vi.fn(async (_id: string) => {}),
+    remove: vi.fn(async (id: string) => {
+      dbs.splice(
+        dbs.findIndex((d) => d.id === id),
+        1
+      )
+    }),
+    dump: vi.fn(async (name: string, file: string) => {
+      dumpFiles.push(file)
+      await writeFile(file, `-- dump of ${name}`)
+    }),
+    import: vi.fn(async (name: string, file: string) => {
+      imports.push({ name, sql: await readFile(file, 'utf8') })
+    })
+  }
+  return { fake, dbs, imports, dumpFiles }
+}
+
+async function setup(
+  rec: Partial<ServerRecord> = {},
+  databases?: ReturnType<typeof fakeDatabases>['fake']
+) {
   const dir = join(tmp, 'servers', 'survival')
   await mkdir(join(dir, 'world'), { recursive: true })
   await writeFile(join(dir, 'world', 'level.dat'), 'v1')
@@ -53,6 +88,12 @@ async function setup(rec: Partial<ServerRecord> = {}) {
       const i = records.findIndex((r) => r.id === id)
       records[i] = { ...records[i], ...patch }
       return structuredClone(records[i])
+    }),
+    remove: vi.fn(async (id: string) => {
+      records.splice(
+        records.findIndex((r) => r.id === id),
+        1
+      )
     })
   }
   let status: ServerStatus = 'stopped'
@@ -83,7 +124,8 @@ async function setup(rec: Partial<ServerRecord> = {}) {
     emitChanged: (e) => changed.push(e.serverId),
     now: () => clock,
     newId: () => 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
-    saveTimeoutMs: 1000
+    saveTimeoutMs: 1000,
+    databases
   })
   return {
     service,
@@ -414,6 +456,99 @@ describe('BackupService hardening', () => {
     await expect(
       service.restoreAsNew(ID, backup.file, { name: 'Copy', dir: target, port: 25570 })
     ).rejects.toThrow('disk full')
+    expect(await readdir(join(tmp, 'servers'))).toEqual(['survival'])
+  })
+})
+
+describe('BackupService with databases', () => {
+  const MAIN = { id: 'd1', serverId: ID, name: 'survival_main' }
+  const LOGS = { id: 'd2', serverId: ID, name: 'survival_logs' }
+
+  it('never touches the databases of a server without any', async () => {
+    const db = fakeDatabases()
+    const { service } = await setup({}, db.fake)
+    const backup = await service.create(ID, 'manual')
+    expect(db.fake.dump).not.toHaveBeenCalled()
+    expect(await service.meta(ID, backup.file)).not.toHaveProperty('databases')
+  })
+
+  it('dumps every database into the zip and lists them in the metadata', async () => {
+    const db = fakeDatabases([MAIN, LOGS])
+    const { service } = await setup({}, db.fake)
+    const backup = await service.create(ID, 'manual')
+    const meta = await service.meta(ID, backup.file)
+    expect(meta?.databases).toEqual(['survival_main', 'survival_logs'])
+    const zip = await service.filePath(ID, backup.file)
+    const found = await extractDatabases(zip, meta!.databases!, join(tmp, 'out'))
+    expect(await readFile(found.survival_main, 'utf8')).toBe('-- dump of survival_main')
+    for (const file of db.dumpFiles) await expect(readFile(file)).rejects.toThrow()
+  })
+
+  it('fails the backup when a dump fails, leaving no zip behind', async () => {
+    const db = fakeDatabases([MAIN])
+    db.fake.dump.mockRejectedValueOnce(new AppError('DB_DUMP_FAILED', 'no'))
+    const { service } = await setup({}, db.fake)
+    await expect(service.create(ID, 'manual')).rejects.toMatchObject({ code: 'DB_DUMP_FAILED' })
+    expect((await service.list(ID)).items).toEqual([])
+  })
+
+  it('restores in place: empties existing databases, re-creates missing ones, imports both', async () => {
+    const db = fakeDatabases([MAIN, LOGS])
+    const { service, dir, setClock } = await setup({}, db.fake)
+    const backup = await service.create(ID, 'manual')
+    db.dbs.splice(1, 1) // survival_logs was deleted since
+    setClock('2026-10-23T11:00:00.000Z')
+
+    await service.restore(ID, backup.file)
+
+    expect(db.fake.recreate).toHaveBeenCalledWith('d1')
+    expect(db.fake.createNamed).toHaveBeenCalledWith(ID, 'survival_logs')
+    expect(db.imports).toEqual([
+      { name: 'survival_main', sql: '-- dump of survival_main' },
+      { name: 'survival_logs', sql: '-- dump of survival_logs' }
+    ])
+    expect((await readdir(dir)).sort()).toEqual(['server.properties', 'world'])
+    expect((await service.list(ID)).items.map((b) => b.kind)).toEqual(['pre-restore', 'manual'])
+  })
+
+  it('picks a free name when the old one now belongs to another server', async () => {
+    const db = fakeDatabases([MAIN])
+    const { service } = await setup({}, db.fake)
+    const backup = await service.create(ID, 'manual')
+    db.dbs[0] = { ...db.dbs[0], id: 'other', serverId: 'someone-else' }
+    await service.restore(ID, backup.file)
+    expect(db.imports).toEqual([{ name: 'survival_main_2', sql: '-- dump of survival_main' }])
+  })
+
+  it('restores as new under new names for the new server', async () => {
+    const db = fakeDatabases([MAIN])
+    const { service } = await setup({}, db.fake)
+    const backup = await service.create(ID, 'manual')
+    const target = join(tmp, 'servers', 'copy')
+    const rec = await service.restoreAsNew(ID, backup.file, {
+      name: 'Survival (restored)',
+      dir: target,
+      port: 25570
+    })
+    expect(db.fake.createNamed).toHaveBeenCalledWith(rec.id, 'survival_restored_main')
+    expect(db.imports).toEqual([
+      { name: 'survival_restored_main', sql: '-- dump of survival_main' }
+    ])
+    expect(await readdir(target)).not.toContain('databases')
+    expect(db.fake.recreate).not.toHaveBeenCalled()
+  })
+
+  it('undoes a restore as new when an import fails', async () => {
+    const db = fakeDatabases([MAIN])
+    const { service, records } = await setup({}, db.fake)
+    const backup = await service.create(ID, 'manual')
+    db.fake.import.mockRejectedValueOnce(new AppError('DB_IMPORT_FAILED', 'no'))
+    const target = join(tmp, 'servers', 'copy')
+    await expect(
+      service.restoreAsNew(ID, backup.file, { name: 'Copy', dir: target, port: 25570 })
+    ).rejects.toMatchObject({ code: 'DB_IMPORT_FAILED' })
+    expect(records).toHaveLength(1)
+    expect(db.dbs.map((d) => d.name)).toEqual(['survival_main'])
     expect(await readdir(join(tmp, 'servers'))).toEqual(['survival'])
   })
 })

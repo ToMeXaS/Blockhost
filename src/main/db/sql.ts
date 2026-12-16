@@ -7,20 +7,56 @@ export interface Statement {
 
 const HOSTS = ['localhost', '127.0.0.1'] as const
 
+const CHARSET_RE = /^[a-z0-9_]{1,64}$/
+const DEFAULT_CHARSET = 'utf8mb4'
+const DEFAULT_COLLATION = 'utf8mb4_unicode_ci'
+
+function createDatabaseStatement(db: string, charset: unknown, collation: unknown): Statement {
+  // Character set names cannot be parameters; anything unexpected falls back to the default.
+  const valid =
+    typeof charset === 'string' &&
+    typeof collation === 'string' &&
+    CHARSET_RE.test(charset) &&
+    CHARSET_RE.test(collation)
+  const cs = valid ? charset : DEFAULT_CHARSET
+  const co = valid ? collation : DEFAULT_COLLATION
+  return { sql: `CREATE DATABASE ${quoteIdent(db)} CHARACTER SET ${cs} COLLATE ${co}`, params: [] }
+}
+
+function grantStatement(db: string, user: string): Statement {
+  return {
+    sql: `GRANT ALL PRIVILEGES ON ${quoteIdent(db)}.* TO ?@'localhost', ?@'127.0.0.1'`,
+    params: [user, user]
+  }
+}
+
 export function createStatements(db: string, user: string, password: string): Statement[] {
   return [
-    {
-      sql: `CREATE DATABASE ${quoteIdent(db)} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`,
-      params: []
-    },
+    createDatabaseStatement(db, DEFAULT_CHARSET, DEFAULT_COLLATION),
     ...HOSTS.map((h) => ({
       sql: `CREATE USER ?@'${h}' IDENTIFIED BY ?`,
       params: [user, password]
     })),
-    {
-      sql: `GRANT ALL PRIVILEGES ON ${quoteIdent(db)}.* TO ?@'localhost', ?@'127.0.0.1'`,
-      params: [user, user]
-    }
+    grantStatement(db, user)
+  ]
+}
+
+/** Empties a database by dropping and creating it again; the account is kept (or re-made). */
+export function recreateStatements(
+  db: string,
+  user: string,
+  password: string,
+  charset: unknown,
+  collation: unknown
+): Statement[] {
+  return [
+    dropDatabaseStatement(db),
+    createDatabaseStatement(db, charset, collation),
+    ...HOSTS.map((h) => ({
+      sql: `CREATE USER IF NOT EXISTS ?@'${h}' IDENTIFIED BY ?`,
+      params: [user, password]
+    })),
+    grantStatement(db, user)
   ]
 }
 

@@ -62,6 +62,54 @@ describe('DatabaseService', () => {
     expect(service.hasDatabases('s2')).toBe(false)
   })
 
+  it('creates a database with an exact name', async () => {
+    const { service, reg } = await setup()
+    const info = await service.createNamed('s1', 'old_server_main')
+    expect(info).toMatchObject({ serverId: 's1', name: 'old_server_main', user: 'old_server_main' })
+    expect(reg.list('s1')).toHaveLength(1)
+    await expect(service.createNamed('s1', 'old_server_main')).rejects.toMatchObject({
+      code: 'DB_EXISTS'
+    })
+    await expect(service.createNamed('s1', 'Bad-Name')).rejects.toMatchObject({
+      code: 'DB_BAD_NAME'
+    })
+    await expect(service.createNamed('nope', 'abc')).rejects.toMatchObject({
+      code: 'SERVER_NOT_FOUND'
+    })
+  })
+
+  it('recreates a database empty, keeping its character set, account and grant', async () => {
+    const { service, calls } = await setup((c) =>
+      c.sql.startsWith('SELECT DEFAULT_CHARACTER_SET_NAME')
+        ? [{ cs: 'latin1', co: 'latin1_swedish_ci' }]
+        : []
+    )
+    const info = await service.create('s1', 'main')
+    const pw = service.revealPassword(info.id)
+    calls.length = 0
+    await service.recreate(info.id)
+    expect(calls.map((c) => c.sql)).toEqual([
+      'SELECT DEFAULT_CHARACTER_SET_NAME AS cs, DEFAULT_COLLATION_NAME AS co FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ?',
+      'DROP DATABASE IF EXISTS `my_server_main`',
+      'CREATE DATABASE `my_server_main` CHARACTER SET latin1 COLLATE latin1_swedish_ci',
+      "CREATE USER IF NOT EXISTS ?@'localhost' IDENTIFIED BY ?",
+      "CREATE USER IF NOT EXISTS ?@'127.0.0.1' IDENTIFIED BY ?",
+      "GRANT ALL PRIVILEGES ON `my_server_main`.* TO ?@'localhost', ?@'127.0.0.1'"
+    ])
+    expect(calls[3]?.params).toEqual(['my_server_main', pw])
+    expect(service.revealPassword(info.id)).toBe(pw)
+  })
+
+  it('recreates a database that vanished from the engine with the default character set', async () => {
+    const { service, calls } = await setup()
+    const info = await service.create('s1', 'main')
+    calls.length = 0
+    await service.recreate(info.id)
+    expect(calls[2]?.sql).toBe(
+      'CREATE DATABASE `my_server_main` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci'
+    )
+  })
+
   it('rejects bad suffixes and unknown servers', async () => {
     const { service } = await setup()
     await expect(service.create('s1', 'bad!')).rejects.toMatchObject({ code: 'DB_BAD_NAME' })

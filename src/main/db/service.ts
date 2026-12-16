@@ -7,7 +7,7 @@ import type {
 } from '../../shared/types'
 import { AppError } from '../errors'
 import type { AdminConnection, DbEngine } from './engine'
-import { databaseName, newPassword, quoteIdent, userName } from './names'
+import { IDENT_RE, databaseName, newPassword, quoteIdent, userName } from './names'
 import type { DatabaseRegistry } from './registry'
 import {
   createStatements,
@@ -16,6 +16,7 @@ import {
   dropStatements,
   dropUserStatement,
   passwordStatements,
+  recreateStatements,
   type Statement
 } from './sql'
 
@@ -69,21 +70,55 @@ export class DatabaseService {
   }
 
   create(serverId: string, suffix: string): Promise<DatabaseInfo> {
-    const job = this.createLock.then(() => this.createNow(serverId, suffix))
+    return this.serialCreate(() => {
+      const server = this.server(serverId)
+      if (!SUFFIX_RE.test(suffix)) {
+        throw new AppError(
+          'DB_BAD_NAME',
+          'Use 1 to 24 letters, numbers, spaces, hyphens or underscores for the database name.'
+        )
+      }
+      return this.createNow(serverId, databaseName(server.name, suffix))
+    })
+  }
+
+  /** Creates a database with exactly this name (used when restoring backups). */
+  createNamed(serverId: string, name: string): Promise<DatabaseInfo> {
+    return this.serialCreate(() => {
+      this.server(serverId)
+      if (!IDENT_RE.test(name)) {
+        throw new AppError('DB_BAD_NAME', 'That is not a valid database name.')
+      }
+      return this.createNow(serverId, name)
+    })
+  }
+
+  /** Drops and re-creates the database empty, keeping its character set, account and grant. */
+  async recreate(id: string): Promise<void> {
+    const info = this.deps.registry.get(id)
+    const password = this.deps.registry.password(id)
+    await this.admin(async (c) => {
+      const found = (await c.query(
+        'SELECT DEFAULT_CHARACTER_SET_NAME AS cs, DEFAULT_COLLATION_NAME AS co FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ?',
+        [info.name]
+      )) as Record<string, unknown>[]
+      await run(c, recreateStatements(info.name, info.user, password, found[0]?.cs, found[0]?.co))
+    })
+  }
+
+  private serialCreate(fn: () => Promise<DatabaseInfo>): Promise<DatabaseInfo> {
+    const job = this.createLock.then(fn)
     this.createLock = job.catch(() => {})
     return job
   }
 
-  private async createNow(serverId: string, suffix: string): Promise<DatabaseInfo> {
+  private server(serverId: string): ServerRecord {
     const server = this.deps.servers().find((s) => s.id === serverId)
     if (!server) throw new AppError('SERVER_NOT_FOUND', 'That server no longer exists')
-    if (!SUFFIX_RE.test(suffix)) {
-      throw new AppError(
-        'DB_BAD_NAME',
-        'Use 1 to 24 letters, numbers, spaces, hyphens or underscores for the database name.'
-      )
-    }
-    const db = databaseName(server.name, suffix)
+    return server
+  }
+
+  private async createNow(serverId: string, db: string): Promise<DatabaseInfo> {
     const user = userName(db)
     if (this.deps.registry.list().some((d) => d.name === db)) throw existsError()
 

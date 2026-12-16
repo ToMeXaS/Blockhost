@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { createStatements, displayCell, dropStatements, passwordStatements } from './sql'
+import {
+  createStatements,
+  displayCell,
+  dropStatements,
+  passwordStatements,
+  recreateStatements
+} from './sql'
 
 describe('statement builders', () => {
   it('builds create statements with parameterised accounts', () => {
@@ -15,6 +21,26 @@ describe('statement builders', () => {
         params: ['srv_main', 'srv_main']
       }
     ])
+  })
+
+  it('builds recreate statements that keep the account', () => {
+    expect(recreateStatements('d', 'u', 'pw', 'latin1', 'latin1_swedish_ci')).toEqual([
+      { sql: 'DROP DATABASE IF EXISTS `d`', params: [] },
+      { sql: 'CREATE DATABASE `d` CHARACTER SET latin1 COLLATE latin1_swedish_ci', params: [] },
+      { sql: "CREATE USER IF NOT EXISTS ?@'localhost' IDENTIFIED BY ?", params: ['u', 'pw'] },
+      { sql: "CREATE USER IF NOT EXISTS ?@'127.0.0.1' IDENTIFIED BY ?", params: ['u', 'pw'] },
+      {
+        sql: "GRANT ALL PRIVILEGES ON `d`.* TO ?@'localhost', ?@'127.0.0.1'",
+        params: ['u', 'u']
+      }
+    ])
+  })
+
+  it('falls back to the default character set for odd names', () => {
+    expect(recreateStatements('d', 'u', 'pw', "x' OR 1", null)[1]).toEqual({
+      sql: 'CREATE DATABASE `d` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci',
+      params: []
+    })
   })
 
   it('builds drop and password statements', () => {

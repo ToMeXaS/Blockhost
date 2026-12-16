@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   DEFAULT_BACKUP_SETTINGS,
@@ -11,17 +12,19 @@ import {
   type BackupMeta,
   type BackupProgress,
   type BackupsChangedEvent,
+  type DatabaseInfo,
   type RestoreAsNewInput,
   type ServerLogEvent,
   type ServerRecord
 } from '../../shared/types'
+import { databaseName, serverSlug } from '../db/names'
 import { AppError } from '../errors'
 import type { ProcessManager } from '../servers/process'
 import type { ServerStore } from '../servers/store'
 import type { SettingsStore } from '../settings'
 import { updateProperties } from '../servers/properties'
 import { isEmptyOrMissingDir, pathExists } from '../util/fs'
-import { readMeta, unzipTo, zipFolder } from './archive'
+import { extractDatabases, readMeta, unzipTo, zipFolder, type ExtraFile } from './archive'
 import {
   backupFileName,
   isBackupFileName,
@@ -36,8 +39,18 @@ const STAGING_SUFFIX = '.blockhost-restoring'
 const OLD_SUFFIX = '.blockhost-old'
 const RM_OPTS = { recursive: true, force: true, maxRetries: 3, retryDelay: 200 } as const
 
+/** What backups need from the database side; dump/import hold the engine themselves. */
+export interface BackupDatabases {
+  list(serverId: string): DatabaseInfo[]
+  createNamed(serverId: string, name: string): Promise<DatabaseInfo>
+  recreate(id: string): Promise<void>
+  remove(id: string): Promise<void>
+  dump(name: string, file: string): Promise<void>
+  import(name: string, file: string): Promise<void>
+}
+
 export interface BackupServiceDeps {
-  store: Pick<ServerStore, 'get' | 'list' | 'add' | 'update'>
+  store: Pick<ServerStore, 'get' | 'list' | 'add' | 'update' | 'remove'>
   processes: Pick<ProcessManager, 'isActive' | 'status' | 'sendCommand'>
   settings: Pick<SettingsStore, 'get' | 'setBackupsDir'>
   defaultRoot: string
@@ -47,6 +60,13 @@ export interface BackupServiceDeps {
   now?: () => Date
   newId?: () => string
   saveTimeoutMs?: number
+  databases?: BackupDatabases
+}
+
+/** The part of a database name after the server's slug, e.g. `main` in `survival_main`. */
+function suffixOf(name: string, serverName: string): string {
+  const prefix = `${serverSlug(serverName)}_`
+  return name.startsWith(prefix) && name.length > prefix.length ? name.slice(prefix.length) : name
 }
 
 interface SaveWaiter {
@@ -160,59 +180,88 @@ export class BackupService {
       }
       const zip = await this.filePath(id, file)
       const meta = await readMeta(zip)
-      const staging = `${rec.dir}${STAGING_SUFFIX}`
-      const old = `${rec.dir}${OLD_SUFFIX}`
-      if (!(await pathExists(rec.dir)) && (await pathExists(old))) await rename(old, rec.dir)
-      if (await pathExists(rec.dir)) await this.backup(id, 'pre-restore')
-
-      await rm(staging, RM_OPTS)
-      try {
-        await unzipTo(zip, staging, (percent) =>
-          this.deps.emitProgress({ serverId: id, op: 'restore', percent })
-        )
-      } catch (err) {
-        await rm(staging, RM_OPTS)
-        throw err
-      }
-
-      await rm(old, RM_OPTS)
-      const hadDir = await pathExists(rec.dir)
-      try {
-        if (hadDir) await rename(rec.dir, old)
-      } catch (err) {
-        await rm(staging, RM_OPTS)
-        throw new AppError(
-          'RESTORE_LOCKED',
-          `Could not replace the server folder. Close any program using it and try again. (${(err as Error).message})`
-        )
-      }
-      try {
-        await rename(staging, rec.dir)
-      } catch (err) {
-        if (hadDir) await rename(old, rec.dir)
-        await rm(staging, RM_OPTS)
-        throw err
-      }
-      await rm(old, RM_OPTS).catch(() => {})
-
-      if (meta) {
-        const s = meta.server
-        const differs =
-          s.type !== rec.type ||
-          s.mcVersion !== rec.mcVersion ||
-          s.build !== rec.build ||
-          JSON.stringify(s.launch) !== JSON.stringify(rec.launch)
-        if (differs) {
-          await this.deps.store.update(id, {
-            type: s.type,
-            mcVersion: s.mcVersion,
-            build: s.build,
-            launch: s.launch
+      const dbNames = meta?.databases ?? []
+      // Dumps are extracted first, so a backup missing one fails before anything changes.
+      await this.withDumps(zip, dbNames, async (dumps) => {
+        await this.restoreFiles(rec, zip, meta, dbNames.length > 0)
+        try {
+          await this.importDumps(dumps, async (name) => {
+            const existing = this.db()
+              .list(id)
+              .find((d) => d.name === name)
+            if (!existing) return this.createDatabase(id, name)
+            await this.db().recreate(existing.id)
+            return existing
           })
+        } finally {
+          this.deps.emitChanged({ serverId: id })
         }
-      }
-      this.deps.emitChanged({ serverId: id })
+      })
     })
+  }
+
+  /** Swaps the server folder for the backup's files, after taking a pre-restore backup. */
+  private async restoreFiles(
+    rec: ServerRecord,
+    zip: string,
+    meta: BackupMeta | null,
+    skipDatabases: boolean
+  ): Promise<void> {
+    const id = rec.id
+    const staging = `${rec.dir}${STAGING_SUFFIX}`
+    const old = `${rec.dir}${OLD_SUFFIX}`
+    if (!(await pathExists(rec.dir)) && (await pathExists(old))) await rename(old, rec.dir)
+    if (await pathExists(rec.dir)) await this.backup(id, 'pre-restore')
+
+    await rm(staging, RM_OPTS)
+    try {
+      await unzipTo(
+        zip,
+        staging,
+        (percent) => this.deps.emitProgress({ serverId: id, op: 'restore', percent }),
+        { skipDatabases }
+      )
+    } catch (err) {
+      await rm(staging, RM_OPTS)
+      throw err
+    }
+
+    await rm(old, RM_OPTS)
+    const hadDir = await pathExists(rec.dir)
+    try {
+      if (hadDir) await rename(rec.dir, old)
+    } catch (err) {
+      await rm(staging, RM_OPTS)
+      throw new AppError(
+        'RESTORE_LOCKED',
+        `Could not replace the server folder. Close any program using it and try again. (${(err as Error).message})`
+      )
+    }
+    try {
+      await rename(staging, rec.dir)
+    } catch (err) {
+      if (hadDir) await rename(old, rec.dir)
+      await rm(staging, RM_OPTS)
+      throw err
+    }
+    await rm(old, RM_OPTS).catch(() => {})
+
+    if (meta) {
+      const s = meta.server
+      const differs =
+        s.type !== rec.type ||
+        s.mcVersion !== rec.mcVersion ||
+        s.build !== rec.build ||
+        JSON.stringify(s.launch) !== JSON.stringify(rec.launch)
+      if (differs) {
+        await this.deps.store.update(id, {
+          type: s.type,
+          mcVersion: s.mcVersion,
+          build: s.build,
+          launch: s.launch
+        })
+      }
+    }
   }
 
   /** Unpacks a Blockhost-made backup into a new folder and registers it as a new server. */
@@ -238,6 +287,7 @@ export class BackupService {
         })
       }
 
+      const dbNames = meta.databases ?? []
       const existed = await pathExists(input.dir)
       const s = meta.server
       const rec: ServerRecord = {
@@ -254,20 +304,87 @@ export class BackupService {
         installState: 'ready',
         createdAt: this.now().toISOString()
       }
+      const created: DatabaseInfo[] = []
+      let added = false
       try {
-        await unzipTo(zip, input.dir, (percent) =>
-          this.deps.emitProgress({ serverId: id, op: 'restore', percent })
-        )
-        if (s.port !== input.port) {
-          await updateProperties(input.dir, { 'server-port': String(input.port) })
-        }
-        await this.deps.store.add(rec)
+        await this.withDumps(zip, dbNames, async (dumps) => {
+          await unzipTo(
+            zip,
+            input.dir,
+            (percent) => this.deps.emitProgress({ serverId: id, op: 'restore', percent }),
+            { skipDatabases: dbNames.length > 0 }
+          )
+          if (s.port !== input.port) {
+            await updateProperties(input.dir, { 'server-port': String(input.port) })
+          }
+          await this.deps.store.add(rec)
+          added = true
+          // New names follow the new server: `survival_main` becomes `<new slug>_main`.
+          await this.importDumps(dumps, async (old) => {
+            const info = await this.createDatabase(
+              rec.id,
+              databaseName(rec.name, suffixOf(old, s.name))
+            )
+            created.push(info)
+            return info
+          })
+        })
       } catch (err) {
+        for (const info of created) {
+          await this.deps.databases?.remove(info.id).catch(() => {})
+        }
+        if (added) await this.deps.store.remove(rec.id).catch(() => {})
         await this.cleanupRestored(input.dir, existed)
         throw err
       }
       return rec
     })
+  }
+
+  private db(): BackupDatabases {
+    if (!this.deps.databases) {
+      throw new AppError('DB_UNAVAILABLE', 'Databases are not available')
+    }
+    return this.deps.databases
+  }
+
+  /** Extracts the named dumps into a temporary folder for `fn`, removed afterwards. */
+  private async withDumps<T>(
+    zip: string,
+    names: string[],
+    fn: (dumps: Record<string, string>) => Promise<T>
+  ): Promise<T> {
+    if (names.length === 0) return fn({})
+    this.db()
+    const tmp = await mkdtemp(join(tmpdir(), 'blockhost-db-'))
+    try {
+      return await fn(await extractDatabases(zip, names, tmp))
+    } finally {
+      await rm(tmp, RM_OPTS).catch(() => {})
+    }
+  }
+
+  /** For each dump, `target` supplies an empty database and the dump is imported into it. */
+  private async importDumps(
+    dumps: Record<string, string>,
+    target: (name: string) => Promise<DatabaseInfo>
+  ): Promise<void> {
+    for (const [name, file] of Object.entries(dumps)) {
+      const info = await target(name)
+      await this.db().import(info.name, file)
+    }
+  }
+
+  /** Creates `name` for the server, or `name_2`, `name_3`… when it is taken. */
+  private async createDatabase(serverId: string, name: string): Promise<DatabaseInfo> {
+    for (let n = 1; ; n++) {
+      const tag = n === 1 ? '' : `_${n}`
+      try {
+        return await this.db().createNamed(serverId, `${name.slice(0, 64 - tag.length)}${tag}`)
+      } catch (err) {
+        if (!(err instanceof AppError && err.code === 'DB_EXISTS') || n >= 20) throw err
+      }
+    }
   }
 
   /** Best-effort: removes what we extracted, but never a folder the user already had. */
@@ -412,10 +529,25 @@ export class BackupService {
       }
     }
     const path = join(dir, file)
-    await zipFolder(rec.dir, path, {
-      meta,
-      onProgress: (percent) => this.deps.emitProgress({ serverId: rec.id, op: 'backup', percent })
-    })
+    // Only a server that has databases ever reaches the database engine.
+    const dbs = this.deps.databases?.list(rec.id) ?? []
+    const tmp = dbs.length > 0 ? await mkdtemp(join(tmpdir(), 'blockhost-db-')) : null
+    try {
+      const extra: ExtraFile[] = []
+      for (const db of dbs) {
+        const dump = join(tmp!, `${db.name}.sql`)
+        await this.db().dump(db.name, dump)
+        extra.push({ name: `databases/${db.name}.sql`, path: dump })
+      }
+      if (dbs.length > 0) meta.databases = dbs.map((d) => d.name)
+      await zipFolder(rec.dir, path, {
+        meta,
+        extra,
+        onProgress: (percent) => this.deps.emitProgress({ serverId: rec.id, op: 'backup', percent })
+      })
+    } finally {
+      if (tmp) await rm(tmp, RM_OPTS).catch(() => {})
+    }
     this.deps.emitChanged({ serverId: rec.id })
     return { file, kind, createdAt, bytes: (await stat(path)).size }
   }

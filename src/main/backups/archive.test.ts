@@ -6,7 +6,7 @@ import { pipeline } from 'node:stream/promises'
 import yazl from 'yazl'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { BackupMeta } from '../../shared/types'
-import { isExcluded, readMeta, safeTarget, unzipTo, zipFolder } from './archive'
+import { extractDatabases, isExcluded, readMeta, safeTarget, unzipTo, zipFolder } from './archive'
 
 const META: BackupMeta = {
   version: 1,
@@ -103,6 +103,68 @@ describe('zipFolder + unzipTo', () => {
     const zip = join(tmp, 'backups', 'b.zip')
     await expect(zipFolder(join(tmp, 'nope'), zip, { meta: META })).rejects.toThrow()
     expect(await readdir(join(tmp, 'backups')).catch(() => [])).toEqual([])
+  })
+})
+
+describe('database dumps in the zip', () => {
+  async function withDumps() {
+    const src = join(tmp, 'server')
+    await put(join(src, 'world', 'level.dat'), 'level')
+    await put(join(src, 'databases', 'mine.txt'), 'server file that would collide')
+    await put(join(tmp, 'dumps', 'srv_main.sql'), 'CREATE TABLE a (id int);')
+    await put(join(tmp, 'dumps', 'srv_logs.sql'), 'CREATE TABLE b (id int);')
+    const zip = join(tmp, 'b.zip')
+    const meta = { ...META, databases: ['srv_main', 'srv_logs'] }
+    await zipFolder(src, zip, {
+      meta,
+      extra: [
+        { name: 'databases/srv_main.sql', path: join(tmp, 'dumps', 'srv_main.sql') },
+        { name: 'databases/srv_logs.sql', path: join(tmp, 'dumps', 'srv_logs.sql') }
+      ]
+    })
+    return { zip, meta }
+  }
+
+  it('adds extra files and lists the databases in the metadata', async () => {
+    const { zip, meta } = await withDumps()
+    expect(await readMeta(zip)).toEqual(meta)
+    const out = join(tmp, 'dumps-out')
+    const found = await extractDatabases(zip, ['srv_main', 'srv_logs'], out)
+    expect(found).toEqual({
+      srv_main: join(out, 'srv_main.sql'),
+      srv_logs: join(out, 'srv_logs.sql')
+    })
+    expect(await readFile(found.srv_main, 'utf8')).toBe('CREATE TABLE a (id int);')
+  })
+
+  it('keeps database dumps out of the server folder', async () => {
+    const { zip } = await withDumps()
+    const out = join(tmp, 'restored')
+    await unzipTo(zip, out, undefined, { skipDatabases: true })
+    expect(await readdir(out)).toEqual(['world'])
+  })
+
+  it('fails when a listed dump is missing and ignores unlisted or invalid names', async () => {
+    const { zip } = await withDumps()
+    await expect(extractDatabases(zip, ['srv_other'], join(tmp, 'x'))).rejects.toMatchObject({
+      code: 'BACKUP_INVALID'
+    })
+    expect(await extractDatabases(zip, ['srv_main'], join(tmp, 'y'))).toEqual({
+      srv_main: join(tmp, 'y', 'srv_main.sql')
+    })
+    await expect(extractDatabases(zip, ['../evil'], join(tmp, 'z'))).rejects.toMatchObject({
+      code: 'BACKUP_INVALID'
+    })
+  })
+
+  it('still restores a server folder named databases from backups without dumps', async () => {
+    const src = join(tmp, 'server')
+    await put(join(src, 'databases', 'mine.txt'), 'plugin data')
+    const zip = join(tmp, 'plain.zip')
+    await zipFolder(src, zip, { meta: META })
+    const out = join(tmp, 'restored')
+    await unzipTo(zip, out)
+    expect(await readFile(join(out, 'databases', 'mine.txt'), 'utf8')).toBe('plugin data')
   })
 })
 

@@ -7,6 +7,7 @@ import { BackupScheduler } from './backups/scheduler'
 import { BackupService } from './backups/service'
 import { JsonCache } from './cache'
 import { MariaDbBinary } from './db/binary'
+import { dumpDatabase, importDatabase, type DumpDeps } from './db/dump'
 import { DbEngine } from './db/engine'
 import { connectAdmin } from './db/mysql'
 import { type Crypto, DatabaseRegistry } from './db/registry'
@@ -225,7 +226,16 @@ export async function createServices(opts: {
     defaultRoot: join(dataDir, 'backups'),
     isPortFree: (port) => isPortFree(port),
     emitProgress: (event) => send('backup:progress', event),
-    emitChanged: (event) => send('backups:changed', event)
+    emitChanged: (event) => send('backups:changed', event),
+    // The engine and service below are only used once backups run, after construction.
+    databases: {
+      list: (serverId) => databases.list(serverId),
+      createNamed: (serverId, name) => databases.createNamed(serverId, name),
+      recreate: (id) => databases.recreate(id),
+      remove: (id) => databases.remove(id),
+      dump: (name, file) => dumpDatabase(dumpDeps, name, file),
+      import: (name, file) => importDatabase(dumpDeps, name, file)
+    }
   })
   await backups.recover()
   const backupScheduler = new BackupScheduler({
@@ -235,8 +245,9 @@ export async function createServices(opts: {
     latestAutoAt: (id) => backups.latestAutoAt(id),
     backup: (id) => backups.create(id, 'auto')
   })
+  const dbBinary = new MariaDbBinary({ root: dataDir, http, download: downloadFile, extractZip })
   const dbEngine = new DbEngine({
-    binary: new MariaDbBinary({ root: dataDir, http, download: downloadFile, extractZip }),
+    binary: dbBinary,
     registry: dbRegistry,
     dataDir: join(dataDir, 'mariadb', 'data'),
     spawn: defaultSpawn,
@@ -247,6 +258,11 @@ export async function createServices(opts: {
     connectAdmin: (port, password) => connectAdmin(port, password),
     emit: (status) => send('db:status', status)
   })
+  const dumpDeps: DumpDeps = {
+    engine: dbEngine,
+    binary: dbBinary,
+    rootPassword: () => dbRegistry.rootPassword()
+  }
   const databases = new DatabaseService({
     registry: dbRegistry,
     engine: dbEngine,
