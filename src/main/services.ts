@@ -54,7 +54,7 @@ const TOOL_TIMEOUT_MS = 5 * 60_000
  * failure to run at all rejects, with a message that leaves out the arguments (they may
  * hold a password).
  */
-function runTool(exe: string, args: string[]): Promise<{ code: number; output: string }> {
+export function runTool(exe: string, args: string[]): Promise<{ code: number; output: string }> {
   return new Promise((resolve, reject) => {
     execFile(
       exe,
