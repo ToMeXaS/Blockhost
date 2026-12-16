@@ -1,17 +1,16 @@
 import { useEffect, useState } from 'react'
 import type { DatabaseInfo, DbTableInfo } from '../../../../shared/types'
 import { api, errorMessage } from '../../lib/api'
-import { formatBytes } from '../../lib/format'
+import { formatBytes, formatCount } from '../../lib/format'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { ArrowLeftIcon, RestartIcon } from '../icons'
 import { Button, ErrorText, inputClass, Segmented } from '../ui'
 import { DataTab } from './DataTab'
+import { StructureTab } from './StructureTab'
 
 type Tab = 'data' | 'structure'
 /** What the content area shows: a table (on one of its tabs) or the database-wide SQL console. */
 type View = { kind: 'table'; table: string; tab: Tab } | { kind: 'sql' } | null
-
-const count = (n: number) => n.toLocaleString('en-US')
 
 const TABS: { value: Tab; label: string }[] = [
   { value: 'data', label: 'Data' },
@@ -142,7 +141,7 @@ export function DbBrowser({
                     {t.name}
                   </span>
                   <span className="block text-[11px] text-faint">
-                    ~{count(t.rows)} rows · {formatBytes(t.bytes)}
+                    ~{formatCount(t.rows)} rows · {formatBytes(t.bytes)}
                   </span>
                 </button>
               ))}
@@ -197,7 +196,7 @@ export function DbBrowser({
                   onDirtyChange={setDirty}
                 />
               ) : (
-                <p className="text-sm text-faint">Coming in the next step.</p>
+                <StructureTab key={view.table} database={database} table={view.table} />
               )}
             </div>
           )}

@@ -49,6 +49,9 @@ export function formatBytes(bytes: number): string {
   return `${text} ${units[unit]}`
 }
 
+/** "12,345": a count with thousands separators. */
+export const formatCount = (n: number): string => n.toLocaleString('en-US')
+
 /** How full a bar is: warn above 90%, over at 100%. */
 export function fillLevel(ratio: number): 'ok' | 'warn' | 'over' {
   if (ratio >= 1) return 'over'

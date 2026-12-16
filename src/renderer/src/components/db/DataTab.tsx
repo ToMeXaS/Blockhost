@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { DbChange } from '../../../../shared/dbChanges'
 import type { DatabaseInfo, DbCell, DbRowsPage, DbRowsQuery } from '../../../../shared/types'
 import { api, errorMessage } from '../../lib/api'
+import { formatCount } from '../../lib/format'
 import {
   addInsert,
   canEditRow,
@@ -31,7 +32,6 @@ let lastLimit: DbRowsQuery['limit'] = 50
 
 const SEARCH_DEBOUNCE_MS = 300
 const SEARCH_MAX = 200
-const count = (n: number) => n.toLocaleString('en-US')
 const unsaved = (n: number) => `${n} unsaved ${n === 1 ? 'change' : 'changes'}`
 const selectClass =
   'h-9 rounded-btn border border-border-strong bg-sidebar px-2 text-sm text-text outline-none transition-colors focus:border-accent'
@@ -504,7 +504,7 @@ export function DataTab({
             <div className="flex items-center justify-between gap-3">
               <span className="text-[13px] text-muted">
                 {page.rows.length > 0
-                  ? `Rows ${count(first)}–${count(last)} of ${count(page.total)}`
+                  ? `Rows ${formatCount(first)}–${formatCount(last)} of ${formatCount(page.total)}`
                   : 'No rows'}
               </span>
               <div className="flex gap-2">
@@ -535,7 +535,7 @@ export function DataTab({
             {unsaved(changes)}
             {tooMany && (
               <span className="ml-2 text-warn">
-                Save at most {count(MAX_CHANGES)} changes at a time.
+                Save at most {formatCount(MAX_CHANGES)} changes at a time.
               </span>
             )}
           </span>
