@@ -579,3 +579,34 @@ export interface BackupLocation {
   dir: string
   isDefault: boolean
 }
+
+export interface DatabaseInfo {
+  id: string
+  serverId: string
+  name: string
+  user: string
+  createdAt: string
+}
+
+export type DbEngineState =
+  'not-installed' | 'installing' | 'stopped' | 'starting' | 'running' | 'error'
+
+export interface DbEngineStatus {
+  state: DbEngineState
+  port?: number
+  message?: string
+  progress?: number
+}
+
+export interface DbTableInfo {
+  name: string
+  rows: number
+  bytes: number
+}
+
+export interface DbRowsPage {
+  columns: string[]
+  rows: (string | null)[][]
+  total: number
+  offset: number
+}
