@@ -1,4 +1,6 @@
-import { rm } from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import { readdir, readFile, rename, rm } from 'node:fs/promises'
+import { join } from 'node:path'
 import type { DbEngineStatus } from '../../shared/types'
 import { AppError } from '../errors'
 import type { ChildLike, SpawnFn } from '../servers/process'
@@ -13,7 +15,12 @@ export const IDLE_STOP_MS = 60_000
 export const STOP_KILL_MS = 10_000
 export const READY_POLL_MS = 250
 export const READY_TIMEOUT_MS = 30_000
+export const CONNECT_ATTEMPT_MS = 3_000
 const OUTPUT_TAIL_CHARS = 4096
+
+const CLOSING_MESSAGE = 'Blockhost is closing.'
+const SETUP_FAILED = "The database files couldn't be set up"
+const LOCKED_MESSAGE = "Windows couldn't unlock the database passwords."
 
 export interface AdminConnection {
   query(sql: string, params?: unknown[]): Promise<unknown[]>
@@ -22,7 +29,7 @@ export interface AdminConnection {
 
 export interface DbEngineDeps {
   binary: Pick<MariaDbBinary, 'ensure' | 'isInstalled' | 'exe'>
-  registry: Pick<DatabaseRegistry, 'rootPassword' | 'setRootPassword' | 'port' | 'setPort'>
+  registry: Pick<DatabaseRegistry, 'rootPassword' | 'setRootPassword' | 'port' | 'setPort' | 'list'>
   /** `<root>/mariadb/data` */
   dataDir: string
   spawn: SpawnFn
@@ -32,6 +39,8 @@ export interface DbEngineDeps {
   isPortFree: (port: number) => Promise<boolean>
   connectAdmin: (port: number, password: string) => Promise<AdminConnection>
   emit: (s: DbEngineStatus) => void
+  /** True if the PID belongs to a running mariadbd.exe; guards against killing a reused PID. */
+  isMariaDbProcess?: (pid: number) => Promise<boolean>
   setTimer?: (fn: () => void, ms: number) => unknown
   clearTimer?: (handle: unknown) => void
   now?: () => number
@@ -46,18 +55,40 @@ interface Running {
   output: string
 }
 
+class ClosingError extends Error {
+  constructor() {
+    super(CLOSING_MESSAGE)
+  }
+}
+
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
 
-/** The most telling line of a tool's output: the last error line, else the last line. */
-function reasonFrom(output: string, fallback: string): string {
+/** The most telling line of a tool's output: the last `[ERROR]` line, else any error line, else the last line. */
+export function reasonFrom(output: string, fallback: string): string {
   const lines = output
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean)
-  const error = [...lines].reverse().find((l) => /\[ERROR\]|error/i.test(l))
-  return error ?? lines.at(-1) ?? fallback
+    .reverse()
+  return (
+    lines.find((l) => l.includes('[ERROR]')) ??
+    lines.find((l) => /error/i.test(l)) ??
+    lines[0] ??
+    fallback
+  )
+}
+
+export function defaultIsMariaDbProcess(pid: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    execFile(
+      'tasklist',
+      ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'],
+      { windowsHide: true },
+      (err, stdout) => resolve(!err && /"mariadbd\.exe"/i.test(String(stdout)))
+    )
+  })
 }
 
 /**
@@ -69,19 +100,28 @@ export class DbEngine {
   private readonly setTimer: (fn: () => void, ms: number) => unknown
   private readonly clearTimer: (handle: unknown) => void
   private readonly now: () => number
+  private readonly isMariaDbProcess: (pid: number) => Promise<boolean>
   private current: DbEngineStatus = { state: 'stopped' }
   private proc: Running | null = null
   private conn: AdminConnection | null = null
+  private connecting: Promise<AdminConnection> | null = null
   private holds = 0
   private idleTimer: unknown = null
   private startJob: Promise<void> | null = null
   private lock: Promise<void> = Promise.resolve()
+  private closing = false
+  private signalClosing: () => void = () => {}
+  private readonly closed: Promise<void>
+  /** Secrets scrubbed from every message the engine emits or throws. */
+  private readonly secrets = new Set<string>()
 
   constructor(deps: DbEngineDeps) {
     this.deps = deps
     this.setTimer = deps.setTimer ?? ((fn, ms) => setTimeout(fn, ms))
     this.clearTimer = deps.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>))
     this.now = deps.now ?? (() => Date.now())
+    this.isMariaDbProcess = deps.isMariaDbProcess ?? defaultIsMariaDbProcess
+    this.closed = new Promise<void>((resolve) => (this.signalClosing = resolve))
   }
 
   status(): DbEngineStatus {
@@ -130,15 +170,17 @@ export class DbEngine {
     }
   }
 
-  /** Quit path: SHUTDOWN via the admin connection, kill after 10 s. */
+  /** Quit path: abandons any start, then SHUTDOWN via the admin connection, kill after 10 s. */
   shutdown(): Promise<void> {
+    this.closing = true
+    this.signalClosing()
     this.cancelIdle()
     return this.serial(() => this.stopEngine())
   }
 
   private drop(): void {
     this.holds = Math.max(0, this.holds - 1)
-    if (this.holds === 0) this.scheduleIdle()
+    if (this.holds === 0 && !this.closing) this.scheduleIdle()
   }
 
   private scheduleIdle(): void {
@@ -172,6 +214,7 @@ export class DbEngine {
   }
 
   private ensureRunning(): Promise<void> {
+    if (this.closing) return Promise.reject(new AppError('DB_START_FAILED', CLOSING_MESSAGE))
     if (this.isUp()) return Promise.resolve()
     if (!this.startJob) {
       this.startJob = this.serial(async () => {
@@ -183,23 +226,50 @@ export class DbEngine {
     return this.startJob
   }
 
+  private checkClosing(): void {
+    if (this.closing) throw new ClosingError()
+  }
+
+  /** Waits for `p`, but gives up as soon as shutdown() is called. */
+  private async untilClosing<T>(p: Promise<T>): Promise<T> {
+    const result = await Promise.race([
+      p.then((value) => ({ value })),
+      this.closed.then(() => null)
+    ])
+    if (result === null) throw new ClosingError()
+    return result.value
+  }
+
   private async start(): Promise<void> {
     try {
+      this.checkClosing()
       await this.install()
+      this.checkClosing()
       const password = await this.initialise()
+      this.checkClosing()
+      await this.reclaimOrphan(password)
+      this.checkClosing()
       const port = await this.pickPort()
+      this.checkClosing()
       this.setStatus({ state: 'starting', port })
       const proc = this.spawnServer(port)
-      this.conn = await this.waitReady(proc, password)
+      await this.waitReady(proc, password)
       this.setStatus({ state: 'running', port })
     } catch (err) {
       await this.killProc()
-      // A missing secure store has its own message the user can act on.
-      if (err instanceof AppError && err.code === 'DB_NO_ENCRYPTION') {
+      if (err instanceof ClosingError) {
+        this.setStatus({ state: 'stopped' })
+        throw new AppError('DB_START_FAILED', CLOSING_MESSAGE)
+      }
+      // These have their own messages the user can act on.
+      if (
+        err instanceof AppError &&
+        (err.code === 'DB_NO_ENCRYPTION' || err.code === 'DB_LOCKED')
+      ) {
         this.setStatus({ state: 'error', message: err.message })
         throw err
       }
-      const message = `The database engine could not start: ${errorMessage(err)}`
+      const message = this.scrub(`The database engine could not start: ${errorMessage(err)}`)
       this.setStatus({ state: 'error', message })
       throw new AppError('DB_START_FAILED', message)
     }
@@ -208,30 +278,105 @@ export class DbEngine {
   private async install(): Promise<void> {
     if (await this.deps.binary.isInstalled()) return
     this.setStatus({ state: 'installing', progress: 0 })
-    await this.deps.binary.ensure((progress) => this.setStatus({ state: 'installing', progress }))
+    await this.untilClosing(
+      this.deps.binary.ensure((progress) => {
+        if (!this.closing) this.setStatus({ state: 'installing', progress })
+      })
+    )
+  }
+
+  private readRootPassword(): string | null {
+    try {
+      return this.deps.registry.rootPassword()
+    } catch (err) {
+      if (err instanceof AppError) throw err
+      // The secure store could not decrypt it (for example after a Windows profile change).
+      throw new AppError('DB_LOCKED', LOCKED_MESSAGE)
+    }
   }
 
   /** Creates the data directory on first use and returns the root password. */
   private async initialise(): Promise<string> {
     const { dataDir, registry } = this.deps
     if (await pathExists(dataDir)) {
-      const password = registry.rootPassword()
-      if (!password) throw new Error('the root password is missing')
-      return password
+      const saved = this.readRootPassword()
+      if (saved) {
+        this.secrets.add(saved)
+        return saved
+      }
+      // Without the root password the data is unreachable. If nothing was ever registered,
+      // keep the old files aside and start fresh; otherwise refuse rather than lose data.
+      if (registry.list().length > 0) throw new AppError('DB_LOCKED', LOCKED_MESSAGE)
+      await rename(dataDir, `${dataDir}.orphaned-${this.now()}`)
     }
+
     const password = newPassword()
-    // Stored first so a missing secure store fails before the data directory exists.
+    this.secrets.add(password)
+    // Stored first so a missing secure store fails before any data directory exists.
     await registry.setRootPassword(password)
-    // The password has to go on the command line here; this argv is never logged.
-    const result = await this.deps.run(this.deps.binary.exe('mariadb-install-db'), [
-      `--datadir=${dataDir}`,
-      `--password=${password}`
-    ])
-    if (result.code !== 0) {
-      await rm(dataDir, { recursive: true, force: true }).catch(() => {})
-      throw new Error(reasonFrom(result.output, `setup exited with code ${result.code}`))
+
+    // Set up in a side directory so a failed run never leaves a half-made data directory.
+    const tmp = `${dataDir}.tmp`
+    await rm(tmp, { recursive: true, force: true })
+    try {
+      let result: { code: number; output: string }
+      try {
+        // The password has to go on the command line here; this argv is never logged,
+        // and errors from the run are replaced so it can't leak through them.
+        result = await this.deps.run(this.deps.binary.exe('mariadb-install-db'), [
+          '--no-defaults',
+          `--datadir=${tmp}`,
+          `--password=${password}`
+        ])
+      } catch {
+        throw new Error(`${SETUP_FAILED}.`)
+      }
+      if (result.code !== 0) throw new Error(`${SETUP_FAILED} (exit code ${result.code}).`)
+      await rename(tmp, dataDir)
+    } finally {
+      await rm(tmp, { recursive: true, force: true }).catch(() => {})
     }
     return password
+  }
+
+  /** Stops a mariadbd left running by an earlier Blockhost that didn't shut down cleanly. */
+  private async reclaimOrphan(password: string): Promise<void> {
+    const { registry, isPortFree, dataDir } = this.deps
+    const saved = registry.port()
+    if (saved !== null && !(await isPortFree(saved))) {
+      try {
+        const conn = await this.connectWithin(saved, password, CONNECT_ATTEMPT_MS)
+        await conn.query('SHUTDOWN').catch(() => {})
+        await conn.end().catch(() => {})
+        const deadline = this.now() + STOP_KILL_MS
+        while (!(await isPortFree(saved)) && this.now() < deadline) {
+          this.checkClosing()
+          await this.sleep(READY_POLL_MS)
+        }
+      } catch (err) {
+        if (err instanceof ClosingError) throw err
+        // Something else owns the port; pickPort moves on.
+      }
+    }
+
+    let names: string[] = []
+    try {
+      names = (await readdir(dataDir)).filter((n) => n.toLowerCase().endsWith('.pid'))
+    } catch {
+      return
+    }
+    for (const name of names) {
+      const file = join(dataDir, name)
+      try {
+        const pid = Number.parseInt((await readFile(file, 'utf8')).trim(), 10)
+        if (Number.isInteger(pid) && pid > 0 && (await this.isMariaDbProcess(pid))) {
+          await this.deps.kill(pid)
+        }
+        await rm(file, { force: true })
+      } catch {
+        // Best effort; a live server will make the start fail with a clear reason.
+      }
+    }
   }
 
   private async pickPort(): Promise<number> {
@@ -250,9 +395,16 @@ export class DbEngine {
 
   private spawnServer(port: number): Running {
     const { dataDir } = this.deps
+    // --no-defaults must come first; it keeps a system-wide my.ini from leaking in.
     const child = this.deps.spawn(
       this.deps.binary.exe('mariadbd'),
-      [`--datadir=${dataDir}`, `--port=${port}`, '--bind-address=127.0.0.1', '--console'],
+      [
+        '--no-defaults',
+        `--datadir=${dataDir}`,
+        `--port=${port}`,
+        '--bind-address=127.0.0.1',
+        '--console'
+      ],
       dataDir
     )
     let onExit: () => void = () => {}
@@ -270,63 +422,125 @@ export class DbEngine {
     child.stdout.on('data', collect)
     child.stderr.on('data', collect)
     let finished = false
-    const finish = (code: number | null, error?: Error): void => {
+    const finish = (error?: Error): void => {
       if (finished) return
       finished = true
       proc.exited = true
       if (error) collect(`\n${error.message}\n`)
       onExit()
-      this.onExit(proc, code)
+      this.onExit(proc)
     }
-    child.on('close', (code) => finish(code))
-    child.on('error', (err) => finish(null, err))
+    child.on('close', () => finish())
+    child.on('error', (err) => finish(err))
     this.proc = proc
     return proc
   }
 
-  private onExit(proc: Running, code: number | null): void {
+  private onExit(proc: Running): void {
     if (this.proc !== proc) return
     this.proc = null
     this.closeConnection()
     // Exits during start or a requested stop are reported by those paths.
     if (proc.stopping || this.current.state !== 'running') return
-    this.setStatus({
-      state: 'stopped',
-      message: `The database engine stopped unexpectedly (exit code ${code ?? 'unknown'})`
-    })
+    this.setStatus({ state: 'error', message: 'The database engine stopped unexpectedly.' })
   }
 
-  private async waitReady(proc: Running, password: string): Promise<AdminConnection> {
+  /** Polls until the engine accepts an admin connection; the probe connection is closed. */
+  private async waitReady(proc: Running, password: string): Promise<void> {
     const deadline = this.now() + READY_TIMEOUT_MS
     for (;;) {
+      this.checkClosing()
       if (proc.exited) {
         throw new Error(reasonFrom(proc.output, 'the engine exited during startup'))
       }
-      try {
-        const conn = await this.deps.connectAdmin(proc.port, password)
-        if (!proc.exited) return conn
-        await conn.end().catch(() => {})
-        continue
-      } catch {
-        // Not accepting connections yet.
+      const budget = Math.min(CONNECT_ATTEMPT_MS, deadline - this.now())
+      if (budget > 0) {
+        const attempt = this.connectWithin(proc.port, password, budget)
+        try {
+          const conn = await this.untilClosing(attempt)
+          await conn.end().catch(() => {})
+          if (!proc.exited) return
+          continue
+        } catch (err) {
+          if (err instanceof ClosingError) {
+            // Close a connection that arrives after we gave up.
+            attempt.then(
+              (c) => void c.end().catch(() => {}),
+              () => {}
+            )
+            throw err
+          }
+          // Not accepting connections yet.
+        }
       }
       if (this.now() >= deadline) throw new Error('it did not accept connections within 30 seconds')
-      await this.sleep(READY_POLL_MS)
+      await this.untilClosing(this.sleep(READY_POLL_MS))
     }
   }
 
-  private async connection(): Promise<AdminConnection> {
-    if (this.conn) return this.conn
+  /** connectAdmin with a time limit; a connection that arrives late is closed. */
+  private connectWithin(port: number, password: string, ms: number): Promise<AdminConnection> {
+    return new Promise((resolve, reject) => {
+      let settled = false
+      const timer = this.setTimer(() => {
+        if (settled) return
+        settled = true
+        reject(new Error('timed out connecting to the database engine'))
+      }, ms)
+      this.deps.connectAdmin(port, password).then(
+        (conn) => {
+          if (settled) {
+            void conn.end().catch(() => {})
+            return
+          }
+          settled = true
+          this.clearTimer(timer)
+          resolve(conn)
+        },
+        (err: unknown) => {
+          if (settled) return
+          settled = true
+          this.clearTimer(timer)
+          reject(err instanceof Error ? err : new Error(String(err)))
+        }
+      )
+    })
+  }
+
+  /** The shared admin connection; concurrent callers share one in-flight connect. */
+  private connection(): Promise<AdminConnection> {
+    if (this.conn) return Promise.resolve(this.conn)
+    if (this.connecting) return this.connecting
+    const proc = this.proc
     const port = this.port()
-    const password = this.deps.registry.rootPassword()
-    if (port === null || !password) {
-      throw new AppError(
-        'DB_START_FAILED',
-        'The database engine could not start: it is not running'
+    const password = this.readRootPassword()
+    if (!proc || port === null || !password) {
+      return Promise.reject(
+        new AppError('DB_START_FAILED', 'The database engine could not start: it is not running')
       )
     }
-    this.conn = await this.deps.connectAdmin(port, password)
-    return this.conn
+    const job = this.connectWithin(port, password, CONNECT_ATTEMPT_MS)
+      .then(async (conn) => {
+        if (this.proc !== proc || proc.exited || proc.stopping) {
+          await conn.end().catch(() => {})
+          throw new AppError('DB_START_FAILED', 'The database engine stopped')
+        }
+        this.conn = conn
+        return conn
+      })
+      .catch((err: unknown) => {
+        throw err instanceof AppError
+          ? err
+          : new AppError(
+              'DB_START_FAILED',
+              this.scrub(`The database engine could not start: ${errorMessage(err)}`)
+            )
+      })
+      .finally(() => {
+        if (this.connecting === job) this.connecting = null
+      })
+    this.connecting = job
+    return job
   }
 
   private closeConnection(): void {
@@ -339,30 +553,45 @@ export class DbEngine {
     const proc = this.proc
     if (!proc || proc.exited) return
     proc.stopping = true
-    try {
-      const password = this.deps.registry.rootPassword()
-      const conn =
-        this.conn ?? (password ? await this.deps.connectAdmin(proc.port, password) : null)
-      this.conn = conn
-      // The server drops the connection as it shuts down, so the reply may be an error.
-      await conn?.query('SHUTDOWN').catch(() => {})
-    } catch {
-      // Could not reach it; the kill below takes over.
-    }
-    if (!(await this.waitExit(proc, STOP_KILL_MS))) await this.killProc()
+    this.setStatus({ state: 'stopping' })
+    // The 10 s kill window starts now; the SHUTDOWN attempt races inside it.
+    const exited = this.waitExit(proc, STOP_KILL_MS)
+    void this.requestShutdown(proc)
+    if (!(await exited)) await this.killProc(proc)
     this.closeConnection()
     if (this.proc === proc) this.proc = null
     this.setStatus({ state: 'stopped' })
   }
 
-  /** Kills the current process tree (if any) and waits briefly for it to exit. */
-  private async killProc(): Promise<void> {
-    const proc = this.proc
+  private async requestShutdown(proc: Running): Promise<void> {
+    try {
+      let conn = this.conn
+      let owned = false
+      if (!conn) {
+        const password = this.readRootPassword()
+        if (!password) return
+        conn = await this.connectWithin(proc.port, password, STOP_KILL_MS)
+        owned = true
+      }
+      // The server drops the connection as it shuts down, so the reply may be an error.
+      await conn.query('SHUTDOWN').catch(() => {})
+      if (owned) await conn.end().catch(() => {})
+    } catch {
+      // Could not reach it; the kill takes over.
+    }
+  }
+
+  /** Kills the process tree and waits up to 10 s for it to exit. */
+  private async killProc(target: Running | null = this.proc): Promise<void> {
+    const proc = target
     if (!proc) return
     proc.stopping = true
     if (!proc.exited && proc.child.pid) {
-      await this.deps.kill(proc.child.pid).catch(() => {})
-      await this.waitExit(proc, STOP_KILL_MS)
+      const pid = proc.child.pid
+      await this.deps.kill(pid).catch(() => {})
+      if (!(await this.waitExit(proc, STOP_KILL_MS))) {
+        console.warn(`[db] mariadbd (pid ${pid}) did not exit within 10 s of being killed`)
+      }
     }
     this.closeConnection()
     if (this.proc === proc) this.proc = null
@@ -383,8 +612,15 @@ export class DbEngine {
     return new Promise((resolve) => this.setTimer(resolve, ms))
   }
 
+  private scrub(message: string): string {
+    let out = message
+    for (const secret of this.secrets) out = out.split(secret).join('***')
+    return out
+  }
+
   private setStatus(s: DbEngineStatus): void {
-    this.current = s
-    this.deps.emit({ ...s })
+    const next = s.message === undefined ? s : { ...s, message: this.scrub(s.message) }
+    this.current = next
+    this.deps.emit({ ...next })
   }
 }

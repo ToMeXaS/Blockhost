@@ -1,12 +1,13 @@
 import { EventEmitter } from 'node:events'
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DbEngineStatus } from '../../shared/types'
 import type { ChildLike } from '../servers/process'
-import { DbEngine, IDLE_STOP_MS, STOP_KILL_MS, type AdminConnection } from './engine'
+import { pathExists } from '../util/fs'
+import { DbEngine, IDLE_STOP_MS, reasonFrom, STOP_KILL_MS, type AdminConnection } from './engine'
 
 class FakeChild extends EventEmitter {
   pid = 777
@@ -31,6 +32,8 @@ const flush = async (): Promise<void> => {
   for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r))
 }
 
+const never = <T>(): Promise<T> => new Promise<T>(() => {})
+
 let base: string
 
 beforeEach(async () => {
@@ -38,6 +41,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   await rm(base, { recursive: true, force: true })
 })
 
@@ -48,6 +52,7 @@ function setup(
     savedPort?: number
     busy?: number[]
     exitOnShutdown?: boolean
+    databases?: number
   } = {}
 ) {
   let clock = 0
@@ -60,8 +65,7 @@ function setup(
   let savedPort: number | null = opts.savedPort ?? null
   const busy = new Set(opts.busy ?? [])
   const queries: string[] = []
-  let connectImpl: (port: number, password: string) => Promise<AdminConnection> = async () => conn
-  const conn: AdminConnection = {
+  const makeConn = (): AdminConnection => ({
     query: vi.fn(async (sql: string) => {
       queries.push(sql)
       if (sql === 'SHUTDOWN' && (opts.exitOnShutdown ?? true)) {
@@ -70,6 +74,12 @@ function setup(
       return []
     }),
     end: vi.fn(async () => {})
+  })
+  const conns: AdminConnection[] = []
+  let connectImpl: (port: number, password: string) => Promise<AdminConnection> = async () => {
+    const c = makeConn()
+    conns.push(c)
+    return c
   }
 
   const binary = {
@@ -89,10 +99,13 @@ function setup(
     port: vi.fn(() => savedPort),
     setPort: vi.fn(async (p: number) => {
       savedPort = p
-    })
+    }),
+    list: vi.fn(() => Array.from({ length: opts.databases ?? 0 }) as never[])
   }
-  const run = vi.fn(async (_exe: string, _args: string[]) => {
-    await mkdir(dataDir, { recursive: true })
+  const datadirArg = (args: string[]): string =>
+    (args.find((a) => a.startsWith('--datadir=')) ?? '').slice('--datadir='.length)
+  const run = vi.fn(async (_exe: string, args: string[]) => {
+    await mkdir(join(datadirArg(args), 'mysql'), { recursive: true })
     return { code: 0, output: '' }
   })
   const spawn = vi.fn((_cmd: string, _args: string[], _cwd: string) => {
@@ -102,16 +115,18 @@ function setup(
   })
   const kill = vi.fn(async (_pid: number) => {})
   const connectAdmin = vi.fn((port: number, password: string) => connectImpl(port, password))
+  const isMariaDbProcess = vi.fn(async (_pid: number) => false)
 
   const engine = new DbEngine({
     binary: binary as never,
-    registry,
+    registry: registry as never,
     dataDir,
     spawn,
     kill,
     run,
     isPortFree: async (p) => !busy.has(p),
     connectAdmin,
+    isMariaDbProcess,
     emit: (s) => void statuses.push(s),
     now: () => clock,
     setTimer: (fn, ms) => {
@@ -149,16 +164,21 @@ function setup(
     spawn,
     kill,
     connectAdmin,
-    conn,
+    isMariaDbProcess,
+    conns,
+    makeConn,
     queries,
+    busy,
     advance,
     setConnect: (fn: typeof connectImpl) => (connectImpl = fn),
     rootPassword: () => rootPassword
   }
 }
 
-describe('DbEngine', () => {
-  it('installs, initialises and starts on first hold', async () => {
+type Failure = { code: string; message: string }
+
+describe('DbEngine start', () => {
+  it('installs, initialises in a side directory and starts on first hold', async () => {
     const t = setup({ installed: false })
     const release = await t.engine.hold('test')
 
@@ -172,17 +192,28 @@ describe('DbEngine', () => {
     const password = t.rootPassword()
     expect(password).toMatch(/^[A-Za-z0-9]{32}$/)
     expect(t.run).toHaveBeenCalledWith('C:/mdb/bin/mariadb-install-db.exe', [
-      `--datadir=${t.dataDir}`,
+      '--no-defaults',
+      `--datadir=${t.dataDir}.tmp`,
       `--password=${password}`
     ])
+    expect(await pathExists(join(t.dataDir, 'mysql'))).toBe(true)
+    expect(await pathExists(`${t.dataDir}.tmp`)).toBe(false)
 
     expect(t.registry.setPort).toHaveBeenCalledWith(3306)
     expect(t.spawn).toHaveBeenCalledWith(
       'C:/mdb/bin/mariadbd.exe',
-      [`--datadir=${t.dataDir}`, '--port=3306', '--bind-address=127.0.0.1', '--console'],
+      [
+        '--no-defaults',
+        `--datadir=${t.dataDir}`,
+        '--port=3306',
+        '--bind-address=127.0.0.1',
+        '--console'
+      ],
       t.dataDir
     )
     expect(t.connectAdmin).toHaveBeenCalledWith(3306, password)
+    // The readiness probe is not kept open.
+    expect(t.conns[0].end).toHaveBeenCalled()
     expect(t.statuses.slice(-2)).toEqual([
       { state: 'starting', port: 3306 },
       { state: 'running', port: 3306 }
@@ -192,11 +223,18 @@ describe('DbEngine', () => {
     release()
   })
 
-  it('never puts the root password in an emitted status', async () => {
-    const t = setup({ installed: false })
-    await t.engine.hold('test')
-    const password = t.rootPassword() as string
-    expect(JSON.stringify(t.statuses)).not.toContain(password)
+  it('removes a stale side directory before initialising', async () => {
+    const t = setup()
+    await mkdir(`${t.dataDir}.tmp`, { recursive: true })
+    await writeFile(join(`${t.dataDir}.tmp`, 'stale.txt'), 'x')
+    t.run.mockImplementationOnce(async (_exe, args) => {
+      const dir = args[1].slice('--datadir='.length)
+      expect(await pathExists(join(dir, 'stale.txt'))).toBe(false)
+      await mkdir(join(dir, 'mysql'), { recursive: true })
+      return { code: 0, output: '' }
+    })
+    await t.engine.hold('a')
+    expect(t.run).toHaveBeenCalledTimes(1)
   })
 
   it('skips initialisation when the data directory exists', async () => {
@@ -208,6 +246,37 @@ describe('DbEngine', () => {
     expect(t.connectAdmin).toHaveBeenCalledWith(3306, 'saved-root')
   })
 
+  it('sets an unreachable data directory aside when no databases are registered', async () => {
+    const t = setup()
+    await mkdir(join(t.dataDir, 'mysql'), { recursive: true })
+    await t.engine.hold('a')
+    expect(t.run).toHaveBeenCalledTimes(1)
+    const siblings = await readdir(join(base, 'mariadb'))
+    expect(siblings.sort()).toEqual(['data', 'data.orphaned-0'])
+    expect(t.engine.status().state).toBe('running')
+  })
+
+  it('refuses with DB_LOCKED when databases exist but the root password is gone', async () => {
+    const t = setup({ databases: 2 })
+    await mkdir(join(t.dataDir, 'mysql'), { recursive: true })
+    const err = (await t.engine.hold('a').catch((e: unknown) => e)) as Failure
+    expect(err.code).toBe('DB_LOCKED')
+    expect(err.message).toBe("Windows couldn't unlock the database passwords.")
+    expect(t.engine.status()).toEqual({ state: 'error', message: err.message })
+    expect(t.run).not.toHaveBeenCalled()
+    expect(await readdir(join(base, 'mariadb'))).toEqual(['data'])
+  })
+
+  it('reports DB_LOCKED when the saved root password cannot be decrypted', async () => {
+    const t = setup({ dataExists: true })
+    await mkdir(t.dataDir, { recursive: true })
+    t.registry.rootPassword.mockImplementation(() => {
+      throw new Error('decrypt failed')
+    })
+    const err = (await t.engine.hold('a').catch((e: unknown) => e)) as Failure
+    expect(err.code).toBe('DB_LOCKED')
+  })
+
   it('reuses the running engine for a second hold', async () => {
     const t = setup()
     const [a, b] = await Promise.all([t.engine.hold('a'), t.engine.hold('b')])
@@ -216,8 +285,212 @@ describe('DbEngine', () => {
     a()
     b()
   })
+})
 
-  it('stops 60 s after the last hold is released', async () => {
+describe('DbEngine initialisation failures', () => {
+  it('cleans up after a non-zero exit and recovers on the next start', async () => {
+    const t = setup()
+    t.run.mockImplementationOnce(async (_exe, args) => {
+      await mkdir(join(args[1].slice('--datadir='.length), 'mysql'), { recursive: true })
+      return { code: 1, output: 'ERROR: could not create database' }
+    })
+    const err = (await t.engine.hold('a').catch((e: unknown) => e)) as Failure
+    expect(err.code).toBe('DB_START_FAILED')
+    expect(err.message).toBe(
+      "The database engine could not start: The database files couldn't be set up (exit code 1)."
+    )
+    expect(await pathExists(t.dataDir)).toBe(false)
+    expect(await pathExists(`${t.dataDir}.tmp`)).toBe(false)
+    expect(t.spawn).not.toHaveBeenCalled()
+
+    await t.engine.hold('b')
+    expect(t.engine.status().state).toBe('running')
+    expect(await pathExists(join(t.dataDir, 'mysql'))).toBe(true)
+  })
+
+  it('never leaks the root password when the setup tool fails to run', async () => {
+    const t = setup()
+    t.run.mockImplementationOnce(async (exe, args) => {
+      await mkdir(args[1].slice('--datadir='.length), { recursive: true })
+      throw new Error(`spawn failed: ${exe} ${args.join(' ')}`)
+    })
+    const err = (await t.engine.hold('a').catch((e: unknown) => e)) as Failure
+    const password = t.rootPassword() as string
+    expect(err.code).toBe('DB_START_FAILED')
+    expect(err.message).toBe(
+      "The database engine could not start: The database files couldn't be set up."
+    )
+    expect(err.message).not.toContain(password)
+    expect(JSON.stringify(t.statuses)).not.toContain(password)
+    expect(await pathExists(`${t.dataDir}.tmp`)).toBe(false)
+    expect(await pathExists(t.dataDir)).toBe(false)
+
+    await t.engine.hold('b')
+    expect(t.engine.status().state).toBe('running')
+  })
+
+  it('scrubs the root password from engine output used as a reason', async () => {
+    const t = setup({ dataExists: true })
+    await mkdir(t.dataDir, { recursive: true })
+    t.setConnect(async () => {
+      throw new Error('ECONNREFUSED')
+    })
+    const caught = t.engine.hold('a').catch((e: unknown) => e)
+    await vi.waitFor(() => expect(t.connectAdmin).toHaveBeenCalled())
+    t.children[0].stderr.write('[ERROR] bad option --password=saved-root\n')
+    await t.advance(0)
+    t.children[0].exit(1)
+    await t.advance(250)
+    const err = (await caught) as Failure
+    expect(err.message).toBe(
+      'The database engine could not start: [ERROR] bad option --password=***'
+    )
+    expect(JSON.stringify(t.statuses)).not.toContain('saved-root')
+  })
+})
+
+describe('DbEngine readiness', () => {
+  it('reports DB_START_FAILED and an error state when the engine exits during startup', async () => {
+    const t = setup()
+    t.setConnect(async () => {
+      throw new Error('ECONNREFUSED')
+    })
+    const caught = t.engine.hold('a').catch((e: unknown) => e)
+    await vi.waitFor(() => expect(t.connectAdmin).toHaveBeenCalled())
+    t.children[0].stderr.write('2026-12-16 [ERROR] Do you already have another server running?\n')
+    t.children[0].stderr.write('2026-12-16 [Note] Aborting, see error log\n')
+    await t.advance(0)
+    t.children[0].exit(1)
+    await t.advance(250)
+
+    const err = (await caught) as Failure
+    expect(err.code).toBe('DB_START_FAILED')
+    expect(err.message).toBe(
+      'The database engine could not start: 2026-12-16 [ERROR] Do you already have another server running?'
+    )
+    expect(t.engine.status()).toEqual({ state: 'error', message: err.message })
+    expect(t.engine.port()).toBeNull()
+  })
+
+  it('gives up after 30 s when connections are refused and kills the engine', async () => {
+    const t = setup()
+    t.setConnect(async () => {
+      throw new Error('ECONNREFUSED')
+    })
+    t.kill.mockImplementation(async () => t.children[0].exit(1))
+    const caught = t.engine.hold('a').catch((e: unknown) => e)
+    await vi.waitFor(() => expect(t.connectAdmin).toHaveBeenCalled())
+    await t.advance(29_000)
+    expect(t.engine.status().state).toBe('starting')
+    await t.advance(1_250)
+    const err = (await caught) as Failure
+    expect(err.code).toBe('DB_START_FAILED')
+    expect(err.message).toContain('within 30 seconds')
+    expect(t.kill).toHaveBeenCalledWith(777)
+  })
+
+  it('bounds each hanging connect attempt and the whole wait', async () => {
+    const t = setup()
+    t.setConnect(() => never())
+    t.kill.mockImplementation(async () => t.children[0].exit(1))
+    const caught = t.engine.hold('a').catch((e: unknown) => e)
+    await vi.waitFor(() => expect(t.connectAdmin).toHaveBeenCalled())
+    await t.advance(3_250)
+    await vi.waitFor(() => expect(t.connectAdmin).toHaveBeenCalledTimes(2))
+    await t.advance(30_000)
+    const err = (await caught) as Failure
+    expect(err.code).toBe('DB_START_FAILED')
+    expect(err.message).toContain('within 30 seconds')
+    expect(t.connectAdmin.mock.calls.length).toBeLessThanOrEqual(11)
+  })
+})
+
+describe('DbEngine ports and leftovers', () => {
+  it('falls back to the next free port and persists it', async () => {
+    const t = setup({ busy: [3306, 3307] })
+    await t.engine.hold('a')
+    expect(t.registry.setPort).toHaveBeenCalledWith(3308)
+    expect(t.engine.port()).toBe(3308)
+  })
+
+  it('keeps a free saved port without rewriting it', async () => {
+    const t = setup({ savedPort: 3310 })
+    await t.engine.hold('a')
+    expect(t.engine.port()).toBe(3310)
+    expect(t.registry.setPort).not.toHaveBeenCalled()
+  })
+
+  it('moves off a saved port held by something that is not our engine', async () => {
+    const t = setup({ savedPort: 3306, busy: [3306] })
+    t.setConnect(async (port) => {
+      if (port === 3306) throw new Error('Access denied')
+      return t.makeConn()
+    })
+    await t.engine.hold('a')
+    expect(t.engine.port()).toBe(3307)
+    expect(t.registry.setPort).toHaveBeenCalledWith(3307)
+  })
+
+  it('shuts down a leftover engine on the saved port and reuses the port', async () => {
+    const t = setup({ dataExists: true, savedPort: 3306, busy: [3306] })
+    await mkdir(t.dataDir, { recursive: true })
+    const orphan = t.makeConn()
+    orphan.query = vi.fn(async (sql: string) => {
+      if (sql === 'SHUTDOWN') setImmediate(() => t.busy.delete(3306))
+      return []
+    })
+    let first = true
+    t.setConnect(async () => {
+      if (first) {
+        first = false
+        return orphan
+      }
+      return t.makeConn()
+    })
+    const pending = t.engine.hold('a')
+    await vi.waitFor(() => expect(orphan.query).toHaveBeenCalledWith('SHUTDOWN'))
+    await t.advance(250)
+    await pending
+    expect(t.connectAdmin.mock.calls[0]).toEqual([3306, 'saved-root'])
+    expect(orphan.end).toHaveBeenCalled()
+    expect(t.engine.port()).toBe(3306)
+    expect(t.registry.setPort).not.toHaveBeenCalled()
+  })
+
+  it('kills a leftover mariadbd named in a pid file', async () => {
+    const t = setup({ dataExists: true })
+    await mkdir(t.dataDir, { recursive: true })
+    await writeFile(join(t.dataDir, 'PC.pid'), '4321\n')
+    t.isMariaDbProcess.mockResolvedValue(true)
+    await t.engine.hold('a')
+    expect(t.isMariaDbProcess).toHaveBeenCalledWith(4321)
+    expect(t.kill).toHaveBeenCalledWith(4321)
+    expect(await pathExists(join(t.dataDir, 'PC.pid'))).toBe(false)
+  })
+
+  it('leaves a reused pid alone', async () => {
+    const t = setup({ dataExists: true })
+    await mkdir(t.dataDir, { recursive: true })
+    await writeFile(join(t.dataDir, 'PC.pid'), '4321')
+    await t.engine.hold('a')
+    expect(t.kill).not.toHaveBeenCalled()
+    expect(await pathExists(join(t.dataDir, 'PC.pid'))).toBe(false)
+  })
+
+  it('fails when no port in 3306..3399 is free', async () => {
+    const all = Array.from({ length: 94 }, (_, i) => 3306 + i)
+    const t = setup({ busy: all })
+    t.setConnect(async () => {
+      throw new Error('nope')
+    })
+    const err = (await t.engine.hold('a').catch((e: unknown) => e)) as Failure
+    expect(err.code).toBe('DB_START_FAILED')
+    expect(t.spawn).not.toHaveBeenCalled()
+  })
+})
+
+describe('DbEngine stopping', () => {
+  it('stops 60 s after the last hold is released, passing through stopping', async () => {
     const t = setup()
     const a = await t.engine.hold('a')
     const b = await t.engine.hold('b')
@@ -231,10 +504,20 @@ describe('DbEngine', () => {
     expect(t.queries).toEqual([])
     await t.advance(1)
     expect(t.queries).toEqual(['SHUTDOWN'])
-    expect(t.engine.status()).toEqual({ state: 'stopped' })
+    expect(t.statuses.slice(-2)).toEqual([{ state: 'stopping' }, { state: 'stopped' }])
     expect(t.engine.port()).toBeNull()
     expect(t.kill).not.toHaveBeenCalled()
-    expect(t.conn.end).toHaveBeenCalled()
+    expect(t.conns.every((c) => (c.end as ReturnType<typeof vi.fn>).mock.calls.length > 0)).toBe(
+      true
+    )
+  })
+
+  it('reports no port while stopping', async () => {
+    const t = setup({ exitOnShutdown: false })
+    ;(await t.engine.hold('a'))()
+    await t.advance(IDLE_STOP_MS)
+    expect(t.engine.status()).toEqual({ state: 'stopping' })
+    expect(t.engine.port()).toBeNull()
   })
 
   it('cancels the idle stop when a hold arrives during the grace', async () => {
@@ -270,109 +553,47 @@ describe('DbEngine', () => {
     release()
   })
 
-  it('reports DB_START_FAILED and an error state when the engine exits during startup', async () => {
+  it('kills 10 s after stopping begins even if connecting for SHUTDOWN hangs', async () => {
     const t = setup()
-    t.setConnect(async () => {
-      throw new Error('ECONNREFUSED')
-    })
-    const pending = t.engine.hold('a')
-    const caught = pending.catch((e: unknown) => e)
-    await vi.waitFor(() => expect(t.connectAdmin).toHaveBeenCalled())
-    t.children[0].stderr.write('2026-12-16 [ERROR] Do you already have another server running?\n')
-    t.children[0].stderr.write('2026-12-16 [Note] Aborting\n')
-    await t.advance(0)
-    t.children[0].exit(1)
-    await t.advance(250)
-
-    const err = (await caught) as { code: string; message: string }
-    expect(err.code).toBe('DB_START_FAILED')
-    expect(err.message).toBe(
-      'The database engine could not start: 2026-12-16 [ERROR] Do you already have another server running?'
-    )
-    expect(t.engine.status()).toEqual({ state: 'error', message: err.message })
-    expect(t.engine.port()).toBeNull()
-  })
-
-  it('gives up after 30 s without a connection and kills the engine', async () => {
-    const t = setup()
-    t.setConnect(async () => {
-      throw new Error('ECONNREFUSED')
-    })
+    await t.engine.hold('a')
+    t.setConnect(() => never())
     t.kill.mockImplementation(async () => t.children[0].exit(1))
-    const caught = t.engine.hold('a').catch((e: unknown) => e)
-    await vi.waitFor(() => expect(t.connectAdmin).toHaveBeenCalled())
-    await t.advance(29_000)
-    expect(t.engine.status().state).toBe('starting')
-    await t.advance(1_250)
-    const err = (await caught) as { code: string; message: string }
-    expect(err.code).toBe('DB_START_FAILED')
-    expect(err.message).toContain('within 30 seconds')
-    expect(t.kill).toHaveBeenCalledWith(777)
-  })
-
-  it('removes a half-made data directory when initialisation fails', async () => {
-    const t = setup()
-    t.run.mockImplementation(async () => {
-      await mkdir(t.dataDir, { recursive: true })
-      return { code: 1, output: 'Some note\nERROR: could not create database\n' }
+    let done = false
+    const pending = t.engine.shutdown().then(() => {
+      done = true
     })
-    const err = (await t.engine.hold('a').catch((e: unknown) => e)) as {
-      code: string
-      message: string
-    }
-    expect(err.code).toBe('DB_START_FAILED')
-    expect(err.message).toBe(
-      'The database engine could not start: ERROR: could not create database'
-    )
-    const { pathExists } = await import('../util/fs')
-    expect(await pathExists(t.dataDir)).toBe(false)
-    expect(t.spawn).not.toHaveBeenCalled()
-  })
-
-  it('falls back to the next free port and persists it', async () => {
-    const t = setup({ busy: [3306, 3307] })
-    await t.engine.hold('a')
-    expect(t.registry.setPort).toHaveBeenCalledWith(3308)
-    expect(t.engine.port()).toBe(3308)
-  })
-
-  it('keeps a free saved port without rewriting it', async () => {
-    const t = setup({ savedPort: 3310 })
-    await t.engine.hold('a')
-    expect(t.engine.port()).toBe(3310)
-    expect(t.registry.setPort).not.toHaveBeenCalled()
-  })
-
-  it('moves off a saved port that is now busy', async () => {
-    const t = setup({ savedPort: 3306, busy: [3306] })
-    await t.engine.hold('a')
-    expect(t.engine.port()).toBe(3307)
-    expect(t.registry.setPort).toHaveBeenCalledWith(3307)
-  })
-
-  it('fails when no port in 3306..3399 is free', async () => {
-    const all = Array.from({ length: 94 }, (_, i) => 3306 + i)
-    const t = setup({ busy: all })
-    const err = (await t.engine.hold('a').catch((e: unknown) => e)) as { code: string }
-    expect(err.code).toBe('DB_START_FAILED')
-    expect(t.spawn).not.toHaveBeenCalled()
+    await t.advance(STOP_KILL_MS - 1)
+    expect(t.kill).not.toHaveBeenCalled()
+    await t.advance(1)
+    await pending
+    expect(done).toBe(true)
+    expect(t.kill).toHaveBeenCalledWith(777)
+    expect(t.engine.status()).toEqual({ state: 'stopped' })
   })
 
   it('shutdown sends SHUTDOWN and kills after 10 s if the engine does not exit', async () => {
     const t = setup({ exitOnShutdown: false })
     await t.engine.hold('a')
-    let done = false
-    const pending = t.engine.shutdown().then(() => {
-      done = true
-    })
+    const pending = t.engine.shutdown()
     await t.advance(STOP_KILL_MS - 1)
     expect(t.queries).toEqual(['SHUTDOWN'])
     expect(t.kill).not.toHaveBeenCalled()
     t.kill.mockImplementation(async () => t.children[0].exit(1))
     await t.advance(1)
     await pending
-    expect(done).toBe(true)
     expect(t.kill).toHaveBeenCalledWith(777)
+    expect(t.engine.status()).toEqual({ state: 'stopped' })
+  })
+
+  it('warns when a killed engine still has not exited after 10 s', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const t = setup({ exitOnShutdown: false })
+    await t.engine.hold('a')
+    const pending = t.engine.shutdown()
+    await t.advance(STOP_KILL_MS * 2)
+    await pending
+    expect(t.kill).toHaveBeenCalledWith(777)
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('777'))
     expect(t.engine.status()).toEqual({ state: 'stopped' })
   })
 
@@ -383,25 +604,63 @@ describe('DbEngine', () => {
     expect(t.statuses).toEqual([])
   })
 
-  it('reports stopped and drops the connection when the engine exits unexpectedly', async () => {
+  it('shutdown abandons a start that is still downloading', async () => {
+    const t = setup({ installed: false })
+    t.binary.ensure.mockImplementation(() => never())
+    const caught = t.engine.hold('a').catch((e: unknown) => e)
+    await vi.waitFor(() => expect(t.binary.ensure).toHaveBeenCalled())
+    await t.engine.shutdown()
+    const err = (await caught) as Failure
+    expect(err).toMatchObject({ code: 'DB_START_FAILED', message: 'Blockhost is closing.' })
+    expect(t.spawn).not.toHaveBeenCalled()
+    expect(t.engine.status()).toEqual({ state: 'stopped' })
+  })
+
+  it('shutdown abandons a start that is waiting for readiness', async () => {
+    const t = setup()
+    t.setConnect(() => never())
+    t.kill.mockImplementation(async () => t.children[0].exit(1))
+    const caught = t.engine.hold('a').catch((e: unknown) => e)
+    await vi.waitFor(() => expect(t.connectAdmin).toHaveBeenCalled())
+    const stopped = t.engine.shutdown()
+    await t.advance(0)
+    const err = (await caught) as Failure
+    expect(err).toMatchObject({ code: 'DB_START_FAILED', message: 'Blockhost is closing.' })
+    await stopped
+    expect(t.kill).toHaveBeenCalledWith(777)
+  })
+
+  it('refuses new holds after shutdown', async () => {
+    const t = setup()
+    await t.engine.shutdown()
+    const err = (await t.engine.hold('a').catch((e: unknown) => e)) as Failure
+    expect(err).toMatchObject({ code: 'DB_START_FAILED', message: 'Blockhost is closing.' })
+    expect(t.spawn).not.toHaveBeenCalled()
+  })
+
+  it('reports an error and drops the connection when the engine exits unexpectedly', async () => {
     const t = setup()
     const release = await t.engine.hold('a')
+    await t.engine.admin(async (c) => c.query('SELECT 1'))
+    const adminConn = t.conns[1]
     t.children[0].exit(3)
     await t.advance(0)
     expect(t.engine.status()).toEqual({
-      state: 'stopped',
-      message: 'The database engine stopped unexpectedly (exit code 3)'
+      state: 'error',
+      message: 'The database engine stopped unexpectedly.'
     })
     expect(t.engine.port()).toBeNull()
-    expect(t.conn.end).toHaveBeenCalled()
+    expect(adminConn.end).toHaveBeenCalled()
 
     // The next use starts it again.
     await t.engine.admin(async (c) => c.query('SELECT 1'))
     expect(t.spawn).toHaveBeenCalledTimes(2)
     release()
   })
+})
 
-  it('admin holds the engine while the callback runs', async () => {
+describe('DbEngine admin', () => {
+  it('holds the engine while the callback runs', async () => {
     const t = setup()
     const result = await t.engine.admin(async (c) => {
       await c.query('SELECT 1')
@@ -414,8 +673,36 @@ describe('DbEngine', () => {
     expect(t.engine.status().state).toBe('stopped')
   })
 
+  it('shares one in-flight connect between concurrent calls', async () => {
+    const t = setup()
+    await t.engine.hold('keep')
+    const before = t.connectAdmin.mock.calls.length
+    await Promise.all([
+      t.engine.admin(async (c) => c.query('SELECT 1')),
+      t.engine.admin(async (c) => c.query('SELECT 2')),
+      t.engine.admin(async (c) => c.query('SELECT 3'))
+    ])
+    expect(t.connectAdmin.mock.calls.length - before).toBe(1)
+    await t.engine.admin(async (c) => c.query('SELECT 4'))
+    expect(t.connectAdmin.mock.calls.length - before).toBe(1)
+  })
+})
+
+describe('DbEngine misc', () => {
   it('refresh reports not-installed until the binary exists', async () => {
     const t = setup({ installed: false })
     expect(await t.engine.refresh()).toEqual({ state: 'not-installed' })
+  })
+
+  it('reasonFrom prefers [ERROR] lines over other error mentions', () => {
+    const out = [
+      '[Note] InnoDB: error log is enabled',
+      '[ERROR] Can not bind',
+      '[Note] Plugin errors: none'
+    ].join('\n')
+    expect(reasonFrom(out, 'x')).toBe('[ERROR] Can not bind')
+    expect(reasonFrom('a\nSome error here\nlast', 'x')).toBe('Some error here')
+    expect(reasonFrom('a\nlast', 'x')).toBe('last')
+    expect(reasonFrom('', 'fallback')).toBe('fallback')
   })
 })

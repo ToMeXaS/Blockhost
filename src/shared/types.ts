@@ -589,7 +589,7 @@ export interface DatabaseInfo {
 }
 
 export type DbEngineState =
-  'not-installed' | 'installing' | 'stopped' | 'starting' | 'running' | 'error'
+  'not-installed' | 'installing' | 'stopped' | 'starting' | 'running' | 'stopping' | 'error'
 
 export interface DbEngineStatus {
   state: DbEngineState
