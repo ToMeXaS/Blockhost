@@ -255,10 +255,15 @@ export function Table({ children }: { children: ReactNode }) {
   )
 }
 
-export function Th({ className = '', ...props }: ThHTMLAttributes<HTMLTableCellElement>) {
+/** `plain` keeps the header text as written (for names such as database columns). */
+export function Th({
+  className = '',
+  plain = false,
+  ...props
+}: ThHTMLAttributes<HTMLTableCellElement> & { plain?: boolean }) {
   return (
     <th
-      className={`border-b border-border-soft bg-sidebar px-3 py-2 text-left text-xs font-medium uppercase tracking-wide text-muted ${className}`}
+      className={`border-b border-border-soft bg-sidebar px-3 py-2 text-left text-xs font-medium text-muted ${plain ? 'font-mono' : 'uppercase tracking-wide'} ${className}`}
       {...props}
     />
   )

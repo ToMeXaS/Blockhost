@@ -3,7 +3,6 @@ import type { DatabaseInfo, DbEngineStatus, ServerView } from '../../../../share
 import { DatabaseCard } from '../../components/DatabaseCard'
 import { DbTablesView } from '../../components/DbTablesView'
 import { Button, Card, ErrorText, Field, inputClass, Notice } from '../../components/ui'
-import { useDbStatus } from '../../hooks/useDbStatus'
 import { api, errorMessage } from '../../lib/api'
 
 /** Same rule the main process applies to the name the user picks. */
@@ -98,8 +97,18 @@ function CreateForm({
   )
 }
 
-export function DatabasesSection({ server }: { server: ServerView }) {
-  const { status, refresh } = useDbStatus()
+export function DatabasesSection({
+  server,
+  status,
+  refreshStatus,
+  onCountChanged
+}: {
+  server: ServerView
+  /** The engine status, from the page's single `useDbStatus`. */
+  status: DbEngineStatus | null
+  refreshStatus: () => Promise<void>
+  onCountChanged: (count: number) => void
+}) {
   const [list, setList] = useState<DatabaseInfo[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
@@ -107,12 +116,14 @@ export function DatabasesSection({ server }: { server: ServerView }) {
 
   const load = useCallback(async () => {
     try {
-      setList(await api.dbList(server.id))
+      const next = await api.dbList(server.id)
+      setList(next)
       setError(null)
+      onCountChanged(next.length)
     } catch (err) {
       setError(errorMessage(err))
     }
-  }, [server.id])
+  }, [server.id, onCountChanged])
 
   useEffect(() => {
     setList(null)
@@ -122,7 +133,7 @@ export function DatabasesSection({ server }: { server: ServerView }) {
   }, [load])
 
   const tryAgain = () => {
-    void refresh()
+    void refreshStatus()
     void load()
   }
 
@@ -149,7 +160,14 @@ export function DatabasesSection({ server }: { server: ServerView }) {
           </div>
         </Notice>
       )}
-      {error && <ErrorText>{error}</ErrorText>}
+      {error && (
+        <div className="space-y-2">
+          <ErrorText>{error}</ErrorText>
+          <Button size="sm" onClick={() => void load()}>
+            Try again
+          </Button>
+        </div>
+      )}
 
       {list === null ? (
         !error && <p className="text-sm text-faint">Loading…</p>

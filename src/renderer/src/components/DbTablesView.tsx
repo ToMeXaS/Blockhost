@@ -10,6 +10,7 @@ const count = (n: number) => n.toLocaleString('en-US')
 
 function RowsViewer({ database, table }: { database: DatabaseInfo; table: string }) {
   const [offset, setOffset] = useState(0)
+  const [attempt, setAttempt] = useState(0)
   const [page, setPage] = useState<DbRowsPage | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -21,22 +22,38 @@ function RowsViewer({ database, table }: { database: DatabaseInfo; table: string
     api
       .dbRows(database.id, table, offset)
       .then((p) => {
-        if (alive) setPage(p)
+        if (!alive) return
+        // Rows were deleted since the last page: jump to the last page that still exists.
+        const lastPage = Math.floor((p.total - 1) / PAGE_SIZE) * PAGE_SIZE
+        if (p.rows.length === 0 && p.total > 0 && offset > lastPage) {
+          setOffset(lastPage)
+          return
+        }
+        setPage(p)
+        setLoading(false)
       })
       .catch((err) => {
-        if (alive) setError(errorMessage(err))
-      })
-      .finally(() => {
-        if (alive) setLoading(false)
+        if (!alive) return
+        // The last page stays on screen under the error.
+        setError(errorMessage(err))
+        setLoading(false)
       })
     return () => {
       alive = false
     }
-  }, [database.id, table, offset])
+  }, [database.id, table, offset, attempt])
 
-  if (error) return <ErrorText>{error}</ErrorText>
-  if (!page) return <p className="text-sm text-faint">Loading…</p>
-  if (page.total === 0 && page.rows.length === 0) {
+  const errorBlock = error && (
+    <div className="space-y-2">
+      <ErrorText>{error}</ErrorText>
+      <Button size="sm" disabled={loading} onClick={() => setAttempt((a) => a + 1)}>
+        Try again
+      </Button>
+    </div>
+  )
+
+  if (!page) return errorBlock || <p className="text-sm text-faint">Loading…</p>
+  if (page.total === 0 && page.rows.length === 0 && !error) {
     return <p className="text-sm text-faint">This table is empty.</p>
   }
 
@@ -45,11 +62,12 @@ function RowsViewer({ database, table }: { database: DatabaseInfo; table: string
 
   return (
     <div className="space-y-3">
+      {errorBlock}
       <Table>
         <thead>
           <tr>
             {page.columns.map((c) => (
-              <Th key={c} className="font-mono normal-case tracking-normal">
+              <Th key={c} plain>
                 {c}
               </Th>
             ))}
@@ -73,20 +91,22 @@ function RowsViewer({ database, table }: { database: DatabaseInfo; table: string
       </Table>
       <div className="flex items-center justify-between gap-3">
         <span className="text-[13px] text-muted">
-          Rows {count(first)}–{count(last)} of {count(page.total)}
+          {page.rows.length > 0
+            ? `Rows ${count(first)}–${count(last)} of ${count(page.total)}`
+            : 'No rows'}
         </span>
         <div className="flex gap-2">
           <Button
             size="sm"
-            disabled={loading || page.offset === 0}
-            onClick={() => setOffset(Math.max(0, page.offset - PAGE_SIZE))}
+            disabled={loading || offset === 0}
+            onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
           >
             Previous
           </Button>
           <Button
             size="sm"
-            disabled={loading || last >= page.total}
-            onClick={() => setOffset(page.offset + PAGE_SIZE)}
+            disabled={loading || offset + PAGE_SIZE >= page.total}
+            onClick={() => setOffset(offset + PAGE_SIZE)}
           >
             Next
           </Button>
@@ -154,8 +174,10 @@ export function DbTablesView({ database, onBack }: { database: DatabaseInfo; onB
                 {tables.map((t) => (
                   <tr
                     key={t.name}
+                    role="button"
                     tabIndex={0}
-                    className={`${trClass} cursor-pointer`}
+                    aria-label={`Open table ${t.name}`}
+                    className={`${trClass} cursor-pointer outline-none focus-visible:bg-panel-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent`}
                     onClick={() => setSelected(t.name)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
@@ -165,7 +187,9 @@ export function DbTablesView({ database, onBack }: { database: DatabaseInfo; onB
                     }}
                   >
                     <Td className="font-mono text-text">{t.name}</Td>
-                    <Td className="text-right font-mono">{count(t.rows)}</Td>
+                    <Td className="text-right font-mono" title="Approximate count">
+                      ~{count(t.rows)}
+                    </Td>
                     <Td className="text-right font-mono">{formatBytes(t.bytes)}</Td>
                   </tr>
                 ))}

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { DatabaseInfo, DbConnectionInfo, DbEngineStatus } from '../../../shared/types'
 import { useCopy } from '../hooks/useCopy'
 import { api, errorMessage } from '../lib/api'
@@ -55,7 +55,10 @@ export function DatabaseCard({
   const [password, setPassword] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState<'reset' | 'delete' | null>(null)
-  const [copied, setCopied] = useState<string | null>(null)
+  const { copied: justCopied, copy: copyText } = useCopy()
+  const [copiedKey, setCopiedKey] = useState<string | null>(null)
+  /** Bumped by Hide and Reset, so a reveal that resolves afterwards is ignored. */
+  const revealToken = useRef(0)
 
   // The port is only known once the engine has started, so re-read it when the engine changes.
   useEffect(() => {
@@ -63,7 +66,9 @@ export function DatabaseCard({
     api
       .dbConnection(database.id)
       .then((c) => {
-        if (alive) setConn(c)
+        if (!alive) return
+        setConn(c)
+        setError(null)
       })
       .catch((err) => {
         if (alive) setError(errorMessage(err))
@@ -74,27 +79,32 @@ export function DatabaseCard({
   }, [database.id, engine?.state, engine?.port])
 
   function copy(key: string, text: string) {
-    navigator.clipboard
-      .writeText(text)
-      .then(() => {
-        setCopied(key)
-        setTimeout(() => setCopied((current) => (current === key ? null : current)), 1500)
-      })
-      .catch(() => {})
+    setCopiedKey(key)
+    copyText(text)
   }
 
+  const isCopied = (key: string) => justCopied && copiedKey === key
+
   const copyProps = (key: string, text: string) => ({
-    copied: copied === key,
+    copied: isCopied(key),
     onCopy: () => copy(key, text)
   })
 
+  /** The password, or null when it failed or was overtaken by Hide or Reset. */
   async function revealPassword(): Promise<string | null> {
+    const token = ++revealToken.current
     try {
-      return await api.dbRevealPassword(database.id)
+      const p = await api.dbRevealPassword(database.id)
+      return token === revealToken.current ? p : null
     } catch (err) {
-      toast.error(errorMessage(err))
+      if (token === revealToken.current) toast.error(errorMessage(err))
       return null
     }
+  }
+
+  function hide() {
+    revealToken.current++
+    setPassword(null)
   }
 
   async function show() {
@@ -121,8 +131,9 @@ export function DatabaseCard({
 
   const resetPassword = () =>
     run(async () => {
+      hide()
       await api.dbResetPassword(database.id)
-      setPassword(null)
+      hide()
       toast.success(`Password for ${database.name} reset. Update your plugin configs.`)
     })
 
@@ -209,14 +220,17 @@ mysql-password: ${passwordText}`
               value={password ?? MASK}
               display={password === null ? MASK : undefined}
               copyLabel="Copy password"
-              copied={copied === 'password'}
+              copied={isCopied('password')}
               onCopy={() => void copyPassword()}
               extra={
                 <Button
                   variant="ghost"
                   size="sm"
                   className="h-7 px-2"
-                  onClick={() => (password === null ? void show() : setPassword(null))}
+                  disabled={busy}
+                  aria-pressed={password !== null}
+                  aria-label={password === null ? 'Show password' : 'Hide password'}
+                  onClick={() => (password === null ? void show() : hide())}
                 >
                   {password === null ? 'Show' : 'Hide'}
                 </Button>

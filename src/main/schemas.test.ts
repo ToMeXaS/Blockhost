@@ -258,11 +258,24 @@ describe('database schemas', () => {
     }
   })
 
-  it('accepts table names of up to 64 word characters or dollar signs', () => {
-    for (const ok of ['users', 'lp_$perm', 'A1', 'a'.repeat(64)]) {
-      expect(dbTableSchema.safeParse(ok).success).toBe(true)
+  it('accepts any table name of 1 to 64 characters without control characters', () => {
+    const ok = [
+      'users',
+      'lp_$perm',
+      'A1',
+      'a'.repeat(64),
+      'a b',
+      'a`b',
+      'a.b',
+      'a-b',
+      'a?',
+      'ä',
+      '表'
+    ]
+    for (const name of [...ok, '😀'.repeat(64)]) {
+      expect(dbTableSchema.safeParse(name).success).toBe(true)
     }
-    for (const bad of ['', 'a'.repeat(65), 'a b', 'a`b', 'a.b', 'a-b', 'a?']) {
+    for (const bad of ['', 'a'.repeat(65), 'a\nb', 'a\u0000b', 'a\tb', 'a\u007fb']) {
       expect(dbTableSchema.safeParse(bad).success).toBe(false)
     }
   })

@@ -206,5 +206,8 @@ export const dbIdSchema = z.uuid()
 export const dbSuffixSchema = z
   .string()
   .regex(/^[A-Za-z0-9 _-]{1,24}$/, 'Use 1 to 24 letters, numbers, spaces, hyphens or underscores')
-export const dbTableSchema = z.string().regex(/^[A-Za-z0-9_$]{1,64}$/, 'Not a table name')
+/** Any 1–64 character name without control characters; the service checks it exists and quotes it. */
+export const dbTableSchema = z
+  .string()
+  .regex(/^[^\u0000-\u001f\u007f]{1,64}$/u, 'Not a table name')
 export const dbOffsetSchema = z.number().int().min(0).max(10_000_000)

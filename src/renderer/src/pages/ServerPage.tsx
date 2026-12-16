@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { SERVER_TYPE_LABELS, type ServerView } from '../../../shared/types'
 import { useStopConfirm } from '../components/ConfirmDialog'
 import { ConsolePanel } from '../components/ConsolePanel'
@@ -84,9 +84,9 @@ export function ServerPage(props: Props) {
   const [error, setError] = useState<string | null>(null)
   const [missingJava, setMissingJava] = useState<number | null>(null)
   const [showKill, setShowKill] = useState(false)
-  const [startClicked, setStartClicked] = useState(false)
   const [hasDatabases, setHasDatabases] = useState(false)
-  const { status: dbStatus } = useDbStatus()
+  const { status: dbStatus, refresh: refreshDbStatus } = useDbStatus()
+  const onDbCountChanged = useCallback((count: number) => setHasDatabases(count > 0), [])
   const { maxPlayers, reload: reloadMaxPlayers } = useMaxPlayers(
     server.id,
     server.status === 'running'
@@ -106,7 +106,10 @@ export function ServerPage(props: Props) {
     return () => clearTimeout(timer)
   }, [server.status])
 
-  // Re-read on every section change, so databases created on the Databases page count.
+  // Another server's answer must not linger while this one's is loading.
+  useEffect(() => setHasDatabases(false), [server.id])
+
+  // Re-read on every section change too, in case databases changed elsewhere.
   useEffect(() => {
     let alive = true
     api
@@ -152,11 +155,10 @@ export function ServerPage(props: Props) {
   const ready = server.installState === 'ready'
   const up = server.status === 'starting' || server.status === 'running'
   const address = serverAddress(server)
-  // A start waits for the database engine before the server itself starts.
+  // Any start (button, auto-restart, start on launch) waits for the database engine first.
   const waitingForDb =
-    startClicked &&
     hasDatabases &&
-    server.status !== 'starting' &&
+    (server.status === 'stopped' || server.status === 'crashed') &&
     (dbStatus?.state === 'installing' || dbStatus?.state === 'starting')
   /** Sections that size themselves to the window instead of scrolling the page. */
   const fills = ready && section === 'console'
@@ -240,16 +242,7 @@ export function ServerPage(props: Props) {
                 <Button
                   variant="primary"
                   disabled={busy}
-                  onClick={() =>
-                    void run(async () => {
-                      setStartClicked(true)
-                      try {
-                        await api.start(server.id)
-                      } finally {
-                        setStartClicked(false)
-                      }
-                    })
-                  }
+                  onClick={() => void run(() => api.start(server.id))}
                 >
                   <PowerIcon className="h-4 w-4" />
                   Start server
@@ -417,7 +410,14 @@ export function ServerPage(props: Props) {
                 />
               )}
               {section === 'backups' && <BackupsSection server={server} onChanged={changed} />}
-              {section === 'databases' && <DatabasesSection server={server} />}
+              {section === 'databases' && (
+                <DatabasesSection
+                  server={server}
+                  status={dbStatus}
+                  refreshStatus={refreshDbStatus}
+                  onCountChanged={onDbCountChanged}
+                />
+              )}
               {section === 'connect' && <ConnectSection server={server} onChanged={changed} />}
             </>
           )}
