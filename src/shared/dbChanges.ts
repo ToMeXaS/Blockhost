@@ -77,38 +77,59 @@ export function previewSql(statements: DbStatement[]): string {
     .join('\n')
 }
 
-/** Drops leading whitespace and comments; keeps `/*!` executable comments (they run). */
-function stripLeading(sql: string): string {
-  let s = sql
-  for (;;) {
-    const t = s.replace(/^\s+/, '')
-    if (t.startsWith('--') || t.startsWith('#')) {
-      const nl = t.indexOf('\n')
-      s = nl === -1 ? '' : t.slice(nl + 1)
-    } else if (t.startsWith('/*') && !t.startsWith('/*!')) {
-      const end = t.indexOf('*/')
-      s = end === -1 ? '' : t.slice(end + 2)
-    } else return t
+// Comments removed and whitespace collapsed, for looking at what a statement starts with.
+// Executable comments (`/*! … */`, `/*!50000 … */`, MariaDB's `/*M!100100 … */`) run, so they
+// are unwrapped to their content rather than removed. One linear pass: no regex backtracking.
+function normalizeSql(sql: string): string {
+  const n = sql.length
+  let out = ''
+  let i = 0
+  while (i < n) {
+    const ch = sql[i]
+    if (ch === '/' && sql[i + 1] === '*') {
+      const found = sql.indexOf('*/', i + 2)
+      const end = found === -1 ? n : found
+      let j = i + 2
+      if (sql[j] === 'M' && sql[j + 1] === '!') j += 2
+      else if (sql[j] === '!') j += 1
+      else j = -1
+      if (j !== -1) {
+        while (j < end && sql[j] >= '0' && sql[j] <= '9') j++
+        out += ` ${sql.slice(j, end)} `
+      } else out += ' '
+      i = end + 2
+    } else if (ch === '#' || (ch === '-' && sql[i + 1] === '-')) {
+      const nl = sql.indexOf('\n', i)
+      out += ' '
+      i = nl === -1 ? n : nl + 1
+    } else {
+      out += ch
+      i++
+    }
   }
+  return out.replace(/\s+/g, ' ').trim()
 }
 
 const READ_WORDS = new Set(['select', 'show', 'describe', 'desc', 'explain', 'with', 'help'])
 
 /** A convenience guard for the console's confirm step — not a security boundary. */
 export function classifySql(sql: string): 'read' | 'write' {
-  const s = stripLeading(sql).replace(/^\(+\s*/, '')
+  const s = normalizeSql(sql).replace(/^\(+\s*/, '')
   const word = /^[A-Za-z]+/.exec(s)?.[0]?.toLowerCase()
   return word && READ_WORDS.has(word) ? 'read' : 'write'
 }
 
 export function refusedReason(sql: string): string | null {
-  return /^(drop|create)\s+(database|schema)\b/i.test(stripLeading(sql))
+  return /^(drop|create(\s+or\s+replace)?)\s+(database|schema)\b/i.test(normalizeSql(sql))
     ? 'Use Delete on the database card instead.'
     : null
 }
 
+/** A backwards scan: a regex like /[\s;]+$/ is quadratic on long inner whitespace runs. */
 export function stripTrailingSemicolons(sql: string): string {
-  return sql.replace(/[\s;]+$/, '').trim()
+  let end = sql.length
+  while (end > 0 && (sql[end - 1] === ';' || /\s/.test(sql[end - 1]))) end--
+  return sql.slice(0, end).trim()
 }
 
 export function escapeLike(term: string): string {

@@ -101,19 +101,43 @@ describe('classifySql', () => {
 })
 
 describe('refusedReason', () => {
-  it.each(['DROP DATABASE x', 'drop schema x', '/* c */ CREATE DATABASE y', 'create  schema y'])(
-    'refuses %s',
-    (sql) => expect(refusedReason(sql)).toBe('Use Delete on the database card instead.')
+  it.each([
+    'DROP DATABASE x',
+    'drop schema x',
+    '/* c */ CREATE DATABASE y',
+    'create  schema y',
+    'DROP /*c*/ DATABASE x',
+    '/*!DROP DATABASE x*/',
+    '/*!50000 DROP DATABASE x */',
+    '/*M!100100 DROP DATABASE x */',
+    'CREATE OR REPLACE DATABASE x',
+    'create or replace schema x',
+    'DROP DATABASE IF EXISTS x',
+    '-- note\nDROP\n\tDATABASE x',
+    '# note\ndrop # more\n schema x'
+  ])('refuses %s', (sql) =>
+    expect(refusedReason(sql)).toBe('Use Delete on the database card instead.')
   )
   it('allows other statements', () => {
     expect(refusedReason('DROP TABLE t')).toBeNull()
     expect(refusedReason('SELECT 1')).toBeNull()
+    expect(refusedReason('/* DROP DATABASE x */ SELECT 1')).toBeNull()
+    expect(refusedReason('-- DROP DATABASE x\nSELECT 1')).toBeNull()
+    expect(refusedReason('CREATE TABLE schema_x (a INT)')).toBeNull()
   })
 })
 
 describe('stripTrailingSemicolons / escapeLike', () => {
   it('strips trailing semicolons and whitespace', () => {
     expect(stripTrailingSemicolons('SELECT 1 ; ;\n')).toBe('SELECT 1')
+    expect(stripTrailingSemicolons('  ;\t; ')).toBe('')
+    expect(stripTrailingSemicolons('  SELECT 1')).toBe('SELECT 1')
+  })
+  it('stays fast on a long run of inner whitespace', () => {
+    const sql = 'a' + ' '.repeat(99_998) + 'b'
+    const started = performance.now()
+    expect(stripTrailingSemicolons(sql)).toBe(sql)
+    expect(performance.now() - started).toBeLessThan(200)
   })
   it('escapes LIKE wildcards', () => {
     expect(escapeLike('50%_a\\b')).toBe('50\\%\\_a\\\\b')
