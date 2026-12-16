@@ -215,3 +215,22 @@ export const dbRowsQuerySchema = z.object({
   sort: z.object({ column: dbColumnSchema, dir: z.enum(['asc', 'desc']) }).optional(),
   search: z.object({ term: z.string().max(200), column: dbColumnSchema.optional() }).optional()
 })
+
+const dbValueSchema = z.string().max(1_048_576).nullable()
+const dbValuesSchema = z
+  .record(dbColumnSchema, dbValueSchema)
+  .refine((r) => Object.keys(r).length > 0, 'Empty')
+export const dbKeySchema = z
+  .record(dbColumnSchema, z.string().max(1_048_576))
+  .refine((r) => Object.keys(r).length > 0, 'Empty')
+export const dbChangesSchema = z
+  .array(
+    z.discriminatedUnion('op', [
+      z.object({ op: z.literal('update'), key: dbKeySchema, values: dbValuesSchema }),
+      z.object({ op: z.literal('insert'), values: z.record(dbColumnSchema, dbValueSchema) }),
+      z.object({ op: z.literal('delete'), key: dbKeySchema })
+    ])
+  )
+  .min(1)
+  .max(1000)
+export const dbSqlSchema = z.string().max(100_000)

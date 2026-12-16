@@ -84,6 +84,101 @@ describe('MariaDB end to end (real download)', () => {
     })
   }
 
+  it('browses, edits and queries as the database user', async () => {
+    const db = await databases.create(SERVER.id, 'browser')
+    const other = await databases.create(SERVER.id, 'other')
+    const release = await engine.hold('test')
+    try {
+      await browser.query(
+        db.id,
+        'CREATE TABLE p (id INT PRIMARY KEY AUTO_INCREMENT, name VARCHAR(32) NOT NULL, n INT)'
+      )
+      await browser.query(
+        db.id,
+        "INSERT INTO p (name, n) VALUES ('Steve', 1), ('Alex', 2), ('Notch', 3)"
+      )
+      await browser.query(db.id, 'CREATE TABLE nokey (a INT)')
+
+      const sorted = await browser.rows(db.id, 'p', {
+        offset: 0,
+        limit: 25,
+        sort: { column: 'name', dir: 'asc' }
+      })
+      expect(sorted.rows.map((r) => r[1].v)).toEqual(['Alex', 'Notch', 'Steve'])
+      const found = await browser.rows(db.id, 'p', { offset: 0, limit: 25, search: { term: 'tc' } })
+      expect(found.total).toBe(1)
+      expect((await browser.rows(db.id, 'nokey', { offset: 0, limit: 25 })).keyColumns).toBeNull()
+
+      // Same value still counts as one affected row (FOUND_ROWS).
+      expect(
+        await browser.apply(db.id, 'p', [
+          { op: 'update', key: { id: '1' }, values: { name: 'Steve' } },
+          { op: 'update', key: { id: '2' }, values: { n: null } },
+          { op: 'insert', values: { name: 'Herobrine' } },
+          { op: 'delete', key: { id: '3' } }
+        ])
+      ).toEqual({ applied: 4 })
+      const after = await browser.rows(db.id, 'p', { offset: 0, limit: 25 })
+      expect(after.rows.map((r) => r.map((c) => c.v))).toEqual([
+        ['1', 'Steve', '1'],
+        ['2', 'Alex', null],
+        ['4', 'Herobrine', null]
+      ])
+
+      // A bad value rolls back everything.
+      await expect(
+        browser.apply(db.id, 'p', [
+          { op: 'update', key: { id: '1' }, values: { name: 'Changed' } },
+          { op: 'update', key: { id: '2' }, values: { n: 'not a number' } }
+        ])
+      ).rejects.toMatchObject({ code: 'DB_QUERY' })
+      expect((await browser.rows(db.id, 'p', { offset: 0, limit: 25 })).rows[0][1].v).toBe('Steve')
+      await expect(
+        browser.apply(db.id, 'p', [{ op: 'delete', key: { id: '99' } }])
+      ).rejects.toMatchObject({ code: 'DB_CONFLICT' })
+
+      expect(await browser.cell(db.id, 'p', { id: '4' }, 'name')).toBe('Herobrine')
+      const s = await browser.structure(db.id, 'p')
+      expect(s.indexes[0]).toEqual({ name: 'PRIMARY', columns: ['id'], unique: true })
+
+      expect(await browser.query(db.id, 'SELECT name FROM p ORDER BY id')).toMatchObject({
+        kind: 'rows',
+        columns: ['name'],
+        truncated: false
+      })
+      expect(await browser.query(db.id, "UPDATE p SET n = 5 WHERE name = 'Alex'")).toMatchObject({
+        kind: 'ok',
+        affected: 1
+      })
+      await expect(browser.query(db.id, `SELECT * FROM \`${other.name}\`.x`)).rejects.toMatchObject(
+        { code: 'DB_QUERY' }
+      )
+      await expect(browser.query(db.id, 'SELECT * FROM mysql.user')).rejects.toMatchObject({
+        code: 'DB_QUERY'
+      })
+
+      // sql_select_limit (set by query) must not truncate writes.
+      await browser.query(db.id, 'CREATE TABLE big (n INT)')
+      await browser.query(db.id, 'CREATE TABLE big2 (n INT)')
+      await browser.query(db.id, 'INSERT INTO big (n) SELECT seq FROM seq_1_to_1500')
+      expect(await browser.query(db.id, 'INSERT INTO big2 (n) SELECT n FROM big')).toMatchObject({
+        kind: 'ok',
+        affected: 1500
+      })
+      const big = await browser.query(db.id, 'SELECT n FROM big2')
+      expect(big).toMatchObject({ kind: 'rows', truncated: true })
+      expect(big.kind === 'rows' && big.rows).toHaveLength(1000)
+
+      await expect(browser.query(db.id, 'SELECT SLEEP(31)')).rejects.toMatchObject({
+        code: 'DB_TIMEOUT'
+      })
+    } finally {
+      release()
+    }
+    await databases.remove(db.id)
+    await databases.remove(other.id)
+  }, 120_000)
+
   it('creates, browses, backs up, restores, re-keys and removes a database', async () => {
     const db = await databases.create(SERVER.id, 'luckperms')
     expect(db.name).toBe('survival_luckperms')

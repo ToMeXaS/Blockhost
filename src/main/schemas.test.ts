@@ -6,8 +6,10 @@ import {
   contentFileSchema,
   contentRefSchema,
   contentSearchSchema,
+  dbChangesSchema,
   dbIdSchema,
   dbRowsQuerySchema,
+  dbSqlSchema,
   dbSuffixSchema,
   dbTableSchema,
   versionIdSchema,
@@ -287,5 +289,23 @@ describe('database schemas', () => {
       dbRowsQuerySchema.safeParse({ offset: 0, limit: 50, search: { term: 'a'.repeat(201) } })
         .success
     ).toBe(false)
+  })
+
+  it('validates db change lists', () => {
+    const upd = { op: 'update', key: { id: '1' }, values: { name: 'x', n: null } }
+    const ins = { op: 'insert', values: { name: 'y' } }
+    const del = { op: 'delete', key: { id: '2' } }
+    expect(dbChangesSchema.safeParse([upd, ins, del]).success).toBe(true)
+    expect(dbChangesSchema.safeParse([]).success).toBe(false)
+    expect(dbChangesSchema.safeParse(Array(1001).fill(del)).success).toBe(false)
+    expect(dbChangesSchema.safeParse([{ op: 'drop', key: { id: '1' } }]).success).toBe(false)
+    expect(dbChangesSchema.safeParse([{ ...del, key: { id: null } }]).success).toBe(false)
+    expect(dbChangesSchema.safeParse([{ ...upd, values: {} }]).success).toBe(false)
+    expect(dbChangesSchema.safeParse([{ ...del, key: {} }]).success).toBe(false)
+  })
+
+  it('limits console SQL length', () => {
+    expect(dbSqlSchema.safeParse('a'.repeat(100_000)).success).toBe(true)
+    expect(dbSqlSchema.safeParse('a'.repeat(100_001)).success).toBe(false)
   })
 })

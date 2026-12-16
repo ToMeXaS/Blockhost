@@ -1,3 +1,4 @@
+import type { DbChange } from '../../../shared/dbChanges'
 import type { Bridge, EventChannel, EventPayloads, InvokeChannel } from '../../../shared/api'
 import type {
   ApiError,
@@ -24,7 +25,10 @@ import type {
   DatabaseInfo,
   DbConnectionInfo,
   DbEngineStatus,
+  DbApplyResult,
+  DbQueryResult,
   DbRowsPage,
+  DbStructure,
   DbRowsQuery,
   DbTableInfo,
   ImportInspection,
@@ -169,6 +173,12 @@ export const api = {
   dbTables: (dbId: string) => call<DbTableInfo[]>('db:tables', dbId),
   dbRows: (dbId: string, table: string, query: DbRowsQuery) =>
     call<DbRowsPage>('db:rows', dbId, table, query),
+  dbCell: (dbId: string, table: string, key: Record<string, string>, column: string) =>
+    call<string | null>('db:cell', dbId, table, key, column),
+  dbStructure: (dbId: string, table: string) => call<DbStructure>('db:structure', dbId, table),
+  dbApply: (dbId: string, table: string, changes: DbChange[]) =>
+    call<DbApplyResult>('db:apply', dbId, table, changes),
+  dbQuery: (dbId: string, sql: string) => call<DbQueryResult>('db:query', dbId, sql),
   dbConnection: (dbId: string) => call<DbConnectionInfo>('db:connection', dbId),
 
   installJava: (major: number) => call<void>('java:install', major),

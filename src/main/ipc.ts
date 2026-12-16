@@ -19,6 +19,10 @@ import {
   createServerSchema,
   dbIdSchema,
   dbRowsQuerySchema,
+  dbKeySchema,
+  dbChangesSchema,
+  dbSqlSchema,
+  dbColumnSchema,
   dbSuffixSchema,
   dbTableSchema,
   httpsUrlSchema,
@@ -282,6 +286,20 @@ export function registerIpc(
   handle('db:rows', z.tuple([dbIdSchema, dbTableSchema, dbRowsQuerySchema]), (dbId, table, q) =>
     dbBrowser.rows(dbId, table, q)
   )
+  handle(
+    'db:cell',
+    z.tuple([dbIdSchema, dbTableSchema, dbKeySchema, dbColumnSchema]),
+    (dbId, table, key, column) => dbBrowser.cell(dbId, table, key, column)
+  )
+  handle('db:structure', z.tuple([dbIdSchema, dbTableSchema]), (dbId, table) =>
+    dbBrowser.structure(dbId, table)
+  )
+  handle(
+    'db:apply',
+    z.tuple([dbIdSchema, dbTableSchema, dbChangesSchema]),
+    (dbId, table, changes) => dbBrowser.apply(dbId, table, changes)
+  )
+  handle('db:query', z.tuple([dbIdSchema, dbSqlSchema]), (dbId, sql) => dbBrowser.query(dbId, sql))
   handle('db:connection', z.tuple([dbIdSchema]), (dbId) => databases.connectionInfo(dbId))
 
   handle('java:install', z.tuple([javaMajorSchema]), async (major) => {
