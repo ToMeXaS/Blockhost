@@ -16,6 +16,7 @@ export const STOP_KILL_MS = 10_000
 export const READY_POLL_MS = 250
 export const READY_TIMEOUT_MS = 30_000
 export const CONNECT_ATTEMPT_MS = 3_000
+export const AUTO_RESTART_MS = 5_000
 const OUTPUT_TAIL_CHARS = 4096
 
 const CLOSING_MESSAGE = 'Blockhost is closing.'
@@ -117,6 +118,7 @@ export class DbEngine {
   private connecting: Promise<AdminConnection> | null = null
   private holds = 0
   private idleTimer: unknown = null
+  private restartTimer: unknown = null
   private startJob: Promise<void> | null = null
   private lock: Promise<void> = Promise.resolve()
   private closing = false
@@ -175,6 +177,24 @@ export class DbEngine {
     }
   }
 
+  /**
+   * Starts the engine again after it failed (or while something needs it but it is stopped);
+   * the hold is released at once, so the usual idle stop applies. Resolves with the status.
+   */
+  async retry(): Promise<DbEngineStatus> {
+    this.cancelRestart()
+    const { state } = this.current
+    if (state === 'error' || (state === 'stopped' && this.holds > 0)) {
+      try {
+        const release = await this.hold('retry')
+        release()
+      } catch {
+        // The status carries the reason.
+      }
+    }
+    return this.status()
+  }
+
   async admin<T>(fn: (c: AdminConnection) => Promise<T>): Promise<T> {
     const release = await this.hold('admin')
     try {
@@ -197,6 +217,7 @@ export class DbEngine {
     this.closing = true
     this.signalClosing()
     this.cancelIdle()
+    this.cancelRestart()
     return this.serial(() => this.stopEngine())
   }
 
@@ -221,6 +242,25 @@ export class DbEngine {
         if (this.holds === 0) await this.stopEngine()
       }).catch(() => {})
     }, IDLE_STOP_MS)
+  }
+
+  /** One automatic restart, a little after an unexpected exit, while something still needs it. */
+  private scheduleRestart(): void {
+    this.cancelRestart()
+    this.restartTimer = this.setTimer(() => {
+      this.restartTimer = null
+      if (this.closing || this.holds === 0 || this.current.state !== 'error') return
+      console.log('[db] restarting the database engine after it stopped unexpectedly')
+      void this.retry().then((s) => {
+        if (s.state === 'error')
+          console.warn(`[db] the database engine did not restart: ${s.message}`)
+      })
+    }, AUTO_RESTART_MS)
+  }
+
+  private cancelRestart(): void {
+    if (this.restartTimer !== null) this.clearTimer(this.restartTimer)
+    this.restartTimer = null
   }
 
   private cancelIdle(): void {
@@ -493,6 +533,7 @@ export class DbEngine {
     // Exits during start or a requested stop are reported by those paths.
     if (proc.stopping || this.current.state !== 'running') return
     this.setStatus({ state: 'error', message: 'The database engine stopped unexpectedly.' })
+    if (this.holds > 0) this.scheduleRestart()
   }
 
   /** Polls until the engine accepts an admin connection; the probe connection is closed. */

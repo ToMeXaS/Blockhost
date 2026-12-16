@@ -81,6 +81,7 @@ export const INVOKE_CHANNELS = [
   'content:orphans',
   'content:setIncludeBeta',
   'db:status',
+  'db:retry',
   'db:list',
   'db:create',
   'db:revealPassword',

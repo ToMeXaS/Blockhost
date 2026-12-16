@@ -266,6 +266,7 @@ export function registerIpc(
   )
 
   handle('db:status', z.tuple([]), () => dbEngine.refresh())
+  handle('db:retry', z.tuple([]), () => dbEngine.retry())
   handle('db:list', z.tuple([idSchema]), (id) => databases.list(id))
   handle('db:create', z.tuple([idSchema, dbSuffixSchema]), async (id, suffix) => {
     const info = await databases.create(id, suffix)

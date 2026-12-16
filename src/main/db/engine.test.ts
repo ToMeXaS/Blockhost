@@ -8,7 +8,14 @@ import type { DbEngineStatus } from '../../shared/types'
 import type { ChildLike } from '../servers/process'
 import { AppError } from '../errors'
 import { pathExists } from '../util/fs'
-import { DbEngine, IDLE_STOP_MS, reasonFrom, STOP_KILL_MS, type AdminConnection } from './engine'
+import {
+  AUTO_RESTART_MS,
+  DbEngine,
+  IDLE_STOP_MS,
+  reasonFrom,
+  STOP_KILL_MS,
+  type AdminConnection
+} from './engine'
 
 class FakeChild extends EventEmitter {
   pid = 777
@@ -913,6 +920,95 @@ describe('DbEngine dropped connections', () => {
       expect(c).not.toBe(cached)
       return c.query('SELECT 1')
     })
+  })
+})
+
+describe('DbEngine retry', () => {
+  const ALL_PORTS = Array.from({ length: 94 }, (_, i) => 3306 + i)
+
+  it('starts the engine again after a failed start, then lets it idle', async () => {
+    const t = setup({ busy: ALL_PORTS })
+    await t.engine.hold('a').catch(() => {})
+    expect(t.engine.status().state).toBe('error')
+
+    t.busy.clear()
+    expect(await t.engine.retry()).toEqual({ state: 'running', port: 3306 })
+    expect(t.spawn).toHaveBeenCalledTimes(1)
+    await t.advance(IDLE_STOP_MS)
+    expect(t.engine.status()).toEqual({ state: 'stopped' })
+  })
+
+  it('resolves with the error when the engine still cannot start', async () => {
+    const t = setup({ busy: ALL_PORTS })
+    await t.engine.hold('a').catch(() => {})
+    const s = await t.engine.retry()
+    expect(s.state).toBe('error')
+    expect(s.message).toContain('no free port')
+  })
+
+  it('does nothing while the engine is running, or stopped with nothing holding it', async () => {
+    const t = setup()
+    expect(await t.engine.retry()).toEqual({ state: 'stopped' })
+    expect(t.spawn).not.toHaveBeenCalled()
+    const release = await t.engine.hold('a')
+    expect(await t.engine.retry()).toEqual({ state: 'running', port: 3306 })
+    expect(t.spawn).toHaveBeenCalledTimes(1)
+    release()
+  })
+
+  it('restarts once, 5 s after an unexpected exit, while something holds it', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const t = setup()
+    const release = await t.engine.hold('server')
+    t.children[0].exit(3)
+    await t.advance(AUTO_RESTART_MS - 1)
+    expect(t.engine.status().state).toBe('error')
+    expect(t.spawn).toHaveBeenCalledTimes(1)
+
+    await t.advance(1)
+    await vi.waitFor(() => expect(t.engine.status()).toEqual({ state: 'running', port: 3306 }))
+    expect(t.spawn).toHaveBeenCalledTimes(2)
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('restarting the database engine'))
+    // The server's hold still keeps it up.
+    await t.advance(IDLE_STOP_MS)
+    expect(t.engine.status().state).toBe('running')
+    release()
+  })
+
+  it('stays in error when the automatic restart fails', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const t = setup()
+    const release = await t.engine.hold('server')
+    t.children[0].exit(3)
+    await t.advance(0)
+    t.binary.isInstalled.mockRejectedValue(new Error('disk gone'))
+    await t.advance(AUTO_RESTART_MS)
+    await vi.waitFor(() =>
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('did not restart'))
+    )
+    await t.advance(AUTO_RESTART_MS * 4)
+    expect(t.engine.status().state).toBe('error')
+    expect(t.spawn).toHaveBeenCalledTimes(1)
+    expect(warn).toHaveBeenCalledTimes(1)
+    release()
+  })
+
+  it('does not restart an engine nothing holds, or one that is closing', async () => {
+    const idle = setup()
+    ;(await idle.engine.hold('a'))()
+    idle.children[0].exit(3)
+    await idle.advance(AUTO_RESTART_MS * 2)
+    expect(idle.engine.status().state).toBe('error')
+    expect(idle.spawn).toHaveBeenCalledTimes(1)
+
+    const closing = setup()
+    await closing.engine.hold('a')
+    closing.children[0].exit(3)
+    await closing.advance(0)
+    await closing.engine.shutdown()
+    await closing.advance(AUTO_RESTART_MS * 2)
+    expect(closing.spawn).toHaveBeenCalledTimes(1)
   })
 })
 

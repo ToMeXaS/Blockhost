@@ -113,6 +113,7 @@ export function DatabasesSection({
   const [error, setError] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [browsing, setBrowsing] = useState<DatabaseInfo | null>(null)
+  const [retrying, setRetrying] = useState(false)
 
   const load = useCallback(async () => {
     try {
@@ -132,9 +133,16 @@ export function DatabasesSection({
     void load()
   }, [load])
 
-  const tryAgain = () => {
-    void refreshStatus()
-    void load()
+  const tryAgain = async () => {
+    setRetrying(true)
+    try {
+      await api.dbRetry()
+    } catch {
+      // The status below says why.
+    }
+    await refreshStatus()
+    await load()
+    setRetrying(false)
   }
 
   const created = () => {
@@ -154,8 +162,8 @@ export function DatabasesSection({
             <span className="min-w-0 flex-1">
               {status.message ?? 'The database engine stopped working.'}
             </span>
-            <Button size="sm" onClick={tryAgain}>
-              Try again
+            <Button size="sm" disabled={retrying} onClick={() => void tryAgain()}>
+              {retrying ? 'Trying…' : 'Try again'}
             </Button>
           </div>
         </Notice>
