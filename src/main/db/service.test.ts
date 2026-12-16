@@ -44,7 +44,10 @@ describe('DatabaseService', () => {
       name: 'my_server_main_db',
       user: 'my_server_main_db'
     })
-    expect(calls[0]).toEqual({ sql: 'SHOW DATABASES LIKE ?', params: ['my_server_main_db'] })
+    expect(calls[0]).toEqual({
+      sql: 'SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ?',
+      params: ['my_server_main_db']
+    })
     expect(calls.slice(1).map((c) => c.sql.split(' ')[0])).toEqual([
       'CREATE',
       'CREATE',
@@ -70,7 +73,7 @@ describe('DatabaseService', () => {
     const { service } = await setup()
     await service.create('s1', 'a')
     await expect(service.create('s1', 'A')).rejects.toMatchObject({ code: 'DB_EXISTS' })
-    const other = await setup((c) => (c.sql.startsWith('SHOW DATABASES') ? [{ x: 1 }] : []))
+    const other = await setup((c) => (c.sql.startsWith('SELECT SCHEMA_NAME') ? [{ x: 1 }] : []))
     await expect(other.service.create('s1', 'a')).rejects.toMatchObject({
       code: 'DB_EXISTS',
       message: 'A database with that name already exists.'
@@ -86,10 +89,112 @@ describe('DatabaseService', () => {
     await expect(service.create('s1', 'a')).rejects.toThrow('boom')
     expect(reg.list()).toHaveLength(0)
     expect(calls.slice(-3).map((c) => c.sql.split(' ').slice(0, 2).join(' '))).toEqual([
-      'DROP DATABASE',
       'DROP USER',
-      'DROP USER'
+      'DROP USER',
+      'DROP DATABASE'
     ])
+  })
+
+  it('serialises concurrent creates of the same name', async () => {
+    const { service, reg } = await setup()
+    const results = await Promise.allSettled([service.create('s1', 'a'), service.create('s1', 'a')])
+    expect(results.map((r) => r.status)).toEqual(['fulfilled', 'rejected'])
+    expect((results[1] as PromiseRejectedResult).reason).toMatchObject({ code: 'DB_EXISTS' })
+    expect(reg.list()).toHaveLength(1)
+  })
+
+  it('does not drop a pre-existing account', async () => {
+    const { service, calls, reg } = await setup((c) => {
+      if (c.sql.startsWith('CREATE USER')) throw Object.assign(new Error('x'), { errno: 1396 })
+      return []
+    })
+    await expect(service.create('s1', 'a')).rejects.toMatchObject({ code: 'DB_EXISTS' })
+    expect(reg.list()).toHaveLength(0)
+    expect(calls.some((c) => c.sql.startsWith('DROP USER'))).toBe(false)
+    expect(calls.at(-1)?.sql).toBe('DROP DATABASE IF EXISTS `my_server_a`')
+  })
+
+  it('undoes only the steps that completed', async () => {
+    const { service, calls } = await setup((c) => {
+      if (c.sql.includes("'127.0.0.1' IDENTIFIED")) throw new Error('boom')
+      return []
+    })
+    await expect(service.create('s1', 'a')).rejects.toThrow('boom')
+    expect(calls.slice(-2).map((c) => c.sql)).toEqual([
+      "DROP USER IF EXISTS ?@'localhost'",
+      'DROP DATABASE IF EXISTS `my_server_a`'
+    ])
+    expect(calls.some((c) => c.sql.includes("DROP USER IF EXISTS ?@'127.0.0.1'"))).toBe(false)
+  })
+
+  it('maps driver errors to friendly errors', async () => {
+    const { service } = await setup((c) => {
+      if (c.sql.startsWith('CREATE DATABASE'))
+        throw Object.assign(new Error('secret detail'), { code: 'ER_X', errno: 1007 })
+      return []
+    })
+    await expect(service.create('s1', 'a')).rejects.toMatchObject({
+      code: 'DB_FAILED',
+      message: 'The database engine refused the request: ER_X'
+    })
+  })
+
+  it('restores the old password when saving the new one fails', async () => {
+    const { service, calls, reg } = await setup()
+    const info = await service.create('s1', 'a')
+    const old = service.revealPassword(info.id)
+    reg.setPassword = async () => {
+      throw new Error('disk full')
+    }
+    calls.length = 0
+    await expect(service.resetPassword(info.id)).rejects.toThrow('disk full')
+    expect(calls).toHaveLength(4)
+    expect(calls[2]?.params).toEqual([info.user, old])
+    expect(calls[3]?.params).toEqual([info.user, old])
+  })
+
+  it('orders rows by primary key and allows odd table names', async () => {
+    const { service, calls } = await setup((c) => {
+      if (c.sql.includes('information_schema.TABLES'))
+        return [{ TABLE_NAME: 'we`ird-name', TABLE_ROWS: 0, DATA_LENGTH: 0, INDEX_LENGTH: 0 }]
+      if (c.sql.includes('information_schema.COLUMNS')) return [{ COLUMN_NAME: 'id' }]
+      if (c.sql.includes('KEY_COLUMN_USAGE')) return [{ COLUMN_NAME: 'id' }, { COLUMN_NAME: 'b`c' }]
+      if (c.sql.startsWith('SELECT COUNT')) return [{ n: 0 }]
+      return []
+    })
+    const info = await service.create('s1', 'a')
+    await service.rows(info.id, 'we`ird-name', 0)
+    expect(calls.find((c) => c.sql.startsWith('SELECT *'))?.sql).toBe(
+      'SELECT * FROM `my_server_a`.`we``ird-name` ORDER BY `id`, `b``c` LIMIT 50 OFFSET ?'
+    )
+  })
+
+  it('falls back to the saved port, then to none', async () => {
+    const { service, reg } = await setup()
+    const info = await service.create('s1', 'a')
+    const engine = { admin: async () => undefined as never, port: () => null }
+    const offline = new DatabaseService({ registry: reg, engine, servers: () => [] })
+    expect(offline.connectionInfo(info.id)).toMatchObject({ port: null, jdbcUrl: null })
+    await reg.setPort(3310)
+    expect(offline.connectionInfo(info.id)).toMatchObject({
+      port: 3310,
+      jdbcUrl: 'jdbc:mariadb://127.0.0.1:3310/my_server_a'
+    })
+  })
+
+  it('removeAllFor continues past failures and reports a count', async () => {
+    const { service, reg } = await setup((c) => {
+      if (c.sql.startsWith('DROP DATABASE') && c.sql.includes('`my_server_a`'))
+        throw new Error('nope')
+      return []
+    })
+    const first = await service.create('s1', 'a')
+    await service.create('s1', 'b')
+    await expect(service.removeAllFor('s1')).rejects.toMatchObject({
+      code: 'DB_FAILED',
+      message: 'Could not remove 1 of 2 databases for this server.'
+    })
+    expect(reg.list().map((d) => d.id)).toEqual([first.id])
   })
 
   it('resets a password in the registry and the server', async () => {

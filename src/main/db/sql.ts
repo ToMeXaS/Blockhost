@@ -24,11 +24,16 @@ export function createStatements(db: string, user: string, password: string): St
   ]
 }
 
+export function dropDatabaseStatement(db: string): Statement {
+  return { sql: `DROP DATABASE IF EXISTS ${quoteIdent(db)}`, params: [] }
+}
+
+export function dropUserStatement(user: string, host: (typeof HOSTS)[number]): Statement {
+  return { sql: `DROP USER IF EXISTS ?@'${host}'`, params: [user] }
+}
+
 export function dropStatements(db: string, user: string): Statement[] {
-  return [
-    { sql: `DROP DATABASE IF EXISTS ${quoteIdent(db)}`, params: [] },
-    ...HOSTS.map((h) => ({ sql: `DROP USER IF EXISTS ?@'${h}'`, params: [user] }))
-  ]
+  return [dropDatabaseStatement(db), ...HOSTS.map((h) => dropUserStatement(user, h))]
 }
 
 export function passwordStatements(user: string, password: string): Statement[] {
@@ -44,6 +49,8 @@ export function displayCell(v: unknown): string | null {
   if (v === null || v === undefined) return null
   if (Buffer.isBuffer(v)) return `(binary, ${v.length} bytes)`
   if (v instanceof Date) return Number.isNaN(v.getTime()) ? 'Invalid date' : v.toISOString()
-  const s = String(v)
-  return s.length > MAX_CELL ? `${s.slice(0, MAX_CELL)}…` : s
+  const s = typeof v === 'object' ? (JSON.stringify(v) ?? String(v)) : String(v)
+  if (s.length <= MAX_CELL) return s
+  const chars = Array.from(s)
+  return chars.length > MAX_CELL ? `${chars.slice(0, MAX_CELL).join('')}…` : s
 }
