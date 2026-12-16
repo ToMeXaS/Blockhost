@@ -615,6 +615,60 @@ export interface DbTableInfo {
   bytes: number
 }
 
+export interface DbColumnInfo {
+  name: string
+  /** Full column type, e.g. `varchar(36)`, `int(11) unsigned`. */
+  type: string
+  nullable: boolean
+  /** As reported by information_schema (string literals arrive quoted); null when none. */
+  default: string | null
+  /** e.g. `auto_increment`, `on update current_timestamp()` */
+  extra: string
+  comment: string
+  /** Part of the row key used for editing. */
+  key: boolean
+  /** binary/varbinary/*blob — shown as `(binary, N bytes)`, never editable. */
+  binary: boolean
+}
+export interface DbCell {
+  v: string | null
+  truncated?: true
+}
+export interface DbRowsQuery {
+  offset: number
+  limit: 25 | 50 | 100 | 250
+  sort?: { column: string; dir: 'asc' | 'desc' }
+  search?: { term: string; column?: string }
+}
+export interface DbIndexInfo {
+  name: string
+  columns: string[]
+  unique: boolean
+}
+export interface DbForeignKeyInfo {
+  name: string
+  columns: string[]
+  refTable: string
+  refColumns: string[]
+  onUpdate: string
+  onDelete: string
+}
+export interface DbStructure {
+  columns: DbColumnInfo[]
+  indexes: DbIndexInfo[]
+  foreignKeys: DbForeignKeyInfo[]
+  engine: string | null
+  collation: string | null
+  rows: number
+  bytes: number
+}
+export type DbQueryResult =
+  | { kind: 'rows'; columns: string[]; rows: DbCell[][]; truncated: boolean }
+  | { kind: 'ok'; affected: number; insertId: number }
+export interface DbApplyResult {
+  applied: number
+}
+
 export interface DbRowsPage {
   columns: string[]
   rows: (string | null)[][]
