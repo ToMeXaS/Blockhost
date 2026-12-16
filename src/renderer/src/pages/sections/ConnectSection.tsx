@@ -10,6 +10,7 @@ import { Badge, Button, Card, ErrorText, Notice, Switch, TextLink } from '../../
 import { UpnpCard } from '../../components/UpnpCard'
 import { useUpnpStatus } from '../../hooks/useUpnpStatus'
 import { CheckIcon, ChevronDownIcon, CopyIcon } from '../../components/icons'
+import { CopyRow, type CopyProps } from '../../components/CopyRow'
 import { useToast } from '../../components/Toaster'
 import { api, ApiCallError, errorMessage } from '../../lib/api'
 
@@ -23,34 +24,6 @@ const TUNNEL_BADGE: Record<
   online: { tone: 'accent', label: 'Online' },
   'needs-setup': { tone: 'danger', label: 'Needs setup' },
   error: { tone: 'danger', label: 'Error' }
-}
-
-type CopyProps = { copied: boolean; onCopy: () => void }
-
-function CopyButton({ copied, onCopy }: CopyProps) {
-  return (
-    <button
-      type="button"
-      onClick={onCopy}
-      aria-label={copied ? 'Copied' : 'Copy address'}
-      title={copied ? 'Copied' : 'Copy'}
-      className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-btn transition-colors hover:bg-panel-2 ${copied ? 'text-accent' : 'text-muted hover:text-text'}`}
-    >
-      {copied ? <CheckIcon className="h-3.5 w-3.5" /> : <CopyIcon className="h-3.5 w-3.5" />}
-    </button>
-  )
-}
-
-/** Compact address chip used in the smaller cards. */
-function AddressRow({ address, ...copy }: CopyProps & { address: string }) {
-  return (
-    <div className="flex items-center gap-2 rounded-btn border border-border-soft bg-sidebar py-1 pr-1 pl-3">
-      <code className="min-w-0 flex-1 truncate font-mono text-sm text-text" title={address}>
-        {address}
-      </code>
-      <CopyButton {...copy} />
-    </div>
-  )
 }
 
 /** The big address friends are meant to use. */
@@ -356,9 +329,7 @@ export function ConnectSection({
     onCopy: () => void copy(address)
   })
 
-  const row = (address: string) => (
-    <AddressRow key={address} address={address} {...copyProps(address)} />
-  )
+  const row = (address: string) => <CopyRow key={address} value={address} {...copyProps(address)} />
 
   const [upnp, setUpnp] = useUpnpStatus(server.id, `${server.upnp === true}:${server.status}`)
   const tunnelRef = useRef<HTMLDivElement>(null)

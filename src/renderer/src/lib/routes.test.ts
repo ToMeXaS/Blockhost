@@ -8,6 +8,7 @@ describe('sectionsFor', () => {
       'console',
       'properties',
       'backups',
+      'databases',
       'connect',
       'settings'
     ])
@@ -25,6 +26,7 @@ describe('sectionsFor', () => {
       'Mods',
       'Config',
       'Backups',
+      'Databases',
       'Connect',
       'Settings'
     ])
@@ -65,6 +67,7 @@ describe('section placement', () => {
   it('puts the rest in the sidebar', () => {
     expect(sidebarSectionsFor('fabric').map((s) => s.label)).toEqual([
       'Backups',
+      'Databases',
       'Connect',
       'Settings'
     ])

@@ -1,0 +1,279 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import type { DatabaseInfo, DbConnectionInfo, DbEngineStatus } from '../../../shared/types'
+import { useCopy } from '../hooks/useCopy'
+import { api, errorMessage } from '../lib/api'
+import { ConfirmDialog } from './ConfirmDialog'
+import { CopyButton, CopyRow } from './CopyRow'
+import { ChevronDownIcon } from './icons'
+import { useToast } from './Toaster'
+import { Button, Card, ErrorText } from './ui'
+
+const MASK = '••••••••'
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <>
+      <div className="text-[13px] font-medium text-text-2">{label}</div>
+      <div className="min-w-0">{children}</div>
+    </>
+  )
+}
+
+function Snippet({ name, file, text }: { name: string; file: string; text: string }) {
+  const { copied, copy } = useCopy()
+  return (
+    <div className="space-y-1.5">
+      <div className="text-[13px] font-medium text-text-2">
+        {name} <span className="font-mono font-normal text-faint">{file}</span>
+      </div>
+      <div className="relative rounded-btn border border-border-soft bg-sidebar">
+        <pre className="overflow-x-auto px-3 py-2.5 pr-10 font-mono text-[13px] leading-relaxed text-text">
+          {text}
+        </pre>
+        <div className="absolute top-1 right-1">
+          <CopyButton copied={copied} onCopy={() => copy(text)} label={`Copy ${name} settings`} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export function DatabaseCard({
+  database,
+  engine,
+  onBrowse,
+  onDeleted
+}: {
+  database: DatabaseInfo
+  engine: DbEngineStatus | null
+  onBrowse?: () => void
+  onDeleted: () => void
+}) {
+  const toast = useToast()
+  const [conn, setConn] = useState<DbConnectionInfo | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [password, setPassword] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [confirm, setConfirm] = useState<'reset' | 'delete' | null>(null)
+  const [copied, setCopied] = useState<string | null>(null)
+
+  // The port is only known once the engine has started, so re-read it when the engine changes.
+  useEffect(() => {
+    let alive = true
+    api
+      .dbConnection(database.id)
+      .then((c) => {
+        if (alive) setConn(c)
+      })
+      .catch((err) => {
+        if (alive) setError(errorMessage(err))
+      })
+    return () => {
+      alive = false
+    }
+  }, [database.id, engine?.state, engine?.port])
+
+  function copy(key: string, text: string) {
+    navigator.clipboard
+      .writeText(text)
+      .then(() => {
+        setCopied(key)
+        setTimeout(() => setCopied((current) => (current === key ? null : current)), 1500)
+      })
+      .catch(() => {})
+  }
+
+  const copyProps = (key: string, text: string) => ({
+    copied: copied === key,
+    onCopy: () => copy(key, text)
+  })
+
+  async function revealPassword(): Promise<string | null> {
+    try {
+      return await api.dbRevealPassword(database.id)
+    } catch (err) {
+      toast.error(errorMessage(err))
+      return null
+    }
+  }
+
+  async function show() {
+    const p = await revealPassword()
+    if (p !== null) setPassword(p)
+  }
+
+  async function copyPassword() {
+    const p = password ?? (await revealPassword())
+    if (p !== null) copy('password', p)
+  }
+
+  async function run(action: () => Promise<void>) {
+    setConfirm(null)
+    setBusy(true)
+    try {
+      await action()
+    } catch (err) {
+      toast.error(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const resetPassword = () =>
+    run(async () => {
+      await api.dbResetPassword(database.id)
+      setPassword(null)
+      toast.success(`Password for ${database.name} reset. Update your plugin configs.`)
+    })
+
+  const remove = () =>
+    run(async () => {
+      await api.dbDelete(database.id)
+      onDeleted()
+    })
+
+  const port = conn?.port ?? null
+  const portText = port === null ? '<port>' : String(port)
+  const passwordText = password ?? '<password>'
+
+  const luckPerms = `storage-method: MySQL
+data:
+  address: 127.0.0.1:${portText}
+  database: ${database.name}
+  username: ${database.user}
+  password: ${passwordText}`
+
+  const coreProtect = `use-mysql: true
+mysql-host: 127.0.0.1
+mysql-port: ${portText}
+mysql-database: ${database.name}
+mysql-username: ${database.user}
+mysql-password: ${passwordText}`
+
+  return (
+    <Card
+      title={<span className="font-mono">{database.name}</span>}
+      actions={
+        <>
+          {onBrowse && (
+            <Button size="sm" disabled={busy} onClick={onBrowse}>
+              Browse tables
+            </Button>
+          )}
+          <Button size="sm" disabled={busy} onClick={() => setConfirm('reset')}>
+            Reset password
+          </Button>
+          <Button size="sm" variant="danger" disabled={busy} onClick={() => setConfirm('delete')}>
+            Delete
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        {error && <ErrorText>{error}</ErrorText>}
+
+        <div className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
+          <Row label="Host">
+            <CopyRow value="127.0.0.1" copyLabel="Copy host" {...copyProps('host', '127.0.0.1')} />
+          </Row>
+          <Row label="Port">
+            {port === null ? (
+              <CopyRow
+                value=""
+                display={<span className="font-sans text-faint">Starts when needed</span>}
+              />
+            ) : (
+              <CopyRow
+                value={String(port)}
+                copyLabel="Copy port"
+                {...copyProps('port', String(port))}
+              />
+            )}
+          </Row>
+          <Row label="Database">
+            <CopyRow
+              value={database.name}
+              copyLabel="Copy database name"
+              {...copyProps('database', database.name)}
+            />
+          </Row>
+          <Row label="User">
+            <CopyRow
+              value={database.user}
+              copyLabel="Copy user"
+              {...copyProps('user', database.user)}
+            />
+          </Row>
+          <Row label="Password">
+            <CopyRow
+              value={password ?? MASK}
+              display={password === null ? MASK : undefined}
+              copyLabel="Copy password"
+              copied={copied === 'password'}
+              onCopy={() => void copyPassword()}
+              extra={
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 px-2"
+                  onClick={() => (password === null ? void show() : setPassword(null))}
+                >
+                  {password === null ? 'Show' : 'Hide'}
+                </Button>
+              }
+            />
+          </Row>
+          {conn?.jdbcUrl && (
+            <Row label="JDBC URL">
+              <CopyRow
+                value={conn.jdbcUrl}
+                copyLabel="Copy JDBC URL"
+                {...copyProps('jdbc', conn.jdbcUrl)}
+              />
+            </Row>
+          )}
+        </div>
+
+        <details className="group rounded-btn border border-border-soft">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+            <div>
+              <div className="text-sm font-medium text-text">Connect a plugin</div>
+              <p className="mt-0.5 text-[13px] text-muted">
+                Settings for LuckPerms and CoreProtect.
+              </p>
+            </div>
+            <ChevronDownIcon className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-180" />
+          </summary>
+          <div className="space-y-4 border-t border-border-soft p-4 text-sm text-text-2">
+            <p>
+              Put these in the plugin&apos;s config file, then restart the server.
+              {password === null && ' Click Show next to the password to fill it in.'}
+            </p>
+            <Snippet name="LuckPerms" file="plugins/LuckPerms/config.yml" text={luckPerms} />
+            <Snippet name="CoreProtect" file="plugins/CoreProtect/config.yml" text={coreProtect} />
+          </div>
+        </details>
+      </div>
+
+      {confirm === 'reset' && (
+        <ConfirmDialog
+          title={`Reset the password for ${database.name}?`}
+          body="Plugins using the old password will stop connecting until you update their config."
+          confirmLabel="Reset password"
+          onConfirm={() => void resetPassword()}
+          onCancel={() => setConfirm(null)}
+        />
+      )}
+      {confirm === 'delete' && (
+        <ConfirmDialog
+          title={`Delete ${database.name}?`}
+          body="All its tables and data are removed. This can't be undone."
+          confirmLabel="Delete database"
+          danger
+          onConfirm={() => void remove()}
+          onCancel={() => setConfirm(null)}
+        />
+      )}
+    </Card>
+  )
+}

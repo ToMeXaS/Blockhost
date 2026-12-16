@@ -1,7 +1,14 @@
 import { CONTENT_LABELS, type ServerType } from '../../../shared/types'
 
 export type Section =
-  'overview' | 'console' | 'content' | 'properties' | 'backups' | 'connect' | 'settings'
+  | 'overview'
+  | 'console'
+  | 'content'
+  | 'properties'
+  | 'backups'
+  | 'databases'
+  | 'connect'
+  | 'settings'
 
 export interface SectionInfo {
   id: Section
@@ -14,6 +21,7 @@ const ORDER: Section[] = [
   'content',
   'properties',
   'backups',
+  'databases',
   'connect',
   'settings'
 ]
@@ -23,6 +31,7 @@ const LABELS: Record<Exclude<Section, 'content'>, string> = {
   console: 'Console',
   properties: 'Config',
   backups: 'Backups',
+  databases: 'Databases',
   connect: 'Connect',
   settings: 'Settings'
 }

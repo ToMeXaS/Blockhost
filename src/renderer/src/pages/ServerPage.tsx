@@ -18,8 +18,9 @@ import { InstallPanel } from '../components/InstallPanel'
 import { ServerIcon } from '../components/ServerIcon'
 import { TabBar } from '../components/TabBar'
 import { useToast } from '../components/Toaster'
-import { Badge, Button, ErrorText, Menu, pageClass, StatusPill } from '../components/ui'
+import { Badge, Button, ErrorText, Menu, Notice, pageClass, StatusPill } from '../components/ui'
 import { useAutoRestart } from '../hooks/useAutoRestart'
+import { useDbStatus } from '../hooks/useDbStatus'
 import { useMaxPlayers } from '../hooks/useMaxPlayers'
 import { api, ApiCallError, errorMessage } from '../lib/api'
 import {
@@ -34,6 +35,7 @@ import { tabSectionsFor, type Section } from '../lib/routes'
 import { BackupsSection } from './sections/BackupsSection'
 import { ConnectSection } from './sections/ConnectSection'
 import { ContentSection } from './sections/ContentSection'
+import { DatabasesSection } from './sections/DatabasesSection'
 import { OverviewSection } from './sections/OverviewSection'
 import { PropertiesSection } from './sections/PropertiesSection'
 import { SettingsSection } from './sections/SettingsSection'
@@ -82,6 +84,9 @@ export function ServerPage(props: Props) {
   const [error, setError] = useState<string | null>(null)
   const [missingJava, setMissingJava] = useState<number | null>(null)
   const [showKill, setShowKill] = useState(false)
+  const [startClicked, setStartClicked] = useState(false)
+  const [hasDatabases, setHasDatabases] = useState(false)
+  const { status: dbStatus } = useDbStatus()
   const { maxPlayers, reload: reloadMaxPlayers } = useMaxPlayers(
     server.id,
     server.status === 'running'
@@ -100,6 +105,20 @@ export function ServerPage(props: Props) {
     const timer = setTimeout(() => setShowKill(true), FORCE_KILL_AFTER_MS)
     return () => clearTimeout(timer)
   }, [server.status])
+
+  // Re-read on every section change, so databases created on the Databases page count.
+  useEffect(() => {
+    let alive = true
+    api
+      .dbList(server.id)
+      .then((list) => {
+        if (alive) setHasDatabases(list.length > 0)
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [server.id, section])
 
   async function run(action: () => Promise<void>) {
     setBusy(true)
@@ -133,6 +152,12 @@ export function ServerPage(props: Props) {
   const ready = server.installState === 'ready'
   const up = server.status === 'starting' || server.status === 'running'
   const address = serverAddress(server)
+  // A start waits for the database engine before the server itself starts.
+  const waitingForDb =
+    startClicked &&
+    hasDatabases &&
+    server.status !== 'starting' &&
+    (dbStatus?.state === 'installing' || dbStatus?.state === 'starting')
   /** Sections that size themselves to the window instead of scrolling the page. */
   const fills = ready && section === 'console'
   // Config edits can change max-players, so every section change also re-reads it.
@@ -215,7 +240,16 @@ export function ServerPage(props: Props) {
                 <Button
                   variant="primary"
                   disabled={busy}
-                  onClick={() => void run(() => api.start(server.id))}
+                  onClick={() =>
+                    void run(async () => {
+                      setStartClicked(true)
+                      try {
+                        await api.start(server.id)
+                      } finally {
+                        setStartClicked(false)
+                      }
+                    })
+                  }
                 >
                   <PowerIcon className="h-4 w-4" />
                   Start server
@@ -277,6 +311,14 @@ export function ServerPage(props: Props) {
             </div>
           )}
         </div>
+
+        {waitingForDb && (
+          <Notice tone="info">
+            {dbStatus?.state === 'installing'
+              ? `Setting up MariaDB… ${dbStatus.progress ?? 0}%`
+              : 'Starting database…'}
+          </Notice>
+        )}
 
         {error && (
           <div className="space-y-2">
@@ -375,6 +417,7 @@ export function ServerPage(props: Props) {
                 />
               )}
               {section === 'backups' && <BackupsSection server={server} onChanged={changed} />}
+              {section === 'databases' && <DatabasesSection server={server} />}
               {section === 'connect' && <ConnectSection server={server} onChanged={changed} />}
             </>
           )}

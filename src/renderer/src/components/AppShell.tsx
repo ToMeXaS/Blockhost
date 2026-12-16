@@ -2,11 +2,20 @@ import type { ReactNode } from 'react'
 import type { ServerView } from '../../../shared/types'
 import { sidebarSectionsFor, type Section } from '../lib/routes'
 import { DiskUsagePanel } from './DiskUsagePanel'
-import { BackupsIcon, ConnectIcon, Logo, PlusIcon, ServersIcon, SettingsIcon } from './icons'
+import {
+  BackupsIcon,
+  ConnectIcon,
+  DatabaseIcon,
+  Logo,
+  PlusIcon,
+  ServersIcon,
+  SettingsIcon
+} from './icons'
 import { UpdateCard, UpdateReadyButton } from './UpdateCard'
 
 const SECTION_ICONS: Partial<Record<Section, ReactNode>> = {
   backups: <BackupsIcon />,
+  databases: <DatabaseIcon />,
   connect: <ConnectIcon />,
   settings: <SettingsIcon />
 }
