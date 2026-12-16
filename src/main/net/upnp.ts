@@ -1,10 +1,20 @@
-import { createSocket } from 'node:dgram'
+import { createSocket, type Socket } from 'node:dgram'
 import { AppError } from '../errors'
+import { lanIps } from './ip'
+
+export interface SsdpReply {
+  location: string
+  /** Source address of the UDP reply. */
+  from: string
+}
 
 /** Network access used by the UPnP client; tests swap in a fake router. */
 export interface UpnpTransport {
-  /** Sends the SSDP M-SEARCH and returns LOCATION URLs from replies received within timeoutMs. */
-  discover(timeoutMs: number): Promise<string[]>
+  /**
+   * Sends the SSDP M-SEARCH and returns the LOCATION of each reply received within timeoutMs,
+   * with the address that sent it.
+   */
+  discover(timeoutMs: number): Promise<SsdpReply[]>
   /** GET returning text (device description XML). */
   get(url: string): Promise<string>
   /** POST a SOAP envelope; `action` is the SOAPAction value (`<serviceType>#<name>`). */
@@ -38,8 +48,14 @@ const SERVICE_TYPES = [
   'urn:schemas-upnp-org:service:WANPPPConnection:1'
 ]
 const HTTP_TIMEOUT_MS = 5_000
-const MAX_LIST_ENTRIES = 64
+/** Router descriptions and SOAP replies are small; anything bigger is refused. */
+export const MAX_BODY_BYTES = 64 * 1024
+export const MAX_LOCATIONS = 8
+export const MAX_LIST_ENTRIES = 64
+/** Every mapping Blockhost makes has a description starting with this. */
+export const DESCRIPTION_PREFIX = 'Blockhost '
 const ERROR_ONLY_PERMANENT_LEASES = '725'
+const ERROR_NO_SUCH_ENTRY = '714'
 
 const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/
 
@@ -57,11 +73,22 @@ export function isLanIpv4(ip: string): boolean {
   return o[0] === 10 || (o[0] === 172 && o[1] >= 16 && o[1] <= 31) || (o[0] === 192 && o[1] === 168)
 }
 
-/** Private or carrier-grade NAT (100.64/10): not reachable from the internet. */
+/**
+ * Addresses the internet can't reach: private, carrier-grade NAT (100.64/10), DS-Lite
+ * (192.0.0/24), this-network (0/8), loopback, link-local and benchmarking (198.18/15).
+ */
 export function isSharedIpv4(ip: string): boolean {
   const o = octets(ip)
   if (!o) return false
-  return isLanIpv4(ip) || (o[0] === 100 && o[1] >= 64 && o[1] <= 127)
+  return (
+    isLanIpv4(ip) ||
+    (o[0] === 100 && o[1] >= 64 && o[1] <= 127) ||
+    (o[0] === 192 && o[1] === 0 && o[2] === 0) ||
+    o[0] === 0 ||
+    o[0] === 127 ||
+    (o[0] === 169 && o[1] === 254) ||
+    (o[0] === 198 && (o[1] === 18 || o[1] === 19))
+  )
 }
 
 function decodeXml(text: string): string {
@@ -82,13 +109,54 @@ function escapeXml(text: string): string {
     .replace(/'/g, '&apos;')
 }
 
-/** Text of the first `<name>` element (any namespace prefix), or null. */
+/** Letters, digits, `-`, `.`, `:` and `_`. */
+const isNameChar = (c: number): boolean =>
+  (c >= 48 && c <= 58) ||
+  (c >= 65 && c <= 90) ||
+  (c >= 97 && c <= 122) ||
+  c === 45 ||
+  c === 46 ||
+  c === 95
+
+const TAG_END = new Set(['>', '/', ' ', '\t', '\n', '\r'])
+
+/**
+ * Raw contents of `<name>` elements (any namespace prefix, case-insensitive, not nested).
+ * One forward scan with indexOf, so the time is linear in the input.
+ */
+export function elements(xml: string, name: string, limit = Infinity): string[] {
+  const lower = xml.toLowerCase()
+  const want = name.toLowerCase()
+  const out: string[] = []
+  let i = 0
+  while (out.length < limit) {
+    const lt = lower.indexOf('<', i)
+    if (lt < 0) break
+    let j = lt + 1
+    while (j < lower.length && isNameChar(lower.charCodeAt(j))) j++
+    i = j > lt + 1 ? j : lt + 1
+    const full = lower.slice(lt + 1, j)
+    if (full.slice(full.indexOf(':') + 1) !== want || !TAG_END.has(lower[j])) continue
+    const gt = lower.indexOf('>', j)
+    if (gt < 0) break
+    if (lower[gt - 1] === '/') {
+      out.push('')
+      i = gt + 1
+      continue
+    }
+    const close = `</${full}>`
+    const end = lower.indexOf(close, gt + 1)
+    if (end < 0) break
+    out.push(xml.slice(gt + 1, end))
+    i = end + close.length
+  }
+  return out
+}
+
+/** Text of the first `<name>` element, or null. */
 function tag(xml: string, name: string): string | null {
-  const m = new RegExp(
-    `<(?:[\\w-]+:)?${name}\\b[^>]*>([\\s\\S]*?)</(?:[\\w-]+:)?${name}>`,
-    'i'
-  ).exec(xml)
-  return m ? decodeXml(m[1].trim()) : null
+  const [m] = elements(xml, name, 1)
+  return m === undefined ? null : decodeXml(m.trim())
 }
 
 function sameHost(a: URL, b: URL): boolean {
@@ -115,9 +183,9 @@ export function parseDescription(
   const urlBase = tag(xml, 'URLBase')
   const base = (urlBase && lanUrl(urlBase)) || loc
   const services: { type: string; control: string }[] = []
-  for (const m of xml.matchAll(/<(?:[\w-]+:)?service\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?service>/gi)) {
-    const type = tag(m[1], 'serviceType')
-    const control = tag(m[1], 'controlURL')
+  for (const svc of elements(xml, 'service')) {
+    const type = tag(svc, 'serviceType')
+    const control = tag(svc, 'controlURL')
     if (type && control) services.push({ type, control })
   }
   for (const type of SERVICE_TYPES) {
@@ -137,17 +205,23 @@ export function parseDescription(
 }
 
 export async function findGateway(t: UpnpTransport, timeoutMs = 3000): Promise<Gateway | null> {
-  const locations = [...new Set(await t.discover(timeoutMs))]
-  for (const location of locations) {
-    const loc = lanUrl(location)
-    if (!loc) continue
+  const locations: URL[] = []
+  for (const reply of await t.discover(timeoutMs)) {
+    // Only the device that answered may describe itself, so a LAN host can't point us elsewhere.
+    const url = lanUrl(reply.location)
+    if (!url || url.hostname !== reply.from) continue
+    if (locations.some((l) => l.href === url.href)) continue
+    locations.push(url)
+    if (locations.length >= MAX_LOCATIONS) break
+  }
+  for (const loc of locations) {
     let xml: string
     try {
-      xml = await t.get(location)
+      xml = await t.get(loc.href)
     } catch {
       continue
     }
-    const svc = parseDescription(xml, location)
+    const svc = parseDescription(xml, loc.href)
     if (!svc) continue
     let localAddress: string
     try {
@@ -245,6 +319,34 @@ export async function addMapping(
   }
 }
 
+/** The router's TCP entry for `port`, or null when there is none. */
+export async function getMapping(
+  t: UpnpTransport,
+  gw: Gateway,
+  port: number
+): Promise<{ description: string; client: string } | null> {
+  let body: string
+  try {
+    body = await call(t, gw, 'GetSpecificPortMappingEntry', [
+      ['NewRemoteHost', ''],
+      ['NewExternalPort', port],
+      ['NewProtocol', 'TCP']
+    ])
+  } catch (err) {
+    if (err instanceof SoapFault && err.code === ERROR_NO_SUCH_ENTRY) return null
+    throw err instanceof SoapFault ? failed(err) : err
+  }
+  return {
+    description: tag(body, 'NewPortMappingDescription') ?? '',
+    client: tag(body, 'NewInternalClient') ?? ''
+  }
+}
+
+/** True for an entry Blockhost made for this PC. */
+export function isOurs(gw: Gateway, entry: { description: string; client: string }): boolean {
+  return entry.description.startsWith(DESCRIPTION_PREFIX) && entry.client === gw.localAddress
+}
+
 export async function deleteMapping(t: UpnpTransport, gw: Gateway, port: number): Promise<void> {
   await soapCall(t, gw, 'DeletePortMapping', [
     ['NewRemoteHost', ''],
@@ -253,15 +355,19 @@ export async function deleteMapping(t: UpnpTransport, gw: Gateway, port: number)
   ])
 }
 
-/** The router's TCP mappings (up to 64). */
-export async function listMappings(t: UpnpTransport, gw: Gateway): Promise<UpnpMapping[]> {
+/** The router's TCP mappings (up to 64; `onLimit` is called when there may be more). */
+export async function listMappings(
+  t: UpnpTransport,
+  gw: Gateway,
+  onLimit?: () => void
+): Promise<UpnpMapping[]> {
   const out: UpnpMapping[] = []
   for (let i = 0; i < MAX_LIST_ENTRIES; i++) {
     let body: string
     try {
       body = await call(t, gw, 'GetGenericPortMappingEntry', [['NewPortMappingIndex', i]])
     } catch (err) {
-      if (err instanceof SoapFault) break
+      if (err instanceof SoapFault) return out
       throw err
     }
     const port = Number(tag(body, 'NewExternalPort'))
@@ -273,6 +379,7 @@ export async function listMappings(t: UpnpTransport, gw: Gateway): Promise<UpnpM
       client: tag(body, 'NewInternalClient') ?? ''
     })
   }
+  onLimit?.()
   return out
 }
 
@@ -284,75 +391,139 @@ async function reach(fn: () => Promise<Response>): Promise<Response> {
   }
 }
 
+const tooLarge = (): AppError =>
+  new AppError('UPNP_FAILED', 'The router sent a reply that is too large.')
+
+/** Reads the body as UTF-8, refusing anything over `max` bytes. */
+export async function readCapped(res: Response, max = MAX_BODY_BYTES): Promise<string> {
+  const declared = Number(res.headers.get('content-length'))
+  if (declared > max) {
+    await res.body?.cancel().catch(() => {})
+    throw tooLarge()
+  }
+  if (!res.body) return ''
+  const reader = res.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  for (;;) {
+    let chunk: ReadableStreamReadResult<Uint8Array>
+    try {
+      chunk = await reader.read()
+    } catch {
+      throw new AppError('UPNP_FAILED', 'Could not reach the router.')
+    }
+    if (chunk.done) break
+    total += chunk.value.byteLength
+    if (total > max) {
+      await reader.cancel().catch(() => {})
+      throw tooLarge()
+    }
+    chunks.push(chunk.value)
+  }
+  return Buffer.concat(chunks).toString('utf8')
+}
+
+/** The LOCATION header of an SSDP reply, or null. */
+export function ssdpLocation(msg: string): string | null {
+  const m = /^location:[ \t]*(\S+)[ \t]*$/im.exec(msg)
+  return m ? m[1] : null
+}
+
+function searchPacket(st: string): Buffer {
+  return Buffer.from(
+    'M-SEARCH * HTTP/1.1\r\n' +
+      `HOST: ${SSDP_ADDRESS}:${SSDP_PORT}\r\n` +
+      'MAN: "ssdp:discover"\r\n' +
+      'MX: 2\r\n' +
+      `ST: ${st}\r\n\r\n`
+  )
+}
+
+function closeQuietly(socket: Socket): void {
+  try {
+    socket.close()
+  } catch {
+    // already closed
+  }
+}
+
 /** Real transport: SSDP over UDP multicast and HTTP with fetch. */
-export function createUpnpTransport(fetchImpl: typeof fetch = fetch): UpnpTransport {
+export function createUpnpTransport(
+  fetchImpl: typeof fetch = fetch,
+  localIps: () => string[] = () => lanIps()
+): UpnpTransport {
   return {
     discover(timeoutMs) {
       return new Promise((resolve) => {
-        const found = new Set<string>()
-        const socket = createSocket({ type: 'udp4' })
-        let done = false
-        const finish = (): void => {
-          if (done) return
-          done = true
-          clearTimeout(timer)
-          try {
-            socket.close()
-          } catch {
-            // already closed
-          }
-          resolve([...found])
+        const replies: SsdpReply[] = []
+        const sockets: Socket[] = []
+        // One socket per LAN interface, so Hyper-V, WSL or VPN adapters don't hide the router.
+        const addresses = localIps()
+        for (const address of addresses.length ? addresses : [undefined]) {
+          const socket = createSocket({ type: 'udp4' })
+          sockets.push(socket)
+          socket.on('error', () => closeQuietly(socket))
+          socket.on('message', (msg, rinfo) => {
+            const location = ssdpLocation(msg.toString('utf8'))
+            if (location) replies.push({ location, from: rinfo.address })
+          })
+          socket.bind({ port: 0, address }, () => {
+            try {
+              if (address) socket.setMulticastInterface(address)
+              for (const st of SEARCH_TARGETS) {
+                socket.send(searchPacket(st), SSDP_PORT, SSDP_ADDRESS, () => {})
+              }
+            } catch {
+              // This interface can't multicast; the others still search.
+            }
+          })
         }
-        const timer = setTimeout(finish, timeoutMs)
-        socket.on('error', finish)
-        socket.on('message', (msg) => {
-          const m = /^location:\s*(\S+)\s*$/im.exec(msg.toString('utf8'))
-          if (m) found.add(m[1])
-        })
-        socket.bind(0, () => {
-          for (const st of SEARCH_TARGETS) {
-            const packet = Buffer.from(
-              'M-SEARCH * HTTP/1.1\r\n' +
-                `HOST: ${SSDP_ADDRESS}:${SSDP_PORT}\r\n` +
-                'MAN: "ssdp:discover"\r\n' +
-                'MX: 2\r\n' +
-                `ST: ${st}\r\n\r\n`
-            )
-            socket.send(packet, SSDP_PORT, SSDP_ADDRESS, () => {})
-          }
-        })
+        setTimeout(() => {
+          for (const socket of sockets) closeQuietly(socket)
+          resolve(replies)
+        }, timeoutMs)
       })
     },
     async get(url) {
       const res = await reach(() =>
-        fetchImpl(url, { signal: AbortSignal.timeout(HTTP_TIMEOUT_MS) })
+        fetchImpl(url, { redirect: 'error', signal: AbortSignal.timeout(HTTP_TIMEOUT_MS) })
       )
-      if (!res.ok) throw new AppError('UPNP_FAILED', `The router returned HTTP ${res.status}.`)
-      return res.text()
+      if (!res.ok) {
+        await res.body?.cancel().catch(() => {})
+        throw new AppError('UPNP_FAILED', `The router returned HTTP ${res.status}.`)
+      }
+      return readCapped(res)
     },
     async soap(url, action, body) {
       const res = await reach(() =>
         fetchImpl(url, {
           method: 'POST',
+          redirect: 'error',
           headers: { 'Content-Type': 'text/xml; charset="utf-8"', SOAPAction: `"${action}"` },
           body,
           signal: AbortSignal.timeout(HTTP_TIMEOUT_MS)
         })
       )
-      return { status: res.status, body: await res.text() }
+      return { status: res.status, body: await readCapped(res) }
     },
     localAddress(host) {
       return new Promise((resolve, reject) => {
         const socket = createSocket({ type: 'udp4' })
-        socket.on('error', (err) => {
-          socket.close()
-          reject(err)
-        })
+        const fail = (err: unknown): void => {
+          closeQuietly(socket)
+          reject(err instanceof Error ? err : new Error(String(err)))
+        }
+        socket.on('error', fail)
         // Connecting a UDP socket sends nothing; it only picks the route and source address.
-        socket.connect(SSDP_PORT, host, () => {
-          const { address } = socket.address()
-          socket.close()
-          resolve(address)
+        socket.connect(SSDP_PORT, host, (err?: Error | null) => {
+          if (err) return fail(err)
+          try {
+            const { address } = socket.address()
+            closeQuietly(socket)
+            resolve(address)
+          } catch (e) {
+            fail(e)
+          }
         })
       })
     }

@@ -6,6 +6,7 @@ import { tempDir } from '../test-utils'
 import type { UpnpTransport } from './upnp'
 import {
   CGNAT_MESSAGE,
+  DOUBLE_NAT_MESSAGE,
   GATEWAY_CACHE_MS,
   NO_ROUTER_MESSAGE,
   PORT_CHANGED_MESSAGE,
@@ -66,7 +67,7 @@ function fakeRouter() {
   const transport: UpnpTransport = {
     discover: async () => {
       router.discovers++
-      return router.present ? [LOCATION] : []
+      return router.present ? [{ location: LOCATION, from: '192.168.1.1' }] : []
     },
     get: async () =>
       `<root><device><serviceList><service><serviceType>${IP1}</serviceType><controlURL>/ctl/IPConn</controlURL></service></serviceList></device></root>`,
@@ -94,6 +95,14 @@ function fakeRouter() {
           const before = router.mappings.length
           router.mappings = router.mappings.filter((m) => m.port !== port)
           return before === router.mappings.length ? fault(714) : reply()
+        }
+        case 'GetSpecificPortMappingEntry': {
+          const m = router.mappings.find((x) => x.port === port)
+          if (!m) return fault(714)
+          return reply(
+            `<NewInternalClient>${m.client}</NewInternalClient>` +
+              `<NewPortMappingDescription>${m.description}</NewPortMappingDescription>`
+          )
         }
         case 'GetGenericPortMappingEntry': {
           const m = router.mappings[Number(arg(body, 'NewPortMappingIndex'))]
@@ -127,13 +136,14 @@ async function setup(opts: { upnp?: boolean; publicIp?: string | null } = {}) {
   let pub: string | null = opts.publicIp === undefined ? '198.51.100.7' : opts.publicIp
   const timers: Timer[] = []
   const emitted: UpnpStatus[] = []
+  const logs: string[] = []
   const service = new UpnpService({
     transport,
     store,
     status: (id) => statuses.get(id) ?? 'stopped',
     publicIp: async () => pub,
     emit: (s) => void emitted.push(s),
-    log: () => {},
+    log: (m) => void logs.push(m),
     now: () => clock,
     setTimer: (fn, ms) => {
       const t: Timer = { fn, at: clock + ms, cleared: false }
@@ -165,6 +175,7 @@ async function setup(opts: { upnp?: boolean; publicIp?: string | null } = {}) {
     router,
     service,
     emitted,
+    logs,
     timers,
     setStatus,
     advance,
@@ -237,8 +248,78 @@ describe('UpnpService', () => {
   it('treats a public IP that differs from the router address as CGNAT (double NAT)', async () => {
     const { router, service, setStatus } = await setup({ publicIp: '203.0.113.9' })
     await setStatus(ID, 'running')
-    expect(service.status(ID).state).toBe('cgnat')
+    expect(service.status(ID)).toEqual({
+      serverId: ID,
+      state: 'cgnat',
+      message: DOUBLE_NAT_MESSAGE
+    })
     expect(router.mappings).toEqual([])
+  })
+
+  it('never takes over a port forwarded to something else', async () => {
+    const { router, service, setStatus } = await setup()
+    const nas = { port: 25565, client: '192.168.1.50', description: 'NAS', protocol: 'TCP' }
+    router.mappings.push({ ...nas })
+    await setStatus(ID, 'running')
+    expect(service.status(ID)).toEqual({
+      serverId: ID,
+      state: 'error',
+      message: 'Port 25565 is already forwarded on your router to something else.'
+    })
+    expect(router.actions).not.toContain('AddPortMapping')
+    await setStatus(ID, 'stopped')
+    expect(router.mappings).toEqual([nas])
+    expect(router.actions).not.toContain('DeletePortMapping')
+  })
+
+  it('treats a Blockhost entry for another PC as someone else', async () => {
+    const { router, service, setStatus } = await setup()
+    router.mappings.push({
+      port: 25565,
+      client: '192.168.1.51',
+      description: 'Blockhost Other (cccccccc)',
+      protocol: 'TCP'
+    })
+    await setStatus(ID, 'running')
+    expect(service.status(ID).state).toBe('error')
+    expect(router.mappings).toHaveLength(1)
+  })
+
+  it('takes over its own leftover entry', async () => {
+    const { router, service, setStatus } = await setup()
+    router.mappings.push({
+      port: 25565,
+      client: LAN,
+      description: 'Blockhost Survival (aaaaaaaa)',
+      protocol: 'TCP'
+    })
+    await setStatus(ID, 'running')
+    expect(service.status(ID).state).toBe('open')
+  })
+
+  it('does not delete a port that something else took after ours expired', async () => {
+    const { router, setStatus } = await setup()
+    await setStatus(ID, 'running')
+    const other = { port: 25565, client: '192.168.1.50', description: 'NAS', protocol: 'TCP' }
+    router.mappings = [{ ...other }]
+    await setStatus(ID, 'stopped')
+    expect(router.mappings).toEqual([other])
+    expect(router.actions).not.toContain('DeletePortMapping')
+  })
+
+  it('stops renewing, and never deletes, a port that something else took', async () => {
+    const { router, service, setStatus, advance } = await setup()
+    await setStatus(ID, 'running')
+    const other = { port: 25565, client: '192.168.1.50', description: 'NAS', protocol: 'TCP' }
+    router.mappings = [{ ...other }]
+    await advance(UPNP_RENEW_MS)
+    expect(service.status(ID).state).toBe('error')
+    expect(router.mappings).toEqual([other])
+    await advance(UPNP_RENEW_MS)
+    await setStatus(ID, 'stopped')
+    expect(router.mappings).toEqual([other])
+    expect(router.actions.filter((a) => a === 'AddPortMapping')).toHaveLength(1)
+    expect(router.actions).not.toContain('DeletePortMapping')
   })
 
   it('reports a router refusal as an error', async () => {
@@ -352,6 +433,24 @@ describe('UpnpService', () => {
     expect(router.mappings.map((m) => m.port)).toEqual([25600])
   })
 
+  it('a patch that turns UPnP on and changes the port waits for the restart', async () => {
+    const { store, router, service, setStatus, idle } = await setup({ upnp: false })
+    await setStatus(ID, 'running')
+    const before = store.get(ID)
+    const after = await store.update(ID, { upnp: true, port: 25600 })
+    service.onServerUpdated(before, after)
+    await idle()
+    expect(router.actions).not.toContain('AddPortMapping')
+    expect(service.status(ID)).toEqual({
+      serverId: ID,
+      state: 'waiting',
+      message: PORT_CHANGED_MESSAGE
+    })
+    await setStatus(ID, 'stopped')
+    await setStatus(ID, 'running')
+    expect(router.mappings.map((m) => m.port)).toEqual([25600])
+  })
+
   it('dispose closes every open port', async () => {
     const { router, service, setStatus } = await setup()
     await setStatus(ID, 'running')
@@ -378,6 +477,29 @@ describe('UpnpService', () => {
     )
     await service.cleanupStale()
     expect(router.mappings.map((m) => m.port).sort()).toEqual([25570, 25580, 8080])
+  })
+
+  it('cleanupStale does no discovery when no server uses UPnP', async () => {
+    const { router, service } = await setup({ upnp: false })
+    router.mappings.push({
+      port: 25565,
+      client: LAN,
+      description: 'Blockhost Old (aaaaaaaa)',
+      protocol: 'TCP'
+    })
+    await service.cleanupStale()
+    expect(router.discovers).toBe(0)
+    expect(router.actions).toEqual([])
+    expect(router.mappings).toHaveLength(1)
+  })
+
+  it('cleanupStale logs once when the router lists too many mappings', async () => {
+    const { router, service, logs } = await setup()
+    for (let i = 0; i < 70; i++)
+      router.mappings.push({ port: 1000 + i, client: LAN, description: 'x', protocol: 'TCP' })
+    await service.cleanupStale()
+    await service.cleanupStale()
+    expect(logs.filter((l) => l.includes('over 64'))).toHaveLength(1)
   })
 })
 

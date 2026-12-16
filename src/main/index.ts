@@ -194,6 +194,8 @@ app.on('will-quit', () => {
   services?.crashWatcher.dispose()
   services?.restartScheduler.dispose()
   services?.tunnels.dispose()
+  // Best effort only: the app may exit before the router answers. The awaited close in
+  // confirmQuit, the one-hour lease and the startup cleanup are the real protection.
   void closeUpnp()
   services?.stats.dispose()
   services?.backupScheduler.dispose()

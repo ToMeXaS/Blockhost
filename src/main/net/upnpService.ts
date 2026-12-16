@@ -9,21 +9,30 @@ import type { ServerStore } from '../servers/store'
 import {
   addMapping,
   deleteMapping,
+  DESCRIPTION_PREFIX,
   externalIp,
   findGateway,
+  getMapping,
+  isOurs,
   isSharedIpv4,
   listMappings,
+  MAX_LIST_ENTRIES,
   type Gateway,
   type UpnpTransport
 } from './upnp'
 
+export { DESCRIPTION_PREFIX }
+
 export const UPNP_LEASE_SECONDS = 3600
 export const UPNP_RENEW_MS = 30 * 60_000
 export const GATEWAY_CACHE_MS = 10 * 60_000
-export const DESCRIPTION_PREFIX = 'Blockhost '
 export const NO_ROUTER_MESSAGE = "Your router doesn't allow automatic port opening."
 export const CGNAT_MESSAGE =
   "Your internet provider shares your IP address (CGNAT), so ports can't be opened."
+export const DOUBLE_NAT_MESSAGE =
+  "Your connection goes through another router or a VPN, so ports opened here can't be reached from the internet."
+export const portTakenMessage = (port: number): string =>
+  `Port ${port} is already forwarded on your router to something else.`
 export const PORT_CHANGED_MESSAGE = 'Restart the server to open the new port.'
 
 /** Router entry description; the id prefix lets cleanup recognise our own mappings. */
@@ -75,6 +84,7 @@ export class UpnpService {
   private gw: { value: Gateway; at: number } | undefined
   private gwLookup: Promise<Gateway | null> | undefined
   private disposing: Promise<void> | undefined
+  private loggedListLimit = false
 
   constructor(deps: UpnpServiceDeps) {
     this.deps = deps
@@ -108,15 +118,17 @@ export class UpnpService {
   onServerUpdated(before: ServerRecord, after: ServerRecord): void {
     if (this.disposing) return
     const id = after.id
-    if (!!before.upnp !== !!after.upnp) {
-      void this.chain(id, () => this.apply(id))
-    } else if (after.upnp && before.port !== after.port) {
+    if (after.upnp && before.port !== after.port) {
+      // The running server still listens on the old port, so even a patch that also turns
+      // UPnP on waits for the next start.
       void this.chain(id, async () => {
-        if (this.deps.status(id) !== 'running') return
+        if (this.deps.status(id) !== 'running') return this.apply(id)
         await this.close(id, false)
         this.entries.set(id, { state: 'waiting', message: PORT_CHANGED_MESSAGE, portChanged: true })
         this.emitFor(id)
       })
+    } else if (!!before.upnp !== !!after.upnp) {
+      void this.chain(id, () => this.apply(id))
     }
   }
 
@@ -147,10 +159,19 @@ export class UpnpService {
 
   /** Deletes our mappings left on the router by a crash or kill of Blockhost. */
   async cleanupStale(): Promise<void> {
+    // No discovery traffic at all unless someone uses UPnP.
+    if (!this.deps.store.list().some((r) => r.upnp === true)) return
     const gw = await this.gateway()
     if (!gw) return
     const t = this.deps.transport
-    for (const m of await listMappings(t, gw)) {
+    const mappings = await listMappings(t, gw, () => {
+      if (this.loggedListLimit) return
+      this.loggedListLimit = true
+      this.log(
+        `the router lists over ${MAX_LIST_ENTRIES} port mappings; only the first were checked`
+      )
+    })
+    for (const m of mappings) {
       if (!m.description.startsWith(DESCRIPTION_PREFIX) || m.client !== gw.localAddress) continue
       if (this.inUse(m.port)) continue
       try {
@@ -232,8 +253,15 @@ export class UpnpService {
       const [ext, pub] = await Promise.all([externalIp(t, gw), this.deps.publicIp()])
       // A private router address, or one that differs from what the internet sees, means
       // another NAT sits in front of this router: a mapping here can't be reached.
-      if (ext && (isSharedIpv4(ext) || (pub && pub !== ext))) {
+      if (ext && isSharedIpv4(ext)) {
         return this.settle(id, entry, { state: 'cgnat', message: CGNAT_MESSAGE })
+      }
+      if (ext && pub && pub !== ext) {
+        return this.settle(id, entry, { state: 'cgnat', message: DOUBLE_NAT_MESSAGE })
+      }
+      if (this.disposing || this.entries.get(id) !== entry) return
+      if (await this.takenByOther(gw, rec.port)) {
+        return this.settle(id, entry, { state: 'error', message: portTakenMessage(rec.port) })
       }
       if (this.disposing || this.entries.get(id) !== entry) return
       await addMapping(t, gw, {
@@ -279,6 +307,14 @@ export class UpnpService {
     const rec = this.record(id)
     if (!rec) return
     try {
+      if (await this.takenByOther(entry.mapped.gw, entry.mapped.port)) {
+        // Someone else owns the port now; it must never be renewed or deleted by us.
+        const port = entry.mapped.port
+        entry.mapped = undefined
+        entry.port = undefined
+        this.settle(id, entry, { state: 'error', message: portTakenMessage(port) })
+        return
+      }
       await addMapping(this.deps.transport, entry.mapped.gw, {
         port: entry.mapped.port,
         description: mappingDescription(rec),
@@ -311,14 +347,23 @@ export class UpnpService {
       this.stopRenew(e)
       this.entries.delete(id)
       if (e.mapped) {
+        const { gw, port } = e.mapped
         try {
-          await deleteMapping(this.deps.transport, e.mapped.gw, e.mapped.port)
+          // Re-check first: the entry may have expired and been taken by another device.
+          const current = await getMapping(this.deps.transport, gw, port)
+          if (current && isOurs(gw, current)) await deleteMapping(this.deps.transport, gw, port)
         } catch (err) {
           this.log(`could not close UPnP port ${e.mapped.port}: ${messageOf(err)}`)
         }
       }
     }
     if (emit) this.emitFor(id)
+  }
+
+  /** True when the router forwards `port` to something other than Blockhost on this PC. */
+  private async takenByOther(gw: Gateway, port: number): Promise<boolean> {
+    const current = await getMapping(this.deps.transport, gw, port)
+    return current !== null && !isOurs(gw, current)
   }
 
   private emitFor(id: string): void {
