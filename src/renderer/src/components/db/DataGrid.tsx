@@ -21,7 +21,12 @@ function HeaderLabel({ column, dir }: { column: GridColumn; dir?: 'asc' | 'desc'
     <span className="flex flex-col items-start gap-0.5">
       <span className="flex items-center gap-1.5 font-mono text-text-2">
         {column.name}
-        {column.key && <KeyIcon className="h-3.5 w-3.5 text-warn" aria-label="Key column" />}
+        {column.key && (
+          <>
+            <KeyIcon className="h-3.5 w-3.5 text-warn" />
+            <span className="sr-only">(key)</span>
+          </>
+        )}
         {dir && <span className="text-accent">{dir === 'asc' ? '▲' : '▼'}</span>}
       </span>
       {column.type && <span className="text-[11px] font-normal text-faint">{column.type}</span>}
@@ -104,9 +109,22 @@ export function DataGrid({
                     <Td
                       key={j}
                       title={isEditing ? undefined : (cell.v ?? 'NULL')}
+                      tabIndex={onSelect ? 0 : undefined}
+                      aria-selected={onSelect ? isSelected : undefined}
                       onClick={() => onSelect?.(i, j)}
                       onDoubleClick={() => onEditStart?.(i, j)}
-                      className={`max-w-[320px] cursor-default truncate font-mono text-[13px] whitespace-nowrap ${changed ? 'bg-warn-bg' : ''} ${isSelected ? 'outline outline-2 -outline-offset-2 outline-accent' : ''}`}
+                      onKeyDown={(e) => {
+                        // Keys typed into an inline editor inside the cell aren't for the grid.
+                        if (!onSelect || e.target !== e.currentTarget) return
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          onSelect(i, j)
+                        } else if (e.key === 'F2') {
+                          e.preventDefault()
+                          onEditStart?.(i, j)
+                        }
+                      }}
+                      className={`max-w-[320px] cursor-default truncate font-mono text-[13px] whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${changed ? 'bg-warn-bg' : ''} ${isSelected ? 'outline outline-2 -outline-offset-2 outline-accent' : ''}`}
                     >
                       {isEditing ? (
                         editing.node
@@ -122,7 +140,7 @@ export function DataGrid({
                 })}
                 {rowActions && (
                   <Td className="w-10 px-1 py-1">
-                    <span className="flex justify-center opacity-0 transition-opacity group-hover:opacity-100">
+                    <span className="flex justify-center opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
                       {rowActions(i)}
                     </span>
                   </Td>
