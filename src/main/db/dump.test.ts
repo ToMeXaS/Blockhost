@@ -91,6 +91,7 @@ describe('dumpDatabase', () => {
         '--single-transaction',
         '--routines',
         '--triggers',
+        '--events',
         'srv_main'
       ],
       windowsHide: true
@@ -279,9 +280,11 @@ describe('definer rewriting', () => {
     )
   })
 
-  it('applies to data lines too (accepted false positive)', () => {
-    expect(rewriteDefiners("INSERT INTO `t` VALUES (1,'DEFINER=`root`@`localhost`');")).toBe(
-      `INSERT INTO \`t\` VALUES (1,'${to}');`
+  it('leaves data lines untouched', () => {
+    const data = "INSERT INTO `t` VALUES (1,'DEFINER=`root`@`localhost`');"
+    expect(rewriteDefiners(data)).toBe(data)
+    expect(rewriteDefiners("insert into t VALUES ('DEFINER=CURRENT_USER()')")).toBe(
+      "insert into t VALUES ('DEFINER=CURRENT_USER()')"
     )
     expect(rewriteDefiners("INSERT INTO `t` VALUES (1,'no definer here');")).toBe(
       "INSERT INTO `t` VALUES (1,'no definer here');"
@@ -300,6 +303,26 @@ describe('definer rewriting', () => {
     expect(Buffer.concat(out).toString('utf8')).toBe(
       `SELECT 1;\nCREATE ${to} VIEW v AS SELECT 1;\nINSERT INTO t VALUES ('é')`
     )
+  })
+
+  it('leaves every row of a multi-line INSERT untouched, as mariadb-dump 11.4 writes them', async () => {
+    const stream = definerRewriter()
+    const out: Buffer[] = []
+    stream.on('data', (c: Buffer) => out.push(Buffer.from(c)))
+    const done = new Promise((r) => stream.on('end', r))
+    const rows = [
+      'INSERT INTO `players` VALUES',
+      "(1,'Steve','DEFINER=`root`@`localhost`'),",
+      "(2,'a;','DEFINER=`x`@`y`'),",
+      "(3,'Notch','DEFINER=`root`@`%`');"
+    ].join('\n')
+    // Split mid-row so the INSERT state has to carry across chunks.
+    const input = `${rows}\nCREATE DEFINER=\`root\`@\`localhost\` VIEW v AS SELECT 1;\n`
+    stream.write(input.slice(0, 50))
+    stream.write(input.slice(50))
+    stream.end()
+    await done
+    expect(Buffer.concat(out).toString('utf8')).toBe(`${rows}\nCREATE ${to} VIEW v AS SELECT 1;\n`)
   })
 
   it('imports with definers turned into the importing account', async () => {

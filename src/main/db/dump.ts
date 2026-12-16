@@ -114,18 +114,30 @@ const DEFINER_RE = new RegExp(
  * `DEFINER=CURRENT_USER`, so restored objects belong to the importing account (the database's
  * own user) instead of an account that may not exist. A convenience only: the import itself
  * runs as that restricted account, so a DEFINER this misses (for example split across lines)
- * is refused by the server rather than trusted. Applied to every line, so data that literally
- * contains `DEFINER=<account>` text is rewritten too (accepted risk).
+ * is refused by the server rather than trusted. Data lines (`INSERT INTO`, as mariadb-dump
+ * writes them) are left exactly as they are, so row values are never altered.
  */
 export function rewriteDefiners(line: string): string {
-  if (!/DEFINER/i.test(line)) return line
+  if (!/DEFINER/i.test(line) || /^INSERT INTO /i.test(line)) return line
   return line.replace(DEFINER_RE, 'DEFINER=CURRENT_USER')
 }
 
-/** A line-by-line stream version of `rewriteDefiners`. */
+/**
+ * A line-by-line stream version of `rewriteDefiners`. mariadb-dump writes an extended INSERT
+ * as `INSERT INTO ... VALUES` followed by one row per line, the last ending in `;` (strings
+ * never span lines, newlines in them are escaped), so every line up to that `;` is data and
+ * passes through unchanged.
+ */
 export function definerRewriter(): Transform {
   const decoder = new StringDecoder('utf8')
   let rest = ''
+  let inInsert = false
+  const line = (l: string): string => {
+    if (l === '') return l
+    if (!inInsert && !/^INSERT INTO /i.test(l)) return rewriteDefiners(l)
+    inInsert = !/;\s*$/.test(l)
+    return l
+  }
   return new Transform({
     transform(chunk: Buffer, _encoding, next) {
       const text = rest + decoder.write(chunk)
@@ -136,11 +148,11 @@ export function definerRewriter(): Transform {
       }
       rest = text.slice(end + 1)
       const lines = text.slice(0, end + 1).split('\n')
-      next(null, lines.map((l) => rewriteDefiners(l)).join('\n'))
+      next(null, lines.map(line).join('\n'))
     },
     flush(next) {
       const text = rest + decoder.end()
-      next(null, text ? rewriteDefiners(text) : undefined)
+      next(null, text ? line(text) : undefined)
     }
   })
 }
@@ -186,7 +198,7 @@ export function dumpDatabase(deps: DumpDeps, db: string, destFile: string): Prom
   return withTool(deps, 'dump', db, root, async (exe, base, env) => {
     const proc = (deps.spawn ?? defaultSpawn)(
       exe,
-      [...base, '--single-transaction', '--routines', '--triggers', db],
+      [...base, '--single-transaction', '--routines', '--triggers', '--events', db],
       { env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }
     )
     await finish(
