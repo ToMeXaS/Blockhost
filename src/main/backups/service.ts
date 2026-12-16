@@ -53,8 +53,8 @@ export interface BackupDatabases {
   recreate(id: string): Promise<void>
   remove(id: string): Promise<void>
   dump(name: string, file: string): Promise<void>
-  /** Imports with every DEFINER pointed at `user`, the database's own account. */
-  import(name: string, user: string, file: string): Promise<void>
+  /** Imports `file` into the database, connected as the database's own account. */
+  import(db: DatabaseInfo, file: string): Promise<void>
 }
 
 export interface BackupServiceDeps {
@@ -327,7 +327,7 @@ export class BackupService {
               databaseName(rec.name, suffixOf(old, s.name))
             )
             created.push({ from: old, info })
-            await this.db().import(info.name, info.user, dumpFile)
+            await this.db().import(info, dumpFile)
           }
         })
       } catch (err) {
@@ -362,7 +362,7 @@ export class BackupService {
           info = await this.createDatabase(id, name)
           this.logRenamed(id, name, info.name)
         }
-        await this.db().import(info.name, info.user, dumpFile)
+        await this.db().import(info, dumpFile)
       } catch (err) {
         failed++
         this.log(id, `[Blockhost] Database ${name} couldn't be restored: ${(err as Error).message}`)

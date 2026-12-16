@@ -143,34 +143,66 @@ describe('dumpDatabase', () => {
 })
 
 describe('importDatabase', () => {
-  it('streams the file into the mariadb client', async () => {
+  const ACCOUNT = { user: 'srv_main', password: 'db-secret' }
+
+  it("streams the file into the mariadb client as the database's own account", async () => {
     const { spawn, runs } = fakeSpawn()
     const { d, release } = deps(spawn)
     const file = join(await tempDir(), 'srv_main.sql')
     await writeFile(file, 'INSERT INTO t VALUES (1);\n')
 
-    await importDatabase(d, 'srv_main', 'srv_main', file)
+    await importDatabase(d, 'srv_main', ACCOUNT, file)
 
     expect(runs[0]).toMatchObject({
       exe: 'C:\\mariadb\\bin\\mariadb.exe',
-      args: ['--no-defaults', '--host=127.0.0.1', '--port=3307', '--user=root', 'srv_main'],
+      args: ['--no-defaults', '--host=127.0.0.1', '--port=3307', '--user=srv_main', 'srv_main'],
       windowsHide: true,
       stdin: 'INSERT INTO t VALUES (1);\n'
     })
-    expect(runs[0].env?.MYSQL_PWD).toBe('r00t-secret')
+    expect(runs[0].env?.MYSQL_PWD).toBe('db-secret')
+    expect(runs[0].args.join(' ')).not.toContain('db-secret')
+    expect(runs[0].args.join(' ')).not.toContain('root')
     expect(release).toHaveBeenCalledTimes(1)
   })
 
+  it('passes statements reaching other databases through, but only as the restricted user', async () => {
+    const { spawn, runs } = fakeSpawn()
+    const { d } = deps(spawn)
+    const crafted =
+      'USE otherdb;\nGRANT ALL PRIVILEGES ON *.* TO `srv_main`@`%`;\nSET GLOBAL general_log = 1;\n'
+    const file = join(await tempDir(), 'srv_main.sql')
+    await writeFile(file, crafted)
+
+    await importDatabase(d, 'srv_main', ACCOUNT, file)
+
+    expect(runs[0].stdin).toBe(crafted)
+    expect(runs[0].args).toContain('--user=srv_main')
+    expect(runs[0].args).not.toContain('--user=root')
+    expect(runs[0].env?.MYSQL_PWD).toBe('db-secret')
+    expect(runs[0].env?.MYSQL_PWD).not.toBe('r00t-secret')
+  })
+
+  it('rejects an invalid account name without starting anything', async () => {
+    const { spawn } = fakeSpawn()
+    const { d } = deps(spawn)
+    await expect(
+      importDatabase(d, 'srv_main', { user: '--user=root', password: 'x' }, 'x.sql')
+    ).rejects.toMatchObject({ code: 'DB_BAD_NAME' })
+    expect(spawn).not.toHaveBeenCalled()
+  })
+
   it('reports the exit code when the import fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const { spawn } = fakeSpawn({ code: 1 })
     const { d, release } = deps(spawn)
     const file = join(await tempDir(), 'srv_main.sql')
     await writeFile(file, 'garbage'.repeat(100_000))
-    const err = await importDatabase(d, 'srv_main', 'srv_main', file).catch((e) => e)
+    const err = await importDatabase(d, 'srv_main', ACCOUNT, file).catch((e) => e)
     expect(err).toMatchObject({ code: 'DB_IMPORT_FAILED' })
     expect(err.message).toContain('1')
-    expect(err.message).not.toContain('r00t-secret')
+    expect(err.message).not.toContain('db-secret')
     expect(release).toHaveBeenCalledTimes(1)
+    warn.mockRestore()
   })
 })
 
@@ -204,43 +236,60 @@ describe('tool failures', () => {
 })
 
 describe('definer rewriting', () => {
-  const to = '`srv_new`@`localhost`'
+  const to = 'DEFINER=CURRENT_USER'
 
   it('rewrites the definers mariadb-dump writes for views, triggers, routines and events', () => {
-    expect(
-      rewriteDefiners('/*!50013 DEFINER=`old_user`@`localhost` SQL SECURITY DEFINER */', 'srv_new')
-    ).toBe(`/*!50013 DEFINER=${to} SQL SECURITY DEFINER */`)
-    expect(
-      rewriteDefiners(
-        '/*!50003 CREATE*/ /*!50017 DEFINER=`root`@`%`*/ /*!50003 TRIGGER t BEFORE INSERT ON a FOR EACH ROW SET NEW.x = 1 */;;',
-        'srv_new'
-      )
-    ).toBe(
-      `/*!50003 CREATE*/ /*!50017 DEFINER=${to}*/ /*!50003 TRIGGER t BEFORE INSERT ON a FOR EACH ROW SET NEW.x = 1 */;;`
-    )
-    expect(rewriteDefiners("CREATE DEFINER='a b'@'127.0.0.1' PROCEDURE `p`()", 'srv_new')).toBe(
-      `CREATE DEFINER=${to} PROCEDURE \`p\`()`
+    expect(rewriteDefiners('/*!50013 DEFINER=`old_user`@`localhost` SQL SECURITY DEFINER */')).toBe(
+      `/*!50013 ${to} SQL SECURITY DEFINER */`
     )
     expect(
       rewriteDefiners(
-        '/*!50106 CREATE*/ /*!50117 DEFINER=`we``ird`@`localhost`*/ /*!50106 EVENT `e` ON SCHEDULE EVERY 1 DAY DO SELECT 1 */ ;;',
-        'srv_new'
+        '/*!50003 CREATE*/ /*!50017 DEFINER=`root`@`%`*/ /*!50003 TRIGGER t BEFORE INSERT ON a FOR EACH ROW SET NEW.x = 1 */;;'
       )
     ).toBe(
-      `/*!50106 CREATE*/ /*!50117 DEFINER=${to}*/ /*!50106 EVENT \`e\` ON SCHEDULE EVERY 1 DAY DO SELECT 1 */ ;;`
+      `/*!50003 CREATE*/ /*!50017 ${to}*/ /*!50003 TRIGGER t BEFORE INSERT ON a FOR EACH ROW SET NEW.x = 1 */;;`
     )
-    expect(rewriteDefiners('CREATE DEFINER=root@localhost FUNCTION f() RETURNS int', 'u')).toBe(
-      'CREATE DEFINER=`u`@`localhost` FUNCTION f() RETURNS int'
+    expect(rewriteDefiners("CREATE DEFINER='a b'@'127.0.0.1' PROCEDURE `p`()")).toBe(
+      `CREATE ${to} PROCEDURE \`p\`()`
+    )
+    expect(
+      rewriteDefiners(
+        '/*!50106 CREATE*/ /*!50117 DEFINER=`we``ird`@`localhost`*/ /*!50106 EVENT `e` ON SCHEDULE EVERY 1 DAY DO SELECT 1 */ ;;'
+      )
+    ).toBe(
+      `/*!50106 CREATE*/ /*!50117 ${to}*/ /*!50106 EVENT \`e\` ON SCHEDULE EVERY 1 DAY DO SELECT 1 */ ;;`
+    )
+    expect(rewriteDefiners('CREATE DEFINER=root@localhost FUNCTION f() RETURNS int')).toBe(
+      `CREATE ${to} FUNCTION f() RETURNS int`
     )
   })
 
-  it('leaves data rows alone', () => {
-    const row = "INSERT INTO `t` VALUES (1,'DEFINER=`root`@`localhost`');"
-    expect(rewriteDefiners(row, 'srv_new')).toBe(row)
+  it('rewrites CURRENT_USER forms and comments or whitespace around the equals sign', () => {
+    expect(rewriteDefiners('CREATE DEFINER = CURRENT_USER VIEW v AS SELECT 1')).toBe(
+      `CREATE ${to} VIEW v AS SELECT 1`
+    )
+    expect(rewriteDefiners('CREATE definer=current_user ( ) VIEW v AS SELECT 1')).toBe(
+      `CREATE ${to} VIEW v AS SELECT 1`
+    )
+    expect(rewriteDefiners('CREATE DEFINER/* x */=/**/`root`@`%` VIEW v AS SELECT 1')).toBe(
+      `CREATE ${to} VIEW v AS SELECT 1`
+    )
+    expect(rewriteDefiners('CREATE DEFINER\t =  root @ localhost VIEW v AS SELECT 1')).toBe(
+      `CREATE ${to} VIEW v AS SELECT 1`
+    )
+  })
+
+  it('applies to data lines too (accepted false positive)', () => {
+    expect(rewriteDefiners("INSERT INTO `t` VALUES (1,'DEFINER=`root`@`localhost`');")).toBe(
+      `INSERT INTO \`t\` VALUES (1,'${to}');`
+    )
+    expect(rewriteDefiners("INSERT INTO `t` VALUES (1,'no definer here');")).toBe(
+      "INSERT INTO `t` VALUES (1,'no definer here');"
+    )
   })
 
   it('rewrites across chunk boundaries in the stream', async () => {
-    const stream = definerRewriter('u')
+    const stream = definerRewriter()
     const out: Buffer[] = []
     stream.on('data', (c: Buffer) => out.push(Buffer.from(c)))
     const done = new Promise((r) => stream.on('end', r))
@@ -249,16 +298,16 @@ describe('definer rewriting', () => {
     stream.end()
     await done
     expect(Buffer.concat(out).toString('utf8')).toBe(
-      "SELECT 1;\nCREATE DEFINER=`u`@`localhost` VIEW v AS SELECT 1;\nINSERT INTO t VALUES ('é')"
+      `SELECT 1;\nCREATE ${to} VIEW v AS SELECT 1;\nINSERT INTO t VALUES ('é')`
     )
   })
 
-  it('imports with definers pointed at the database account', async () => {
+  it('imports with definers turned into the importing account', async () => {
     const { spawn, runs } = fakeSpawn()
     const { d } = deps(spawn)
     const file = join(await tempDir(), 'srv_main.sql')
     await writeFile(file, 'CREATE DEFINER=`gone`@`localhost` PROCEDURE p() SELECT 1;\n')
-    await importDatabase(d, 'srv_main_2', 'srv_main_2', file)
-    expect(runs[0].stdin).toBe('CREATE DEFINER=`srv_main_2`@`localhost` PROCEDURE p() SELECT 1;\n')
+    await importDatabase(d, 'srv_main_2', { user: 'srv_main_2', password: 'pw' }, file)
+    expect(runs[0].stdin).toBe(`CREATE ${to} PROCEDURE p() SELECT 1;\n`)
   })
 })

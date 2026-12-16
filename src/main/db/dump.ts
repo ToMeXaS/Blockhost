@@ -100,23 +100,30 @@ async function finish(
   }
 }
 
-// DEFINER=<user>@<host>, each part backticked, quoted or bare (as mariadb-dump writes them).
-const DEFINER_PART = "(?:`(?:[^`]|``)*`|'(?:[^'\\\\]|\\\\.)*'|[^\\s@*/]+)"
-const DEFINER_RE = new RegExp(`DEFINER\\s*=\\s*${DEFINER_PART}\\s*@\\s*${DEFINER_PART}`, 'gi')
+// DEFINER = <user>@<host> | CURRENT_USER[()], with any whitespace or /* comments */ around `=`.
+// Each account part is backticked, quoted or bare (as mariadb-dump writes them).
+const GAP = String.raw`(?:\s|/\*(?:[^*]|\*(?!/))*\*/)*`
+const DEFINER_PART = String.raw`(?:${'`'}(?:[^${'`'}]|${'``'})*${'`'}|'(?:[^'\\]|\\.)*'|[^\s@*/]+)`
+const DEFINER_RE = new RegExp(
+  String.raw`DEFINER${GAP}=${GAP}(?:CURRENT_USER(?:\s*\(\s*\))?|${DEFINER_PART}\s*@\s*${DEFINER_PART})`,
+  'gi'
+)
 
 /**
- * Points every DEFINER in a dump line (views, triggers, routines, events) at `user`@`localhost`,
- * so restored objects run as the database's own account instead of whoever created them. Data
- * lines (`INSERT INTO`) are left untouched.
+ * Turns every DEFINER in a dump line (views, triggers, routines, events) into
+ * `DEFINER=CURRENT_USER`, so restored objects belong to the importing account (the database's
+ * own user) instead of an account that may not exist. A convenience only: the import itself
+ * runs as that restricted account, so a DEFINER this misses (for example split across lines)
+ * is refused by the server rather than trusted. Applied to every line, so data that literally
+ * contains `DEFINER=<account>` text is rewritten too (accepted risk).
  */
-export function rewriteDefiners(line: string, user: string): string {
-  if (line.startsWith('INSERT INTO') || !/DEFINER/i.test(line)) return line
-  quoteIdent(user)
-  return line.replace(DEFINER_RE, `DEFINER=\`${user}\`@\`localhost\``)
+export function rewriteDefiners(line: string): string {
+  if (!/DEFINER/i.test(line)) return line
+  return line.replace(DEFINER_RE, 'DEFINER=CURRENT_USER')
 }
 
 /** A line-by-line stream version of `rewriteDefiners`. */
-export function definerRewriter(user: string): Transform {
+export function definerRewriter(): Transform {
   const decoder = new StringDecoder('utf8')
   let rest = ''
   return new Transform({
@@ -129,34 +136,42 @@ export function definerRewriter(user: string): Transform {
       }
       rest = text.slice(end + 1)
       const lines = text.slice(0, end + 1).split('\n')
-      next(null, lines.map((l) => rewriteDefiners(l, user)).join('\n'))
+      next(null, lines.map((l) => rewriteDefiners(l)).join('\n'))
     },
     flush(next) {
       const text = rest + decoder.end()
-      next(null, text ? rewriteDefiners(text, user) : undefined)
+      next(null, text ? rewriteDefiners(text) : undefined)
     }
   })
 }
 
+/** Who a tool connects as; the password only ever travels in MYSQL_PWD. */
+export interface DbAccount {
+  user: string
+  password: string
+}
+
 /**
- * Runs a MariaDB client tool against `db` as root while holding the engine. The password goes
- * through MYSQL_PWD, never the command line, and errors never include the arguments.
+ * Runs a MariaDB client tool against `db` while holding the engine. The password goes through
+ * MYSQL_PWD, never the command line, and errors never include the arguments.
  */
 async function withTool(
   deps: DumpDeps,
   op: Op,
   db: string,
+  account: () => DbAccount | null,
   fn: (exe: string, args: string[], env: NodeJS.ProcessEnv) => Promise<void>
 ): Promise<void> {
   quoteIdent(db) // Validates the name; it is a plain identifier, so it can't look like an option.
   const release = await deps.engine.hold(op)
   try {
     const port = deps.engine.port()
-    const password = deps.rootPassword()
-    if (port === null || !password) throw failure(op, db)
+    const who = account()
+    if (port === null || !who || !who.password) throw failure(op, db)
+    quoteIdent(who.user)
     const exe = deps.binary.exe(op === 'dump' ? 'mariadb-dump' : 'mariadb')
-    const base = ['--no-defaults', '--host=127.0.0.1', `--port=${port}`, '--user=root']
-    await fn(exe, base, { ...process.env, MYSQL_PWD: password })
+    const base = ['--no-defaults', '--host=127.0.0.1', `--port=${port}`, `--user=${who.user}`]
+    await fn(exe, base, { ...process.env, MYSQL_PWD: who.password })
   } finally {
     release()
   }
@@ -164,7 +179,11 @@ async function withTool(
 
 /** Writes a dump of `db` (no CREATE DATABASE/USE, so it imports under any name) to `destFile`. */
 export function dumpDatabase(deps: DumpDeps, db: string, destFile: string): Promise<void> {
-  return withTool(deps, 'dump', db, async (exe, base, env) => {
+  const root = (): DbAccount | null => {
+    const password = deps.rootPassword()
+    return password ? { user: 'root', password } : null
+  }
+  return withTool(deps, 'dump', db, root, async (exe, base, env) => {
     const proc = (deps.spawn ?? defaultSpawn)(
       exe,
       [...base, '--single-transaction', '--routines', '--triggers', db],
@@ -181,28 +200,34 @@ export function dumpDatabase(deps: DumpDeps, db: string, destFile: string): Prom
 }
 
 /**
- * Feeds `srcFile` into the mariadb client connected to `db`, with every DEFINER pointed at
- * `user` (the database's own account).
+ * Feeds `srcFile` into the mariadb client connected to `db` as the database's own `account`
+ * (never root), so statements reaching beyond that database are refused by the server. The
+ * caller empties the database with the admin connection first.
  */
 export function importDatabase(
   deps: DumpDeps,
   db: string,
-  user: string,
+  account: DbAccount,
   srcFile: string
 ): Promise<void> {
-  return withTool(deps, 'import', db, async (exe, base, env) => {
-    quoteIdent(user)
-    const proc = (deps.spawn ?? defaultSpawn)(exe, [...base, db], {
-      env,
-      windowsHide: true,
-      stdio: ['pipe', 'ignore', 'pipe']
-    })
-    await finish(
-      proc,
-      'import',
-      db,
-      'mariadb',
-      pipeline(createReadStream(srcFile), definerRewriter(user), proc.stdin!)
-    )
-  })
+  return withTool(
+    deps,
+    'import',
+    db,
+    () => account,
+    async (exe, base, env) => {
+      const proc = (deps.spawn ?? defaultSpawn)(exe, [...base, db], {
+        env,
+        windowsHide: true,
+        stdio: ['pipe', 'ignore', 'pipe']
+      })
+      await finish(
+        proc,
+        'import',
+        db,
+        'mariadb',
+        pipeline(createReadStream(srcFile), definerRewriter(), proc.stdin!)
+      )
+    }
+  )
 }

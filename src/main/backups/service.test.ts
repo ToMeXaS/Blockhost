@@ -43,8 +43,8 @@ function fakeDatabases(initial: Omit<DatabaseInfo, 'user' | 'createdAt'>[] = [])
       dumpFiles.push(file)
       await writeFile(file, `-- dump of ${name}`)
     }),
-    import: vi.fn(async (name: string, _user: string, file: string) => {
-      imports.push({ name, sql: await readFile(file, 'utf8') })
+    import: vi.fn(async (db: DatabaseInfo, file: string) => {
+      imports.push({ name: db.name, sql: await readFile(file, 'utf8') })
     })
   }
   return { fake, dbs, imports, dumpFiles }
@@ -557,8 +557,7 @@ describe('BackupService with databases', () => {
     expect(await readdir(target)).not.toContain('blockhost-databases')
     expect(db.fake.recreate).not.toHaveBeenCalled()
     expect(db.fake.import).toHaveBeenCalledWith(
-      'survival_restored_main',
-      'survival_restored_main',
+      expect.objectContaining({ name: 'survival_restored_main', user: 'survival_restored_main' }),
       expect.any(String)
     )
   })

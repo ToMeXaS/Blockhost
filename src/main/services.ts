@@ -234,7 +234,13 @@ export async function createServices(opts: {
       recreate: (id) => databases.recreate(id),
       remove: (id) => databases.remove(id),
       dump: (name, file) => dumpDatabase(dumpDeps, name, file),
-      import: (name, user, file) => importDatabase(dumpDeps, name, user, file)
+      import: (db, file) =>
+        importDatabase(
+          dumpDeps,
+          db.name,
+          { user: db.user, password: databases.revealPassword(db.id) },
+          file
+        )
     }
   })
   await backups.recover()
