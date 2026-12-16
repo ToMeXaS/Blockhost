@@ -68,6 +68,10 @@ export function CellPanel({
   const shown = loaded ? full : cell.v
   const json = shown === null ? null : prettyJson(shown)
   const canEdit = editable && !!onApply && loaded && !column.binary
+  // The textarea turns CRLF (and lone CR) into LF. Unless the user changed the text, apply the
+  // value as loaded, so opening a cell and clicking Apply never rewrites its line breaks.
+  const original = full ?? ''
+  const applyText = () => onApply?.(text === original.replace(/\r\n?/g, '\n') ? original : text)
 
   return (
     <aside className="w-[360px] shrink-0 space-y-3 rounded-card bg-panel-2 p-4">
@@ -131,7 +135,7 @@ export function CellPanel({
             <Button size="sm" variant="ghost" onClick={() => onApply(null)}>
               Set NULL
             </Button>
-            <Button size="sm" variant="primary" onClick={() => onApply(text)}>
+            <Button size="sm" variant="primary" onClick={applyText}>
               Apply
             </Button>
           </div>

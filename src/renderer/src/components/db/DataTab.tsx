@@ -245,8 +245,10 @@ export function DataTab({
   const startEdit = (i: number, column: number) => {
     const p = fromGrid(i, column)
     if (!canEdit(p)) return
-    // The grid shows only the start of a long value: edit it in the panel instead.
-    if (gridRows[i]?.[column]?.truncated) setSelected(p)
+    // The grid shows only the start of a long value, and a one-line input would drop line
+    // breaks: edit those in the panel instead.
+    const cell = gridRows[i]?.[column]
+    if (cell?.truncated || /[\r\n]/.test(cell?.v ?? '')) setSelected(p)
     else setEditing(p)
   }
 
