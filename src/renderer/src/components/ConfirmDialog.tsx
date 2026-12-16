@@ -71,7 +71,7 @@ export function ConfirmDialog({
         <h2 id={titleId} className="text-[15px] font-semibold text-text">
           {title}
         </h2>
-        <p className="mt-2 text-sm text-text-2">{body}</p>
+        <div className="mt-2 text-sm text-text-2">{body}</div>
         <div className="mt-5 flex justify-end gap-2">
           <Button autoFocus onClick={onCancel}>
             Cancel

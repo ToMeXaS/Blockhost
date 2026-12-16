@@ -6,6 +6,7 @@ import { ConfirmDialog } from '../ConfirmDialog'
 import { ArrowLeftIcon, RestartIcon } from '../icons'
 import { Button, ErrorText, inputClass, Segmented } from '../ui'
 import { DataTab } from './DataTab'
+import { SqlTab } from './SqlTab'
 import { StructureTab } from './StructureTab'
 
 type Tab = 'data' | 'structure'
@@ -170,7 +171,11 @@ export function DbBrowser({
           ) : view.kind === 'sql' ? (
             <div className="space-y-4">
               <h2 className="text-[15px] font-semibold text-text">SQL console</h2>
-              <p className="text-sm text-faint">Coming in the next step.</p>
+              <SqlTab
+                database={database}
+                serverRunning={serverRunning}
+                onWrote={() => setLoadCount((n) => n + 1)}
+              />
             </div>
           ) : (
             <div className="space-y-4">
