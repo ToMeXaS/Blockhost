@@ -191,9 +191,9 @@ export class BackupService {
       const dbNames = meta?.databases ?? []
       // Dumps are extracted first, so a backup missing one fails before anything changes.
       await this.withDumps(zip, dbNames, async (dumps) => {
-        await this.restoreFiles(rec, zip, meta, dbNames.length > 0)
+        const safe = await this.restoreFiles(rec, zip, meta, dbNames.length > 0)
         try {
-          await this.importInPlace(id, dumps)
+          await this.importInPlace(id, dumps, safe)
         } finally {
           this.deps.emitChanged({ serverId: id })
         }
@@ -201,18 +201,22 @@ export class BackupService {
     })
   }
 
-  /** Swaps the server folder for the backup's files, after taking a pre-restore backup. */
+  /**
+   * Swaps the server folder for the backup's files, after taking a pre-restore backup when
+   * there is a folder to back up. Resolves with whether that safety backup was taken.
+   */
   private async restoreFiles(
     rec: ServerRecord,
     zip: string,
     meta: BackupMeta | null,
     skipDatabases: boolean
-  ): Promise<void> {
+  ): Promise<boolean> {
     const id = rec.id
     const staging = `${rec.dir}${STAGING_SUFFIX}`
     const old = `${rec.dir}${OLD_SUFFIX}`
     if (!(await pathExists(rec.dir)) && (await pathExists(old))) await rename(old, rec.dir)
-    if (await pathExists(rec.dir)) await this.backup(id, 'pre-restore')
+    const safe = await pathExists(rec.dir)
+    if (safe) await this.backup(id, 'pre-restore')
 
     await rm(staging, RM_OPTS)
     try {
@@ -263,6 +267,7 @@ export class BackupService {
         })
       }
     }
+    return safe
   }
 
   /** Unpacks a Blockhost-made backup into a new folder and registers it as a new server. */
@@ -345,16 +350,27 @@ export class BackupService {
 
   /**
    * Imports each dump into the server's database of the same name, emptied first, or into a
-   * new one when it no longer exists. Carries on past failures, then reports them together.
+   * new one when it no longer exists. Without a safety backup (`safe` false) an existing
+   * database is left alone, since emptying it could not be undone. Carries on past failures,
+   * then reports them together.
    */
-  private async importInPlace(id: string, dumps: Record<string, string>): Promise<void> {
+  private async importInPlace(
+    id: string,
+    dumps: Record<string, string>,
+    safe: boolean
+  ): Promise<void> {
     let failed = 0
+    let skipped = false
     for (const [name, dumpFile] of Object.entries(dumps)) {
       try {
         const existing = this.db()
           .list(id)
           .find((d) => d.name === name)
         let info: DatabaseInfo
+        if (existing && !safe) {
+          skipped = true
+          continue
+        }
         if (existing) {
           await this.db().recreate(existing.id)
           info = existing
@@ -367,6 +383,12 @@ export class BackupService {
         failed++
         this.log(id, `[Blockhost] Database ${name} couldn't be restored: ${(err as Error).message}`)
       }
+    }
+    if (skipped) {
+      this.log(
+        id,
+        '[Blockhost] Skipped restoring databases because no safety backup could be taken first.'
+      )
     }
     if (failed > 0) {
       throw new AppError(

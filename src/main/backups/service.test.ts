@@ -528,6 +528,24 @@ describe('BackupService with databases', () => {
     expect((await service.list(ID)).items.map((b) => b.kind)).toEqual(['pre-restore', 'manual'])
   })
 
+  it('leaves existing databases alone when the server folder is gone, so nothing backs them up', async () => {
+    const db = fakeDatabases([MAIN, LOGS])
+    const { service, dir, logs } = await setup({}, db.fake)
+    const backup = await service.create(ID, 'manual')
+    db.dbs.splice(1, 1) // survival_logs was deleted since
+    await rm(dir, { recursive: true })
+
+    await service.restore(ID, backup.file)
+
+    expect(db.fake.recreate).not.toHaveBeenCalled()
+    expect(db.imports).toEqual([{ name: 'survival_logs', sql: '-- dump of survival_logs' }])
+    expect(logs).toContain(
+      '[Blockhost] Skipped restoring databases because no safety backup could be taken first.'
+    )
+    expect((await service.list(ID)).items.map((b) => b.kind)).toEqual(['manual'])
+    expect((await readdir(dir)).sort()).toEqual(['server.properties', 'world'])
+  })
+
   it('picks a free name when the old one now belongs to another server', async () => {
     const db = fakeDatabases([MAIN])
     const { service, logs } = await setup({}, db.fake)
