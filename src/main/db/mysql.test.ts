@@ -1,6 +1,11 @@
 import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
-import { connectAdmin, type MysqlConnectionLike } from './mysql'
+import {
+  connectAdmin,
+  connectUser,
+  type MysqlConnectionLike,
+  type MysqlUserConnectionLike
+} from './mysql'
 
 function fake() {
   const ee = new EventEmitter()
@@ -58,5 +63,67 @@ describe('connectAdmin', () => {
     conn.query.mockRejectedValueOnce(Object.assign(new Error('syntax'), { errno: 1064 }))
     await expect(admin.query('x')).rejects.toMatchObject({ errno: 1064 })
     await expect(admin.query('SELECT 1')).resolves.toBeTruthy()
+  })
+})
+
+function fakeUser() {
+  const ee = new EventEmitter()
+  const conn = {
+    query: vi.fn(
+      async (_o: { sql: string; rowsAsArray?: boolean }) =>
+        [[{ a: 1 }], [{ name: 'a' }]] as [unknown, unknown]
+    ),
+    execute: vi.fn(
+      async (_o: { sql: string; rowsAsArray?: boolean }, _v: unknown[]) =>
+        [[{ a: 2 }], [{ name: 'a' }]] as [unknown, unknown]
+    ),
+    end: vi.fn(async () => {}),
+    on: (e: string, l: (...a: unknown[]) => void) => ee.on(e, l)
+  } satisfies MysqlUserConnectionLike
+  const create = vi.fn(async (_o: unknown) => conn)
+  return { ee, conn, create }
+}
+
+describe('connectUser', () => {
+  it('connects as the user to its database with a statement time limit', async () => {
+    const { conn, create } = fakeUser()
+    await connectUser(3307, 'u1', 'pw', 'db1', create)
+    expect(create.mock.calls[0]?.[0]).toMatchObject({
+      host: '127.0.0.1',
+      port: 3307,
+      user: 'u1',
+      password: 'pw',
+      database: 'db1',
+      multipleStatements: false,
+      dateStrings: true,
+      bigNumberStrings: true,
+      supportBigNumbers: true,
+      jsonStrings: true,
+      flags: ['FOUND_ROWS']
+    })
+    expect(conn.query).toHaveBeenCalledWith({ sql: 'SET SESSION max_statement_time = 30' })
+  })
+
+  it('uses execute when there are params and query otherwise', async () => {
+    const { conn, create } = fakeUser()
+    const c = await connectUser(3307, 'u1', 'pw', 'db1', create)
+    expect(await c.query('SELECT ?', ['x'])).toEqual({ rows: [{ a: 2 }], fields: [{ name: 'a' }] })
+    expect(conn.execute).toHaveBeenCalledWith({ sql: 'SELECT ?', rowsAsArray: false }, ['x'])
+    await c.query('SELECT 1', [], { arrays: true })
+    expect(conn.query).toHaveBeenLastCalledWith({ sql: 'SELECT 1', rowsAsArray: true })
+  })
+
+  it('reports DB_DISCONNECTED after a socket error', async () => {
+    const { ee, create } = fakeUser()
+    const c = await connectUser(3307, 'u1', 'pw', 'db1', create)
+    ee.emit('error', new Error('reset'))
+    await expect(c.query('SELECT 1')).rejects.toMatchObject({ code: 'DB_DISCONNECTED' })
+  })
+
+  it('closes the connection when the time limit cannot be set', async () => {
+    const { conn, create } = fakeUser()
+    conn.query.mockRejectedValueOnce(new Error('nope'))
+    await expect(connectUser(3307, 'u1', 'pw', 'db1', create)).rejects.toThrow('nope')
+    expect(conn.end).toHaveBeenCalled()
   })
 })
