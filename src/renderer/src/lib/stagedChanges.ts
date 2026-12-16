@@ -1,5 +1,5 @@
 import type { DbChange, DbValues } from '../../../shared/dbChanges'
-import type { DbRowsPage } from '../../../shared/types'
+import type { DbColumnInfo, DbRowsPage } from '../../../shared/types'
 
 export interface Staged {
   /** Edits to loaded rows, by row index in the current page. */
@@ -87,3 +87,7 @@ export function toChanges(s: Staged, page: DbRowsPage): DbChange[] {
   for (const values of [...s.inserts].reverse()) out.push({ op: 'insert', values })
   return out
 }
+
+/** Faint hint in a draft row's untouched cell: what the database fills in when it's left out. */
+export const draftPlaceholder = (c: DbColumnInfo): string =>
+  c.default ?? (c.extra.includes('auto_increment') ? 'auto' : c.nullable ? 'NULL' : '')

@@ -5,6 +5,7 @@ import {
   addInsert,
   canEditRow,
   changeCount,
+  draftPlaceholder,
   editCell,
   editInsert,
   removeInsert,
@@ -101,5 +102,14 @@ describe('stagedChanges', () => {
   it('ignores an edit to a column the page does not have', () => {
     expect(editCell(EMPTY_STAGED, page, 0, 'nope', 'x')).toEqual(EMPTY_STAGED)
     expect(changeCount(editCell(EMPTY_STAGED, page, 0, 'nope', 'x'))).toBe(0)
+  })
+})
+
+describe('draftPlaceholder', () => {
+  it('shows the default, else auto for auto_increment, else NULL when nullable, else nothing', () => {
+    expect(draftPlaceholder({ ...col('a'), default: "'x'" })).toBe("'x'")
+    expect(draftPlaceholder({ ...col('a'), nullable: false, extra: 'auto_increment' })).toBe('auto')
+    expect(draftPlaceholder(col('a'))).toBe('NULL')
+    expect(draftPlaceholder({ ...col('a'), nullable: false })).toBe('')
   })
 })

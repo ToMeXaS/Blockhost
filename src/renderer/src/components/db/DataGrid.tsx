@@ -46,7 +46,8 @@ export function DataGrid({
   rowState,
   cellState,
   rowActions,
-  editing
+  editing,
+  placeholder
 }: {
   columns: GridColumn[]
   rows: DbCell[][]
@@ -60,6 +61,8 @@ export function DataGrid({
   rowActions?: (row: number) => ReactNode
   /** Inline editor for one cell, rendered in place of its text. */
   editing?: { row: number; column: number; node: ReactNode } | null
+  /** Faint hint shown instead of a cell that has no value yet (draft rows); undefined = none. */
+  placeholder?: (row: number, column: number) => string | undefined
 }) {
   return (
     // Its own scroll box (both axes) so the header can stick while the rows scroll.
@@ -105,10 +108,11 @@ export function DataGrid({
                   const isSelected = selected?.row === i && selected.column === j
                   const isEditing = editing?.row === i && editing.column === j
                   const changed = cellState?.(i, j) === 'changed'
+                  const hint = placeholder?.(i, j)
                   return (
                     <Td
                       key={j}
-                      title={isEditing ? undefined : (cell.v ?? 'NULL')}
+                      title={isEditing ? undefined : (hint ?? cell.v ?? 'NULL')}
                       tabIndex={onSelect ? 0 : undefined}
                       aria-selected={onSelect ? isSelected : undefined}
                       onClick={() => onSelect?.(i, j)}
@@ -128,6 +132,8 @@ export function DataGrid({
                     >
                       {isEditing ? (
                         editing.node
+                      ) : hint !== undefined ? (
+                        <span className="text-faint">{hint}</span>
                       ) : cell.v === null ? (
                         <span className="text-faint italic">NULL</span>
                       ) : cell.truncated ? (

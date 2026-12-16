@@ -1,11 +1,27 @@
-import { useEffect, useState } from 'react'
-import type { DatabaseInfo, DbRowsPage, DbRowsQuery } from '../../../../shared/types'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import type { DatabaseInfo, DbCell, DbRowsPage, DbRowsQuery } from '../../../../shared/types'
 import { api, errorMessage } from '../../lib/api'
-import { rowKey } from '../../lib/stagedChanges'
-import { SearchIcon } from '../icons'
+import {
+  addInsert,
+  canEditRow,
+  changeCount,
+  draftPlaceholder,
+  editCell,
+  editInsert,
+  EMPTY_STAGED,
+  removeInsert,
+  rowKey,
+  toChanges,
+  toggleDelete,
+  type Staged
+} from '../../lib/stagedChanges'
+import { ConfirmDialog } from '../ConfirmDialog'
+import { CloseIcon, PlusIcon, RestartIcon, SearchIcon, TrashIcon } from '../icons'
+import { useToast } from '../Toaster'
 import { Button, ErrorText, inputClass, Notice } from '../ui'
 import { CellPanel } from './CellPanel'
 import { DataGrid } from './DataGrid'
+import { SaveChangesDialog } from './SaveChangesDialog'
 
 const PAGE_SIZES: DbRowsQuery['limit'][] = [25, 50, 100, 250]
 /** Remembered for the session, across tables. */
@@ -14,13 +30,72 @@ let lastLimit: DbRowsQuery['limit'] = 50
 const SEARCH_DEBOUNCE_MS = 300
 const SEARCH_MAX = 200
 const count = (n: number) => n.toLocaleString('en-US')
+const unsaved = (n: number) => `${n} unsaved ${n === 1 ? 'change' : 'changes'}`
 const selectClass =
   'h-9 rounded-btn border border-border-strong bg-sidebar px-2 text-sm text-text outline-none transition-colors focus:border-accent'
+const iconButtonClass =
+  'inline-flex h-7 w-7 items-center justify-center rounded-btn text-muted transition-colors hover:bg-panel hover:text-text'
+const RUNNING_WARNING =
+  'The server is running — plugins may overwrite these changes. Stop it first to be safe.'
 
-/** One table's rows: sort, search, page size and paging. Read-only for now. */
+/** A cell position: in a draft row (index into `staged.inserts`) or a loaded row (page index). */
+interface Pos {
+  draft: boolean
+  row: number
+  column: number
+}
+
+/** One cell's inline editor. Enter or leaving the field applies; Escape cancels. */
+function InlineEditor({
+  initial,
+  onCommit,
+  onClose
+}: {
+  initial: string
+  onCommit: (value: string) => void
+  onClose: () => void
+}) {
+  const [text, setText] = useState(initial)
+  // Only typing changes the value, so opening a NULL cell and leaving it doesn't stage ''.
+  const typed = useRef(false)
+  const closed = useRef(false)
+  const finish = (commit: boolean, e?: KeyboardEvent<HTMLInputElement>) => {
+    if (closed.current) return
+    closed.current = true
+    if (commit && typed.current) onCommit(text)
+    onClose()
+    // Back to the cell, so keyboard users keep their place.
+    const cell = e?.currentTarget.closest('td')
+    cell?.focus()
+  }
+  return (
+    <input
+      autoFocus
+      className={inputClass + ' h-7 py-0 font-mono text-[13px]'}
+      value={text}
+      aria-label="Cell value"
+      onChange={(e) => {
+        typed.current = true
+        setText(e.target.value)
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' && e.key !== 'Escape') return
+        e.preventDefault()
+        e.stopPropagation()
+        finish(e.key === 'Enter', e)
+      }}
+      onBlur={() => finish(true)}
+      onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+    />
+  )
+}
+
+/** One table's rows: sort, search, page size and paging, plus staged edits saved together. */
 export function DataTab({
   database,
   table,
+  serverRunning,
   onDirtyChange
 }: {
   database: DatabaseInfo
@@ -35,19 +110,39 @@ export function DataTab({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
-  const [selected, setSelected] = useState<{ row: number; column: number } | null>(null)
+  const [selected, setSelected] = useState<Pos | null>(null)
+  const [editing, setEditing] = useState<Pos | null>(null)
+  const [staged, setStaged] = useState<Staged>(EMPTY_STAGED)
+  /** Bumped when a value is applied, so an open CellPanel remounts with the new value. */
+  const [panelVersion, setPanelVersion] = useState(0)
+  /** A query change waiting for "Discard unsaved changes?". */
+  const [pendingQuery, setPendingQuery] = useState<DbRowsQuery | null>(null)
+  const [saveOpen, setSaveOpen] = useState(false)
+  const toast = useToast()
 
-  useEffect(() => onDirtyChange(0), [onDirtyChange])
+  const changes = changeCount(staged)
+  useEffect(() => onDirtyChange(changes), [changes, onDirtyChange])
+  useEffect(() => {
+    lastLimit = query.limit
+  }, [query.limit])
+
+  /** Loads `next`, once the user agrees to drop staged changes (they belong to this page). */
+  const requestQuery = (next: DbRowsQuery) => {
+    if (changes > 0) setPendingQuery(next)
+    else setQuery(next)
+  }
+  // The debounced search reads the latest of these without restarting its timer.
+  const latest = useRef({ query, requestQuery })
+  latest.current = { query, requestQuery }
 
   useEffect(() => {
     // Whitespace-only counts as no search; otherwise the term is sent as typed.
     const term = searchText.trim() ? searchText : ''
     const timer = setTimeout(() => {
-      setQuery((q) => {
-        const search = term ? { term, column: searchColumn || undefined } : undefined
-        if (q.search?.term === search?.term && q.search?.column === search?.column) return q
-        return { ...q, offset: 0, search }
-      })
+      const { query: q, requestQuery: request } = latest.current
+      const search = term ? { term, column: searchColumn || undefined } : undefined
+      if (q.search?.term === search?.term && q.search?.column === search?.column) return
+      request({ ...q, offset: 0, search })
     }, SEARCH_DEBOUNCE_MS)
     return () => clearTimeout(timer)
   }, [searchText, searchColumn])
@@ -67,8 +162,10 @@ export function DataTab({
           return
         }
         setPage(p)
-        // Positions refer to the old rows.
+        // Positions and staged edits refer to the old rows.
         setSelected(null)
+        setEditing(null)
+        setStaged(EMPTY_STAGED)
         setLoading(false)
       })
       .catch((err) => {
@@ -82,17 +179,116 @@ export function DataTab({
     }
   }, [database.id, table, query, attempt])
 
-  const sortBy = (column: string) =>
-    setQuery((q) => {
-      const dir = q.sort?.column === column ? q.sort.dir : undefined
-      const sort =
-        dir === undefined
-          ? { column, dir: 'asc' as const }
-          : dir === 'asc'
-            ? { column, dir: 'desc' as const }
-            : undefined
-      return { ...q, offset: 0, sort }
+  const sortBy = (column: string) => {
+    const dir = query.sort?.column === column ? query.sort.dir : undefined
+    const sort =
+      dir === undefined
+        ? { column, dir: 'asc' as const }
+        : dir === 'asc'
+          ? { column, dir: 'desc' as const }
+          : undefined
+    requestQuery({ ...query, offset: 0, sort })
+  }
+
+  /** Grid row `i` → its draft or loaded row: drafts come first. */
+  const fromGrid = (i: number, column: number): Pos =>
+    i < staged.inserts.length
+      ? { draft: true, row: i, column }
+      : { draft: false, row: i - staged.inserts.length, column }
+  const toGrid = (p: Pos) => (p.draft ? p.row : p.row + staged.inserts.length)
+
+  /** What the grid shows: draft rows, then loaded rows with staged values in place. */
+  const gridRows = useMemo<DbCell[][]>(() => {
+    if (!page) return []
+    const drafts = staged.inserts.map((values) =>
+      page.columns.map((c) => ({ v: values[c.name] ?? null }))
+    )
+    const loaded = page.rows.map((row, r) => {
+      const edits = staged.edits[r]
+      if (!edits) return row
+      return row.map((cell, j) => {
+        const name = page.columns[j].name
+        return name in edits ? { v: edits[name] } : cell
+      })
     })
+    return [...drafts, ...loaded]
+  }, [page, staged])
+
+  const editable = !!page && page.keyColumns !== null
+  const isDeleted = (p: Pos) => !p.draft && staged.deleted.includes(p.row)
+  /** Whether this cell's value can be changed (inline or in the panel). */
+  const canEdit = (p: Pos) =>
+    !!page &&
+    editable &&
+    !page.columns[p.column].binary &&
+    (p.draft || (canEditRow(page, p.row) && !isDeleted(p)))
+
+  const applyValue = (p: Pos, value: string | null) => {
+    if (!page) return
+    const column = page.columns[p.column].name
+    setStaged((s) =>
+      p.draft ? editInsert(s, p.row, column, value) : editCell(s, page, p.row, column, value)
+    )
+    setPanelVersion((v) => v + 1)
+  }
+
+  const startEdit = (i: number, column: number) => {
+    const p = fromGrid(i, column)
+    if (!canEdit(p)) return
+    // The grid shows only the start of a long value: edit it in the panel instead.
+    if (gridRows[i]?.[column]?.truncated) setSelected(p)
+    else setEditing(p)
+  }
+
+  /** Drafts are about to be added or removed: positions in drafts would point at other rows. */
+  const dropDraftPositions = () => {
+    setSelected((p) => (p?.draft ? null : p))
+    setEditing((p) => (p?.draft ? null : p))
+  }
+
+  const discardAll = () => {
+    dropDraftPositions()
+    setEditing(null)
+    setStaged(EMPTY_STAGED)
+    // An open CellPanel goes back to the loaded value.
+    setPanelVersion((v) => v + 1)
+  }
+
+  const rowActions = (i: number) => {
+    if (!page) return null
+    const p = fromGrid(i, 0)
+    if (p.draft)
+      return (
+        <button
+          type="button"
+          className={iconButtonClass}
+          aria-label="Remove new row"
+          title="Remove new row"
+          onClick={() => {
+            dropDraftPositions()
+            setStaged((s) => removeInsert(s, p.row))
+          }}
+        >
+          <CloseIcon className="h-3.5 w-3.5" />
+        </button>
+      )
+    if (!canEditRow(page, p.row)) return null
+    const deleted = isDeleted(p)
+    return (
+      <button
+        type="button"
+        className={iconButtonClass}
+        aria-label={deleted ? 'Keep row' : 'Delete row'}
+        title={deleted ? 'Keep row' : 'Delete row'}
+        onClick={() => {
+          if (!deleted) setEditing((e) => (e && !e.draft && e.row === p.row ? null : e))
+          setStaged((s) => toggleDelete(s, page, p.row))
+        }}
+      >
+        {deleted ? <RestartIcon className="h-3.5 w-3.5" /> : <TrashIcon className="h-3.5 w-3.5" />}
+      </button>
+    )
+  }
 
   const errorBlock = error && (
     <div className="space-y-2">
@@ -139,8 +335,7 @@ export function DataTab({
         value={query.limit}
         onChange={(e) => {
           const limit = Number(e.target.value) as DbRowsQuery['limit']
-          lastLimit = limit
-          setQuery((q) => ({ ...q, offset: 0, limit }))
+          requestQuery({ ...query, offset: 0, limit })
         }}
       >
         {PAGE_SIZES.map((n) => (
@@ -149,7 +344,39 @@ export function DataTab({
           </option>
         ))}
       </select>
+      {editable && (
+        <Button
+          size="sm"
+          onClick={() => {
+            dropDraftPositions()
+            setStaged(addInsert)
+          }}
+        >
+          <PlusIcon className="h-4 w-4" />
+          Add row
+        </Button>
+      )}
     </div>
+  )
+
+  const discardDialog = pendingQuery && (
+    <ConfirmDialog
+      title={`Discard ${unsaved(changes)}?`}
+      body="Your edits to this page haven't been saved."
+      confirmLabel="Discard"
+      danger
+      onConfirm={() => {
+        discardAll()
+        setQuery(pendingQuery)
+        setPendingQuery(null)
+      }}
+      onCancel={() => {
+        setPendingQuery(null)
+        // Put the search box back to what the rows on screen were searched for.
+        setSearchText(query.search?.term ?? '')
+        setSearchColumn(query.search?.column ?? '')
+      }}
+    />
   )
 
   if (!page) {
@@ -161,11 +388,25 @@ export function DataTab({
     )
   }
 
+  const save = async () => {
+    const r = await api.dbApply(database.id, table, toChanges(staged, page))
+    toast.success(`Saved ${r.applied} change${r.applied === 1 ? '' : 's'}`)
+    setSaveOpen(false)
+    setStaged(EMPTY_STAGED)
+    setSelected(null)
+    setEditing(null)
+    setAttempt((a) => a + 1)
+  }
+
   const first = page.offset + 1
   const last = page.offset + page.rows.length
-  const empty = page.total === 0 && page.rows.length === 0
-  const sel = selected && page.rows[selected.row] ? selected : null
-  const selKey = sel && rowKey(page, sel.row)
+  const empty = page.total === 0 && page.rows.length === 0 && staged.inserts.length === 0
+  const sel =
+    selected && (selected.draft ? selected.row < staged.inserts.length : page.rows[selected.row])
+      ? selected
+      : null
+  const selKey = sel && !sel.draft ? rowKey(page, sel.row) : null
+  const selColumn = sel ? page.columns[sel.column] : null
 
   return (
     <div className="space-y-3">
@@ -177,6 +418,7 @@ export function DataTab({
         </Notice>
       )}
       {errorBlock}
+      {serverRunning && changes > 0 && <Notice tone="warn">{RUNNING_WARNING}</Notice>}
       {empty && !error ? (
         <p className="text-sm text-faint">
           {query.search ? 'No rows match.' : 'This table is empty.'}
@@ -188,24 +430,55 @@ export function DataTab({
               <div className={`min-w-0 flex-1 transition-opacity ${loading ? 'opacity-60' : ''}`}>
                 <DataGrid
                   columns={page.columns}
-                  rows={page.rows}
+                  rows={gridRows}
                   sort={query.sort}
                   onSort={sortBy}
-                  selected={sel}
-                  onSelect={(row, column) => setSelected({ row, column })}
+                  selected={sel && { row: toGrid(sel), column: sel.column }}
+                  onSelect={(i, column) => setSelected(fromGrid(i, column))}
+                  onEditStart={startEdit}
+                  editing={
+                    editing && {
+                      row: toGrid(editing),
+                      column: editing.column,
+                      node: (
+                        <InlineEditor
+                          initial={gridRows[toGrid(editing)]?.[editing.column]?.v ?? ''}
+                          onCommit={(v) => applyValue(editing, v)}
+                          onClose={() => setEditing(null)}
+                        />
+                      )
+                    }
+                  }
+                  rowState={(i) => {
+                    const p = fromGrid(i, 0)
+                    return p.draft ? 'new' : isDeleted(p) ? 'deleted' : undefined
+                  }}
+                  cellState={(i, j) => {
+                    const p = fromGrid(i, j)
+                    return !p.draft && page.columns[j].name in (staged.edits[p.row] ?? {})
+                      ? 'changed'
+                      : undefined
+                  }}
+                  placeholder={(i, j) => {
+                    const p = fromGrid(i, j)
+                    const column = page.columns[j]
+                    return p.draft && !(column.name in staged.inserts[p.row])
+                      ? draftPlaceholder(column)
+                      : undefined
+                  }}
+                  rowActions={editable ? rowActions : undefined}
                 />
               </div>
-              {sel && (
+              {sel && selColumn && (
                 <CellPanel
-                  key={`${sel.row}:${sel.column}`}
-                  column={page.columns[sel.column]}
-                  cell={page.rows[sel.row][sel.column]}
+                  key={`${sel.draft ? 'new' : 'row'}:${sel.row}:${sel.column}:${panelVersion}`}
+                  column={selColumn}
+                  cell={gridRows[toGrid(sel)][sel.column]}
                   loadFull={
-                    selKey
-                      ? () => api.dbCell(database.id, table, selKey, page.columns[sel.column].name)
-                      : null
+                    selKey ? () => api.dbCell(database.id, table, selKey, selColumn.name) : null
                   }
-                  editable={false}
+                  editable={canEdit(sel)}
+                  onApply={(v) => applyValue(sel, v)}
                   onClose={() => setSelected(null)}
                 />
               )}
@@ -221,7 +494,7 @@ export function DataTab({
                   size="sm"
                   disabled={loading || query.offset === 0}
                   onClick={() =>
-                    setQuery((q) => ({ ...q, offset: Math.max(0, q.offset - q.limit) }))
+                    requestQuery({ ...query, offset: Math.max(0, query.offset - query.limit) })
                   }
                 >
                   Previous
@@ -229,7 +502,7 @@ export function DataTab({
                 <Button
                   size="sm"
                   disabled={loading || query.offset + query.limit >= page.total}
-                  onClick={() => setQuery((q) => ({ ...q, offset: q.offset + q.limit }))}
+                  onClick={() => requestQuery({ ...query, offset: query.offset + query.limit })}
                 >
                   Next
                 </Button>
@@ -237,6 +510,29 @@ export function DataTab({
             </div>
           </>
         )
+      )}
+      {changes > 0 && (
+        <div className="sticky bottom-0 mt-3 flex items-center justify-between rounded-btn border border-border-strong bg-panel-2 px-3 py-2">
+          <span className="text-sm text-text-2">{unsaved(changes)}</span>
+          <div className="flex gap-2">
+            <Button size="sm" variant="ghost" onClick={discardAll}>
+              Discard
+            </Button>
+            <Button size="sm" variant="primary" onClick={() => setSaveOpen(true)}>
+              Save…
+            </Button>
+          </div>
+        </div>
+      )}
+      {discardDialog}
+      {saveOpen && (
+        <SaveChangesDialog
+          table={table}
+          changes={toChanges(staged, page)}
+          serverRunning={serverRunning}
+          onSave={save}
+          onCancel={() => setSaveOpen(false)}
+        />
       )}
     </div>
   )
