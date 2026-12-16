@@ -211,6 +211,19 @@ export const PencilIcon = (p: IconProps) => (
   </Icon>
 )
 
+export const KeyIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx="8" cy="15" r="4" />
+    <path d="m10.8 12.2 8.2-8.2M16 7l3 3M14 9l2 2" />
+  </Icon>
+)
+
+export const TrashIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+  </Icon>
+)
+
 const LOGO_OPACITY = [1, 0.55, 1, 0.55, 1, 0.55, 1, 0.55, 1]
 
 /** The Blockhost mark: a 3×3 grid of blocks. */

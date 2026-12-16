@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { DatabaseInfo, DbEngineStatus, ServerView } from '../../../../shared/types'
 import { DatabaseCard } from '../../components/DatabaseCard'
-import { DbTablesView } from '../../components/DbTablesView'
+import { DbBrowser } from '../../components/db/DbBrowser'
 import { Button, Card, ErrorText, Field, inputClass, Notice } from '../../components/ui'
 import { api, errorMessage } from '../../lib/api'
 
@@ -152,7 +152,15 @@ export function DatabasesSection({
 
   const items = list ?? []
 
-  if (browsing) return <DbTablesView database={browsing} onBack={() => setBrowsing(null)} />
+  if (browsing) {
+    return (
+      <DbBrowser
+        database={browsing}
+        serverRunning={server.status !== 'stopped' && server.status !== 'crashed'}
+        onBack={() => setBrowsing(null)}
+      />
+    )
+  }
 
   return (
     <div className="space-y-4 pb-6">
