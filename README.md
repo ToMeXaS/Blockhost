@@ -73,6 +73,8 @@ grouped, searchable forms that keep their comments and layout, or you can edit t
 - Desktop notifications when a server crashes
 - Updates itself from GitHub Releases
 
+![The Connect page with router port opening (UPnP), a playit.gg tunnel and the addresses to join from](docs/images/connect.png)
+
 ## Develop
 
 ```bash
