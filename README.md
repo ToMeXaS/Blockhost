@@ -22,11 +22,13 @@ detects the type and version.
 
 **Watch it run.** The dashboard shows the server's details (rename it or change the player limit in
 place), its worlds, quick tasks, who's online, the live console with a count of warnings and errors,
-and CPU, RAM and TPS charts for the last hour. The console colors warnings, filters chat and takes
-commands.
+and CPU, RAM and TPS charts for the last hour. The header shows how long the server has been up and
+when its next daily restart is. The console colors warnings, filters chat and takes commands.
 
 **Make it yours.** Settings → Server listing sets the server icon and a colored MOTD with a live
-preview of the multiplayer list.
+preview of the multiplayer list. The icon also shows on the server's tab and card.
+
+![Settings → Server listing with a live multiplayer-list preview, the icon picker and the MOTD editor](docs/images/server-listing.png)
 
 **Switch servers like browser tabs.** Every server you open gets a tab at the top; each keeps the
 page you were on, Ctrl+Tab cycles through them, and they're still there next time you start the app.
@@ -47,6 +49,8 @@ CoreProtect — no install, no account. Browse tables, copy connection details, 
 included in backups. If the database engine can't start, backups of servers with databases fail
 until it's fixed.
 
+![The Databases page with a database's connection details, JDBC URL and plugin setup help](docs/images/databases.png)
+
 **Edit the config without hunting through files.** A searchable, categorised `server.properties`
 editor explains each setting. `bukkit.yml`, `spigot.yml`, Paper's configs and other YAML files get
 grouped, searchable forms that keep their comments and layout, or you can edit the raw text.
@@ -61,6 +65,7 @@ grouped, searchable forms that keep their comments and layout, or you can edit t
 - Restarts a crashed server automatically (up to 3 times in 10 minutes)
 - Start servers with Blockhost, restart them daily with in-game warnings, kick idle players, and use
   optimized JVM flags
+- Asks before stopping a server while players are online
 - Who's online, for how long and in which dimension, with a quick kick, on the dashboard
 - Backups on demand or every 1–24 hours, with retention; restore in place or as a new server
 - Opens the port on your router automatically (UPnP), or shares the server through a free
