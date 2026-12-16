@@ -475,8 +475,80 @@ describe('ServerService and databases', () => {
     await first.service.remove(ID, true, false)
     expect(removeDatabases).not.toHaveBeenCalled()
     const second = await setup({ removeDatabases })
-    await second.service.remove(ID, true, false, true)
+    await second.service.remove(ID, false, false, true)
     expect(removeDatabases).toHaveBeenCalledWith(ID)
     expect(second.store.list()).toEqual([])
+    expect(removeDatabases.mock.invocationCallOrder[0]).toBeLessThan(
+      second.removeDir.mock.invocationCallOrder[0]
+    )
+  })
+
+  it('deletes the databases first and keeps the server when that fails', async () => {
+    const removeDatabases = vi.fn(async () => {
+      throw new AppError('DB_FAILED', 'Could not remove 1 of 1 databases for this server.')
+    })
+    const onRemoved = vi.fn()
+    const removeBackups = vi.fn(async () => {})
+    const { store, removeDir, service } = await setup({ removeDatabases, onRemoved, removeBackups })
+    await expect(service.remove(ID, false, true, true)).rejects.toMatchObject({ code: 'DB_FAILED' })
+    expect(store.list()).toHaveLength(1)
+    expect(onRemoved).not.toHaveBeenCalled()
+    expect(removeDir).not.toHaveBeenCalled()
+    expect(removeBackups).not.toHaveBeenCalled()
+  })
+
+  it('holds the engine for a running server that gets its first database', async () => {
+    const release = vi.fn()
+    const dbHold = vi.fn(async () => release)
+    const { processes, service } = await setup({ dbHold })
+    processes.isActive.mockReturnValue(true)
+    await service.onDatabaseCreated(ID)
+    expect(dbHold).toHaveBeenCalledWith(ID)
+    service.onStatus({ serverId: ID, status: 'stopped' })
+    expect(release).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes no hold for a stopped server when a database is created', async () => {
+    const dbHold = vi.fn(async () => () => {})
+    const { service } = await setup({ dbHold })
+    await service.onDatabaseCreated(ID)
+    expect(dbHold).not.toHaveBeenCalled()
+  })
+
+  it('takes no second hold for a server that already holds the engine', async () => {
+    const release = vi.fn()
+    const dbHold = vi.fn(async () => release)
+    const { processes, service } = await setup({ dbHold })
+    await service.start(ID)
+    processes.isActive.mockReturnValue(true)
+    await service.onDatabaseCreated(ID)
+    expect(dbHold).toHaveBeenCalledTimes(1)
+    service.onStatus({ serverId: ID, status: 'stopped' })
+    expect(release).toHaveBeenCalledTimes(1)
+  })
+
+  it('lets go of a late hold if the server stopped while it was being taken', async () => {
+    let finish: (r: () => void) => void = () => {}
+    const release = vi.fn()
+    const dbHold = vi.fn(() => new Promise<() => void>((resolve) => (finish = resolve)))
+    const { processes, service } = await setup({ dbHold })
+    processes.isActive.mockReturnValue(true)
+    const pending = service.onDatabaseCreated(ID)
+    processes.isActive.mockReturnValue(false)
+    finish(release)
+    await pending
+    expect(release).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not fail when the hold for a new database cannot be taken', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const dbHold = vi.fn(async () => {
+      throw new AppError('DB_START_FAILED', 'boom')
+    })
+    const { processes, service } = await setup({ dbHold })
+    processes.isActive.mockReturnValue(true)
+    await expect(service.onDatabaseCreated(ID)).resolves.toBeUndefined()
+    expect(warn).toHaveBeenCalled()
+    warn.mockRestore()
   })
 })

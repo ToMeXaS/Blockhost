@@ -121,7 +121,7 @@ export class DbEngine {
   private lock: Promise<void> = Promise.resolve()
   private closing = false
   private signalClosing: () => void = () => {}
-  private readonly closed: Promise<void>
+  private closed!: Promise<void>
   /** Secrets scrubbed from every message the engine emits or throws. */
   private readonly secrets = new Set<string>()
 
@@ -131,6 +131,10 @@ export class DbEngine {
     this.clearTimer = deps.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>))
     this.now = deps.now ?? (() => Date.now())
     this.isMariaDbProcess = deps.isMariaDbProcess ?? defaultIsMariaDbProcess
+    this.armClosing()
+  }
+
+  private armClosing(): void {
     this.closed = new Promise<void>((resolve) => (this.signalClosing = resolve))
   }
 
@@ -194,6 +198,14 @@ export class DbEngine {
     this.signalClosing()
     this.cancelIdle()
     return this.serial(() => this.stopEngine())
+  }
+
+  /** Undoes shutdown() when the quit it was for did not happen (e.g. an update failed to install). */
+  reopen(): void {
+    if (!this.closing) return
+    this.closing = false
+    this.armClosing()
+    if (this.holds === 0) this.scheduleIdle()
   }
 
   private drop(): void {

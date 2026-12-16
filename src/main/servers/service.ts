@@ -70,6 +70,8 @@ export class ServerService {
   private readonly approvedJavaPaths = new Set<string>()
   /** Database engine holds taken by running servers, released when they stop or crash. */
   private readonly dbReleases = new Map<string, () => void>()
+  /** Servers whose hold for a newly created database is still being taken. */
+  private readonly pendingHolds = new Set<string>()
 
   constructor(deps: ServerServiceDeps) {
     this.deps = deps
@@ -174,11 +176,12 @@ export class ServerService {
     }
     this.assertNotBackingUp(id)
     const rec = this.deps.store.get(id)
+    // Databases go first: if that fails the server stays, so the user can retry.
+    if (deleteDatabases) await this.deps.removeDatabases?.(id)
     await this.deps.store.remove(id)
     this.deps.onRemoved?.(rec)
     if (!keepFiles) await this.deps.removeDir(rec.dir)
     if (deleteBackups) await this.deps.removeBackups?.(id)
-    if (deleteDatabases) await this.deps.removeDatabases?.(id)
   }
 
   async start(id: string): Promise<void> {
@@ -219,6 +222,28 @@ export class ServerService {
     // swapped out only once this start has succeeded.
     this.releaseDatabases(id)
     if (release) this.dbReleases.set(id, release)
+  }
+
+  /**
+   * A database was just created: a running server that held nothing at start now needs the
+   * engine kept up until it stops. Never throws; the database itself was created fine.
+   */
+  async onDatabaseCreated(serverId: string): Promise<void> {
+    if (!this.deps.dbHold || this.dbReleases.has(serverId) || this.pendingHolds.has(serverId)) {
+      return
+    }
+    if (!this.deps.processes.isActive(serverId)) return
+    this.pendingHolds.add(serverId)
+    try {
+      const release = await this.deps.dbHold(serverId)
+      if (!release) return
+      if (this.dbReleases.has(serverId) || !this.deps.processes.isActive(serverId)) release()
+      else this.dbReleases.set(serverId, release)
+    } catch (err) {
+      console.warn('Blockhost: could not keep the database engine up for a running server', err)
+    } finally {
+      this.pendingHolds.delete(serverId)
+    }
   }
 
   /** Fed from the process status fan-out; lets go of the database engine once a server is down. */

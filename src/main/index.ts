@@ -83,6 +83,12 @@ function stopDatabases(): Promise<void> {
   return dbStopped
 }
 
+/** The quit did not happen after all: let the database engine start again. */
+function reopenDatabases(): void {
+  dbStopped = null
+  services?.dbEngine.reopen()
+}
+
 function shouldConfirmQuit(): boolean {
   return !quitting && !!services && services.processes.activeIds().length > 0
 }
@@ -131,6 +137,7 @@ async function confirmQuit(finish: () => void = quitNow): Promise<void> {
       finish()
     } catch (err) {
       quitting = false
+      reopenDatabases()
       console.error('Blockhost: failed to finish quit', err)
     }
   } finally {
@@ -153,6 +160,7 @@ async function requestUpdateInstall(): Promise<void> {
       updates.install()
     } catch (err) {
       quitting = false
+      reopenDatabases()
       throw err
     }
   }

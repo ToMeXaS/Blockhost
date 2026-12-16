@@ -267,9 +267,12 @@ export function registerIpc(
 
   handle('db:status', z.tuple([]), () => dbEngine.refresh())
   handle('db:list', z.tuple([idSchema]), (id) => databases.list(id))
-  handle('db:create', z.tuple([idSchema, dbSuffixSchema]), (id, suffix) =>
-    databases.create(id, suffix)
-  )
+  handle('db:create', z.tuple([idSchema, dbSuffixSchema]), async (id, suffix) => {
+    const info = await databases.create(id, suffix)
+    // A server that is already running must keep the engine up for its new database.
+    await servers.onDatabaseCreated(id)
+    return info
+  })
   handle('db:revealPassword', z.tuple([dbIdSchema]), (dbId) => databases.revealPassword(dbId))
   handle('db:resetPassword', z.tuple([dbIdSchema]), (dbId) => databases.resetPassword(dbId))
   handle('db:delete', z.tuple([dbIdSchema]), (dbId) => databases.remove(dbId))

@@ -674,6 +674,42 @@ describe('DbEngine stopping', () => {
     expect(t.engine.status()).toEqual({ state: 'stopped' })
   })
 
+  it('reopen lets the engine start again after a shutdown', async () => {
+    const t = setup()
+    await t.engine.shutdown()
+    await expect(t.engine.hold('a')).rejects.toMatchObject({ code: 'DB_START_FAILED' })
+    t.engine.reopen()
+    const release = await t.engine.hold('b')
+    expect(t.engine.status()).toEqual({ state: 'running', port: 3306 })
+    // A later shutdown still abandons work and stops the engine.
+    release()
+    await t.engine.shutdown()
+    expect(t.engine.status()).toEqual({ state: 'stopped' })
+    await expect(t.engine.hold('c')).rejects.toMatchObject({ code: 'DB_START_FAILED' })
+  })
+
+  it('reopen is a no-op when the engine is not closing', async () => {
+    const t = setup()
+    t.engine.reopen()
+    const release = await t.engine.hold('a')
+    expect(t.engine.status().state).toBe('running')
+    release()
+  })
+
+  it('a second shutdown after reopen abandons a hanging download', async () => {
+    const t = setup({ installed: false })
+    await t.engine.shutdown()
+    t.engine.reopen()
+    t.binary.ensure.mockImplementation(() => never())
+    const caught = t.engine.hold('a').catch((e: unknown) => e)
+    await vi.waitFor(() => expect(t.binary.ensure).toHaveBeenCalled())
+    await t.engine.shutdown()
+    expect(await caught).toMatchObject({
+      code: 'DB_START_FAILED',
+      message: 'Blockhost is closing.'
+    })
+  })
+
   it('shutdown is a no-op when the engine is not running', async () => {
     const t = setup()
     await t.engine.shutdown()
