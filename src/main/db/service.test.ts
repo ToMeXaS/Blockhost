@@ -165,7 +165,7 @@ describe('DatabaseService', () => {
     const info = await service.create('s1', 'a')
     await service.rows(info.id, 'we`ird-name', 0)
     expect(calls.find((c) => c.sql.startsWith('SELECT *'))?.sql).toBe(
-      'SELECT * FROM `my_server_a`.`we``ird-name` ORDER BY `id`, `b``c` LIMIT 50 OFFSET ?'
+      'SELECT * FROM `my_server_a`.`we``ird-name` ORDER BY `id`, `b``c` LIMIT 50 OFFSET 0'
     )
   })
 
@@ -257,8 +257,8 @@ describe('DatabaseService', () => {
       offset: 50
     })
     expect(calls.find((c) => c.sql.startsWith('SELECT *'))).toEqual({
-      sql: 'SELECT * FROM `my_server_a`.`users` LIMIT 50 OFFSET ?',
-      params: [50]
+      sql: 'SELECT * FROM `my_server_a`.`users` LIMIT 50 OFFSET 50',
+      params: undefined
     })
     await expect(service.rows(info.id, 'users`; DROP', 0)).rejects.toMatchObject({
       code: 'DB_BAD_NAME'
@@ -277,5 +277,24 @@ describe('DatabaseService', () => {
       user: 'my_server_a',
       jdbcUrl: 'jdbc:mariadb://127.0.0.1:3307/my_server_a'
     })
+  })
+
+  it('keeps question marks in identifiers away from placeholders', async () => {
+    const { service, calls } = await setup((c) => {
+      if (c.sql.includes('information_schema.TABLES'))
+        return [{ TABLE_NAME: 't?', TABLE_ROWS: 0, DATA_LENGTH: 0, INDEX_LENGTH: 0 }]
+      if (c.sql.includes('information_schema.COLUMNS')) return [{ COLUMN_NAME: 'a?b' }]
+      if (c.sql.includes('KEY_COLUMN_USAGE')) return [{ COLUMN_NAME: 'a?b' }]
+      if (c.sql.startsWith('SELECT COUNT')) return [{ n: 0 }]
+      return []
+    })
+    const info = await service.create('s1', 'a')
+    await service.rows(info.id, 't?', 100)
+    for (const c of calls.filter((x) => x.sql.includes('`t?`'))) {
+      expect(c.params ?? []).toEqual([])
+    }
+    expect(calls.find((c) => c.sql.startsWith('SELECT *'))?.sql).toBe(
+      'SELECT * FROM `my_server_a`.`t?` ORDER BY `a?b` LIMIT 50 OFFSET 100'
+    )
   })
 })

@@ -184,9 +184,11 @@ export class DatabaseService {
       )) as Record<string, unknown>[]
       const order =
         pk.length > 0 ? ` ORDER BY ${pk.map((r) => ident(String(r.COLUMN_NAME))).join(', ')}` : ''
-      const data = (await c.query(`SELECT * FROM ${from}${order} LIMIT ${PAGE_SIZE} OFFSET ?`, [
-        offset
-      ])) as Record<string, unknown>[]
+      // Identifiers are interpolated, so this statement takes no parameters: the offset is a
+      // validated safe integer, and a `?` in a name must not be read as a placeholder.
+      const data = (await c.query(
+        `SELECT * FROM ${from}${order} LIMIT ${PAGE_SIZE} OFFSET ${offset}`
+      )) as Record<string, unknown>[]
       const count = (await c.query(`SELECT COUNT(*) AS n FROM ${from}`)) as Record<
         string,
         unknown
