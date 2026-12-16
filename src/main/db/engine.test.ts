@@ -458,6 +458,82 @@ describe('DbEngine ports and leftovers', () => {
     expect(t.registry.setPort).not.toHaveBeenCalled()
   })
 
+  it('moves on within the bound when a leftover engine never answers SHUTDOWN', async () => {
+    const t = setup({ dataExists: true, savedPort: 3306, busy: [3306] })
+    await mkdir(t.dataDir, { recursive: true })
+    const orphan = t.makeConn()
+    orphan.query = vi.fn(() => never<unknown[]>())
+    let first = true
+    t.setConnect(async () => {
+      if (first) {
+        first = false
+        return orphan
+      }
+      return t.makeConn()
+    })
+    let held = false
+    const pending = t.engine.hold('a').then((r) => {
+      held = true
+      return r
+    })
+    await vi.waitFor(() => expect(orphan.query).toHaveBeenCalledWith('SHUTDOWN'))
+    await t.advance(STOP_KILL_MS - 250)
+    expect(held).toBe(false)
+    await t.advance(500)
+    await vi.waitFor(() => expect(held).toBe(true))
+    await pending
+    expect(t.engine.port()).toBe(3307)
+    expect(t.registry.setPort).toHaveBeenCalledWith(3307)
+  })
+
+  it('shutdown returns promptly while a leftover engine is being stopped', async () => {
+    const t = setup({ dataExists: true, savedPort: 3306, busy: [3306] })
+    await mkdir(t.dataDir, { recursive: true })
+    const orphan = t.makeConn()
+    orphan.query = vi.fn(() => never<unknown[]>())
+    t.setConnect(async () => orphan)
+    const caught = t.engine.hold('a').catch((e: unknown) => e)
+    await vi.waitFor(() => expect(orphan.query).toHaveBeenCalledWith('SHUTDOWN'))
+    let done = false
+    const stopped = t.engine.shutdown().then(() => {
+      done = true
+    })
+    await t.advance(0)
+    expect(await caught).toMatchObject({
+      code: 'DB_START_FAILED',
+      message: 'Blockhost is closing.'
+    })
+    await stopped
+    expect(done).toBe(true)
+    expect(t.spawn).not.toHaveBeenCalled()
+  })
+
+  it('shutdown returns promptly while connecting to a leftover engine hangs', async () => {
+    const t = setup({ dataExists: true, savedPort: 3306, busy: [3306] })
+    await mkdir(t.dataDir, { recursive: true })
+    t.setConnect(() => never())
+    const caught = t.engine.hold('a').catch((e: unknown) => e)
+    await vi.waitFor(() => expect(t.connectAdmin).toHaveBeenCalled())
+    await t.engine.shutdown()
+    expect(await caught).toMatchObject({ message: 'Blockhost is closing.' })
+    expect(t.spawn).not.toHaveBeenCalled()
+  })
+
+  it('kills a leftover mariadbd before setting an unreachable data directory aside', async () => {
+    const t = setup()
+    await mkdir(join(t.dataDir, 'mysql'), { recursive: true })
+    await writeFile(join(t.dataDir, 'PC.pid'), '4321')
+    t.isMariaDbProcess.mockResolvedValue(true)
+    let dataDirAtKill: boolean | null = null
+    t.kill.mockImplementation(async () => {
+      dataDirAtKill = await pathExists(join(t.dataDir, 'mysql'))
+    })
+    await t.engine.hold('a')
+    expect(t.kill).toHaveBeenCalledWith(4321)
+    expect(dataDirAtKill).toBe(true)
+    expect((await readdir(join(base, 'mariadb'))).sort()).toEqual(['data', 'data.orphaned-0'])
+  })
+
   it('kills a leftover mariadbd named in a pid file', async () => {
     const t = setup({ dataExists: true })
     await mkdir(t.dataDir, { recursive: true })

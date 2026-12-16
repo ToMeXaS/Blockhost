@@ -94,7 +94,8 @@ export function defaultIsMariaDbProcess(pid: number): Promise<boolean> {
     execFile(
       'tasklist',
       ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'],
-      { windowsHide: true },
+      // A slow or failed lookup counts as "not mariadbd", so nothing is killed on a guess.
+      { windowsHide: true, timeout: 5_000 },
       (err, stdout) => resolve(!err && /"mariadbd\.exe"/i.test(String(stdout)))
     )
   })
@@ -324,6 +325,9 @@ export class DbEngine {
       // Without the root password the data is unreachable. If nothing was ever registered,
       // keep the old files aside and start fresh; otherwise refuse rather than lose data.
       if (registry.list().length > 0) throw new AppError('DB_LOCKED', LOCKED_MESSAGE)
+      // A leftover engine would hold the files open during the move.
+      await this.reclaimOrphan(null)
+      this.checkClosing()
       await rename(dataDir, `${dataDir}.orphaned-${this.now()}`)
     }
 
@@ -356,23 +360,39 @@ export class DbEngine {
     return password
   }
 
-  /** Stops a mariadbd left running by an earlier Blockhost that didn't shut down cleanly. */
-  private async reclaimOrphan(password: string): Promise<void> {
+  /**
+   * Stops a mariadbd left running by an earlier Blockhost that didn't shut down cleanly:
+   * SHUTDOWN over the saved port (when we know the root password), then any live PID
+   * named in the data directory's pid files. Bounded, and gives up promptly on quit.
+   */
+  private async reclaimOrphan(password: string | null): Promise<void> {
     const { registry, isPortFree, dataDir } = this.deps
     const saved = registry.port()
-    if (saved !== null && !(await isPortFree(saved))) {
+    if (password && saved !== null && !(await isPortFree(saved))) {
+      const attempt = this.connectWithin(saved, password, CONNECT_ATTEMPT_MS)
+      let conn: AdminConnection | null = null
       try {
-        const conn = await this.connectWithin(saved, password, CONNECT_ATTEMPT_MS)
-        await conn.query('SHUTDOWN').catch(() => {})
-        endQuietly(conn)
+        conn = await this.untilClosing(attempt)
+      } catch (err) {
+        if (err instanceof ClosingError) {
+          void attempt.then(endQuietly, () => {})
+          throw err
+        }
+        // Something else owns the port; pickPort moves on.
+      }
+      if (conn) {
+        const owned = conn
+        // Fired in the background: the reply may never come, so only the port is awaited.
+        void owned
+          .query('SHUTDOWN')
+          .catch(() => {})
+          .finally(() => endQuietly(owned))
         const deadline = this.now() + STOP_KILL_MS
         while (!(await isPortFree(saved)) && this.now() < deadline) {
           this.checkClosing()
-          await this.sleep(READY_POLL_MS)
+          await this.untilClosing(this.sleep(READY_POLL_MS))
         }
-      } catch (err) {
-        if (err instanceof ClosingError) throw err
-        // Something else owns the port; pickPort moves on.
+        this.checkClosing()
       }
     }
 
