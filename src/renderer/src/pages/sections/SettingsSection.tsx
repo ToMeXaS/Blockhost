@@ -76,6 +76,8 @@ export function SettingsSection({ server, online, maxPlayers, onChanged, onDelet
   const [keepFiles, setKeepFiles] = useState(true)
   const [backups, setBackups] = useState<BackupList | null>(null)
   const [deleteBackups, setDeleteBackups] = useState(false)
+  const [databaseCount, setDatabaseCount] = useState(0)
+  const [deleteDatabases, setDeleteDatabases] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [autoRestart, setAutoRestart] = useState(autoRestartEnabled(server))
   const [startOnLaunch, setStartOnLaunch] = useState(server.startOnLaunch === true)
@@ -224,7 +226,8 @@ export function SettingsSection({ server, online, maxPlayers, onChanged, onDelet
       await api.removeServer(
         server.id,
         keepFiles,
-        deleteBackups && backups !== null && backups.items.length > 0
+        deleteBackups && backups !== null && backups.items.length > 0,
+        deleteDatabases && databaseCount > 0
       )
       onDeleted()
     } catch (err) {
@@ -477,10 +480,16 @@ export function SettingsSection({ server, online, maxPlayers, onChanged, onDelet
               setConfirmDelete(true)
               setDeleteBackups(false)
               setBackups(null)
+              setDeleteDatabases(false)
+              setDatabaseCount(0)
               api
                 .backupsList(server.id)
                 .then(setBackups)
                 .catch(() => setBackups(null))
+              api
+                .dbList(server.id)
+                .then((list) => setDatabaseCount(list.length))
+                .catch(() => setDatabaseCount(0))
             }}
           >
             Delete…
@@ -509,6 +518,17 @@ export function SettingsSection({ server, online, maxPlayers, onChanged, onDelet
                 {formatBytes(backups.items.reduce((sum, b) => sum + b.bytes, 0))})
               </label>
             )}
+            {databaseCount > 0 && (
+              <label className="flex items-center gap-2 text-sm text-text-2">
+                <input
+                  type="checkbox"
+                  className="accent-accent"
+                  checked={deleteDatabases}
+                  onChange={(e) => setDeleteDatabases(e.target.checked)}
+                />
+                Also delete its databases ({databaseCount})
+              </label>
+            )}
             <div className="flex gap-2">
               <Button variant="danger" disabled={deleting} onClick={() => void remove()}>
                 {keepFiles ? 'Remove from Blockhost' : 'Delete server and files'}
@@ -517,6 +537,7 @@ export function SettingsSection({ server, online, maxPlayers, onChanged, onDelet
                 onClick={() => {
                   setConfirmDelete(false)
                   setDeleteBackups(false)
+                  setDeleteDatabases(false)
                 }}
               >
                 Cancel
