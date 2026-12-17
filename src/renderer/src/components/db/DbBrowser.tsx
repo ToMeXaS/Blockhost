@@ -4,7 +4,7 @@ import { api, errorMessage } from '../../lib/api'
 import { formatBytes, formatCount } from '../../lib/format'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { ArrowLeftIcon, RestartIcon } from '../icons'
-import { Button, ErrorText, inputClass, Segmented } from '../ui'
+import { ErrorText, inputClass, Segmented } from '../ui'
 import { DataTab } from './DataTab'
 import { SqlTab } from './SqlTab'
 import { StructureTab } from './StructureTab'
@@ -106,15 +106,16 @@ export function DbBrowser({
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
             />
-            <Button
-              size="sm"
-              className="w-8 px-0"
+            {/* Styled like the filter input next to it, so the pair reads as one control row. */}
+            <button
+              type="button"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-btn border border-border-strong bg-sidebar text-text-2 outline-none transition-colors hover:border-accent hover:text-text focus-visible:border-accent"
               aria-label="Refresh tables"
               title="Refresh tables"
               onClick={() => setLoadCount((n) => n + 1)}
             >
-              <RestartIcon className="h-[18px] w-[18px] shrink-0" />
-            </Button>
+              <RestartIcon className="h-4 w-4 shrink-0" />
+            </button>
           </div>
 
           {error ? (
