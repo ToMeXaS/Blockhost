@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { DbChange } from '../../../../shared/dbChanges'
 import type { DatabaseInfo, DbCell, DbRowsPage, DbRowsQuery } from '../../../../shared/types'
 import { api, errorMessage } from '../../lib/api'
@@ -20,7 +20,7 @@ import {
 import { ConfirmDialog } from '../ConfirmDialog'
 import { CloseIcon, PlusIcon, RestartIcon, SearchIcon, TrashIcon } from '../icons'
 import { useToast } from '../Toaster'
-import { Button, ErrorText, inputClass, Notice } from '../ui'
+import { Button, ErrorText, inputClass, Notice, Select } from '../ui'
 import { DataGrid } from './DataGrid'
 import { RUNNING_WARNING } from './copy'
 import { RowPanel } from './RowPanel'
@@ -33,8 +33,6 @@ let lastLimit: DbRowsQuery['limit'] = 50
 const SEARCH_DEBOUNCE_MS = 300
 const SEARCH_MAX = 200
 const unsaved = (n: number) => `${n} unsaved ${n === 1 ? 'change' : 'changes'}`
-const selectClass =
-  'h-9 rounded-btn border border-border-strong bg-sidebar px-2 text-sm text-text outline-none transition-colors focus:border-accent'
 const iconButtonClass =
   'inline-flex h-7 w-7 items-center justify-center rounded-btn text-muted transition-colors hover:bg-panel hover:text-text disabled:cursor-not-allowed disabled:opacity-50'
 /** Matches the per-save limit enforced by the main process. */
@@ -123,6 +121,7 @@ export function DataTab({
   /** The changes in the open Save dialog, frozen when it opened: exactly what's previewed is saved. */
   const [saveChanges, setSaveChanges] = useState<DbChange[] | null>(null)
   const toast = useToast()
+  const columnPickerId = useId()
   const gridBox = useRef<HTMLDivElement>(null)
 
   const changes = changeCount(staged)
@@ -327,38 +326,33 @@ export function DataTab({
           onChange={(e) => setSearchText(e.target.value)}
         />
       </div>
-      <label className="flex items-center gap-1.5 text-[13px] text-muted">
-        in:
-        <select
-          className={`${selectClass} max-w-[200px] font-mono`}
+      <div className="flex items-center gap-1.5">
+        <label htmlFor={columnPickerId} className="text-[13px] text-muted">
+          in:
+        </label>
+        <Select
+          id={columnPickerId}
+          mono
+          className="max-w-[200px]"
           value={searchColumn}
-          onChange={(e) => setSearchColumn(e.target.value)}
-        >
-          <option value="">All columns</option>
-          {page?.columns
-            .filter((c) => !c.binary)
-            .map((c) => (
-              <option key={c.name} value={c.name}>
-                {c.name}
-              </option>
-            ))}
-        </select>
-      </label>
-      <select
-        className={selectClass}
+          onChange={setSearchColumn}
+          options={[
+            { value: '', label: 'All columns' },
+            ...(page?.columns ?? [])
+              .filter((c) => !c.binary)
+              .map((c) => ({ value: c.name, label: c.name }))
+          ]}
+        />
+      </div>
+      <Select
         aria-label="Rows per page"
-        value={query.limit}
-        onChange={(e) => {
-          const limit = Number(e.target.value) as DbRowsQuery['limit']
+        value={String(query.limit)}
+        onChange={(v) => {
+          const limit = Number(v) as DbRowsQuery['limit']
           requestQuery({ ...query, offset: 0, limit })
         }}
-      >
-        {PAGE_SIZES.map((n) => (
-          <option key={n} value={n}>
-            {n} / page
-          </option>
-        ))}
-      </select>
+        options={PAGE_SIZES.map((n) => ({ value: String(n), label: `${n} / page` }))}
+      />
       {editable && (
         <Button
           size="sm"
