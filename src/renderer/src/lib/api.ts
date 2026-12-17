@@ -166,6 +166,7 @@ export const api = {
   dbStatus: () => call<DbEngineStatus>('db:status'),
   dbRetry: () => call<DbEngineStatus>('db:retry'),
   dbList: (id: string) => call<DatabaseInfo[]>('db:list', id),
+  dbReorder: (serverId: string, ids: string[]) => call<void>('db:reorder', serverId, ids),
   dbCreate: (id: string, suffix: string) => call<DatabaseInfo>('db:create', id, suffix),
   dbRevealPassword: (dbId: string) => call<string>('db:revealPassword', dbId),
   dbResetPassword: (dbId: string) => call<void>('db:resetPassword', dbId),

@@ -290,4 +290,12 @@ describe('DatabaseService', () => {
       jdbcUrl: 'jdbc:mysql://127.0.0.1:3307/my_server_a'
     })
   })
+
+  it("reorders a server's databases", async () => {
+    const { service } = await setup()
+    const a = await service.create('s1', 'a')
+    const b = await service.create('s1', 'b')
+    await service.reorder('s1', [b.id, a.id])
+    expect(service.list('s1').map((d) => d.id)).toEqual([b.id, a.id])
+  })
 })

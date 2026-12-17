@@ -147,4 +147,35 @@ describe('DatabaseRegistry', () => {
     expect(again.list()).toHaveLength(2)
     expect(again.port()).toBe(9)
   })
+
+  it("reorders one server's databases and persists it, leaving other servers in place", async () => {
+    const { file, reg } = await setup()
+    const a = await reg.add({ serverId: 's1', name: 'a', user: 'a' }, 'p')
+    const x = await reg.add({ serverId: 's2', name: 'x', user: 'x' }, 'p')
+    const b = await reg.add({ serverId: 's1', name: 'b', user: 'b' }, 'p')
+    const c = await reg.add({ serverId: 's1', name: 'c', user: 'c' }, 'p')
+    await reg.reorder('s1', [c.id, a.id, b.id])
+    expect(reg.list('s1').map((d) => d.name)).toEqual(['c', 'a', 'b'])
+    expect(reg.list().map((d) => d.name)).toEqual(['c', 'x', 'a', 'b'])
+    const again = new DatabaseRegistry(file, fakeCrypto())
+    await again.load()
+    expect(again.list('s1').map((d) => d.id)).toEqual([c.id, a.id, b.id])
+    expect(again.password(x.id)).toBe('p')
+  })
+
+  it("rejects an order that does not match the server's databases", async () => {
+    const { reg } = await setup()
+    const a = await reg.add({ serverId: 's1', name: 'a', user: 'a' }, 'p')
+    const b = await reg.add({ serverId: 's1', name: 'b', user: 'b' }, 'p')
+    const x = await reg.add({ serverId: 's2', name: 'x', user: 'x' }, 'p')
+    const bad = expect.objectContaining({
+      code: 'DB_BAD_NAME',
+      message: "That order does not match this server's databases."
+    })
+    await expect(reg.reorder('s1', [a.id])).rejects.toEqual(bad)
+    await expect(reg.reorder('s1', [a.id, a.id])).rejects.toEqual(bad)
+    await expect(reg.reorder('s1', [a.id, x.id])).rejects.toEqual(bad)
+    await expect(reg.reorder('s1', [a.id, b.id, 'nope'])).rejects.toEqual(bad)
+    expect(reg.list().map((d) => d.name)).toEqual(['a', 'b', 'x'])
+  })
 })

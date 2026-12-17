@@ -103,6 +103,24 @@ export class DatabaseRegistry {
     })
   }
 
+  /** Puts one server's databases in the given order; other servers' entries keep their slots. */
+  async reorder(serverId: string, ids: string[]): Promise<void> {
+    await this.mutate((draft) => {
+      const slots = draft.databases.flatMap((d, i) => (d.serverId === serverId ? [i] : []))
+      const byId = new Map(slots.map((i) => [draft.databases[i].id, draft.databases[i]]))
+      if (
+        ids.length !== slots.length ||
+        new Set(ids).size !== ids.length ||
+        !ids.every((id) => byId.has(id))
+      ) {
+        throw new AppError('DB_BAD_NAME', "That order does not match this server's databases.")
+      }
+      slots.forEach((slot, n) => {
+        draft.databases[slot] = byId.get(ids[n])!
+      })
+    })
+  }
+
   rootPassword(): string | null {
     return this.data.root ? this.open(this.data.root) : null
   }

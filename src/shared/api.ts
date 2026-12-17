@@ -83,6 +83,7 @@ export const INVOKE_CHANNELS = [
   'db:status',
   'db:retry',
   'db:list',
+  'db:reorder',
   'db:create',
   'db:revealPassword',
   'db:resetPassword',

@@ -273,6 +273,9 @@ export function registerIpc(
   handle('db:status', z.tuple([]), () => dbEngine.refresh())
   handle('db:retry', z.tuple([]), () => dbEngine.retry())
   handle('db:list', z.tuple([idSchema]), (id) => databases.list(id))
+  handle('db:reorder', z.tuple([idSchema, z.array(dbIdSchema).max(100)]), (id, ids) =>
+    databases.reorder(id, ids)
+  )
   handle('db:create', z.tuple([idSchema, dbSuffixSchema]), async (id, suffix) => {
     const info = await databases.create(id, suffix)
     // A server that is already running must keep the engine up for its new database.

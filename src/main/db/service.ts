@@ -19,7 +19,7 @@ const SUFFIX_RE = /^[A-Za-z0-9 _-]{1,24}$/
 export interface DatabaseServiceDeps {
   registry: Pick<
     DatabaseRegistry,
-    'list' | 'get' | 'add' | 'password' | 'setPassword' | 'remove' | 'port'
+    'list' | 'get' | 'add' | 'password' | 'setPassword' | 'remove' | 'reorder' | 'port'
   >
   engine: Pick<DbEngine, 'admin' | 'port'>
   servers: () => ServerRecord[]
@@ -38,6 +38,10 @@ export class DatabaseService {
 
   list(serverId: string): DatabaseInfo[] {
     return this.deps.registry.list(serverId)
+  }
+
+  reorder(serverId: string, ids: string[]): Promise<void> {
+    return this.deps.registry.reorder(serverId, ids)
   }
 
   hasDatabases(serverId: string): boolean {
