@@ -4,9 +4,9 @@ import { useCopy } from '../hooks/useCopy'
 import { api, errorMessage } from '../lib/api'
 import { ConfirmDialog } from './ConfirmDialog'
 import { CopyButton, CopyRow } from './CopyRow'
-import { ChevronDownIcon, MoreIcon } from './icons'
+import { ChevronDownIcon, ChevronRightIcon, GripIcon, MoreIcon } from './icons'
 import { useToast } from './Toaster'
-import { Button, Card, ErrorText, Menu } from './ui'
+import { Button, ErrorText, Menu, type MenuEntry } from './ui'
 
 const MASK = '••••••••'
 
@@ -38,16 +38,30 @@ function Snippet({ name, file, text }: { name: string; file: string; text: strin
   )
 }
 
+/** Reordering hooks for a card; omitted when the server has only one database. */
+export interface CardReorder {
+  /** Undefined at the top of the list. */
+  onMoveUp?: () => void
+  /** Undefined at the bottom of the list. */
+  onMoveDown?: () => void
+  /** The drag handle was pressed: the card may now be dragged. */
+  onHandlePress: () => void
+  /** The drag handle was released without dragging. */
+  onHandleRelease: () => void
+}
+
 export function DatabaseCard({
   database,
   engine,
   onBrowse,
-  onDeleted
+  onDeleted,
+  reorder
 }: {
   database: DatabaseInfo
   engine: DbEngineStatus | null
   onBrowse?: () => void
   onDeleted: () => void
+  reorder?: CardReorder
 }) {
   const toast = useToast()
   const [conn, setConn] = useState<DbConnectionInfo | null>(null)
@@ -168,17 +182,63 @@ mysql-database: ${database.name}
 mysql-username: ${database.user}
 mysql-password: ${passwordText}`
 
+  const menuItems: MenuEntry[] = []
+  if (reorder) {
+    menuItems.push(
+      { label: 'Move up', disabled: !reorder.onMoveUp, onSelect: () => reorder.onMoveUp?.() },
+      { label: 'Move down', disabled: !reorder.onMoveDown, onSelect: () => reorder.onMoveDown?.() },
+      'divider'
+    )
+  }
+  menuItems.push(
+    { label: 'Reset password', disabled: busy, onSelect: () => setConfirm('reset') },
+    { label: 'Delete', danger: true, disabled: busy, onSelect: () => setConfirm('delete') }
+  )
+
   return (
-    <Card
-      className={open ? '' : '[&>div:first-child]:mb-0 [&>div:first-child]:items-center'}
-      title={<span className="font-mono">{database.name}</span>}
-      actions={
-        <>
-          {onBrowse && (
-            <Button size="sm" disabled={busy} onClick={onBrowse}>
-              Browse tables
-            </Button>
+    <section className="rounded-card bg-panel">
+      <div
+        className={`group flex items-center gap-3 px-5 py-4 transition-colors ${
+          onBrowse ? 'cursor-pointer hover:bg-panel-2/60' : ''
+        } ${open ? 'rounded-t-card' : 'rounded-card'}`}
+        onClick={onBrowse}
+      >
+        {reorder && (
+          <span
+            role="img"
+            aria-label={`Reorder ${database.name}`}
+            title="Drag to reorder"
+            className="-ml-2 flex h-8 w-5 shrink-0 cursor-grab items-center justify-center text-faint transition-colors hover:text-text-2 active:cursor-grabbing"
+            onClick={(e) => e.stopPropagation()}
+            onPointerDown={reorder.onHandlePress}
+            onPointerUp={reorder.onHandleRelease}
+          >
+            <GripIcon className="h-4 w-4" />
+          </span>
+        )}
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+          {onBrowse ? (
+            <button
+              type="button"
+              aria-label={`Browse tables in ${database.name}`}
+              className="min-w-0 truncate rounded-btn text-left font-mono text-[15px] font-semibold text-text transition-colors outline-none group-hover:text-accent focus-visible:ring-2 focus-visible:ring-accent"
+              onClick={(e) => {
+                e.stopPropagation()
+                onBrowse()
+              }}
+            >
+              {database.name}
+            </button>
+          ) : (
+            <h2 className="min-w-0 truncate font-mono text-[15px] font-semibold text-text">
+              {database.name}
+            </h2>
           )}
+          {onBrowse && (
+            <ChevronRightIcon className="h-4 w-4 shrink-0 text-faint opacity-0 transition-opacity group-hover:opacity-100" />
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-2" onClick={(e) => e.stopPropagation()}>
           <Button size="sm" aria-expanded={open} aria-controls={detailsId} onClick={toggleDetails}>
             Connection details
             <ChevronDownIcon
@@ -190,21 +250,12 @@ mysql-password: ${passwordText}`
             align="right"
             buttonClassName="inline-flex h-8 w-8 items-center justify-center rounded-btn border border-border-strong bg-panel-2 text-text-2 transition-colors hover:bg-nav-active"
             button={<MoreIcon className="h-4 w-4" />}
-            items={[
-              { label: 'Reset password', disabled: busy, onSelect: () => setConfirm('reset') },
-              {
-                label: 'Delete',
-                danger: true,
-                disabled: busy,
-                onSelect: () => setConfirm('delete')
-              }
-            ]}
+            items={menuItems}
           />
-        </>
-      }
-    >
+        </div>
+      </div>
       {open && (
-        <div id={detailsId} className="space-y-4">
+        <div id={detailsId} className="space-y-4 px-5 pb-5">
           {error && <ErrorText>{error}</ErrorText>}
 
           <div className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
@@ -321,6 +372,6 @@ mysql-password: ${passwordText}`
           onCancel={() => setConfirm(null)}
         />
       )}
-    </Card>
+    </section>
   )
 }

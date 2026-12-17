@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type DragEvent } from 'react'
 import type { DatabaseInfo, DbEngineStatus, ServerView } from '../../../../shared/types'
 import { DatabaseCard } from '../../components/DatabaseCard'
 import { DbBrowser } from '../../components/db/DbBrowser'
+import { PlusIcon } from '../../components/icons'
+import { useToast } from '../../components/Toaster'
 import { Button, Card, ErrorText, Field, inputClass, Notice } from '../../components/ui'
 import { api, errorMessage } from '../../lib/api'
+import { dropIndex, moveItem } from '../../lib/reorder'
 
 /** Same rule the main process applies to the name the user picks. */
 const NAME_RE = /^[A-Za-z0-9 _-]{1,24}$/
@@ -114,6 +117,11 @@ export function DatabasesSection({
   const [creating, setCreating] = useState(false)
   const [browsing, setBrowsing] = useState<DatabaseInfo | null>(null)
   const [retrying, setRetrying] = useState(false)
+  const toast = useToast()
+  /** The card whose drag handle is held, so only that card is draggable. */
+  const [armed, setArmed] = useState<string | null>(null)
+  const [dragging, setDragging] = useState<string | null>(null)
+  const [drop, setDrop] = useState<{ id: string; side: 'before' | 'after' } | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -151,6 +159,64 @@ export function DatabasesSection({
   }
 
   const items = list ?? []
+
+  /** Shows the new order at once, saves it, and puts the old one back if saving fails. */
+  async function move(from: number, to: number) {
+    if (!list || from === to) return
+    const before = list
+    const next = moveItem(list, from, to)
+    setList(next)
+    try {
+      await api.dbReorder(
+        server.id,
+        next.map((d) => d.id)
+      )
+    } catch (err) {
+      setList(before)
+      toast.error(errorMessage(err))
+    }
+  }
+
+  const dragFrom = items.findIndex((d) => d.id === dragging)
+  /** True when dropping at `drop` would actually move the dragged card. */
+  const dropMoves =
+    drop !== null &&
+    dragFrom >= 0 &&
+    dropIndex(
+      dragFrom,
+      items.findIndex((d) => d.id === drop.id),
+      drop.side
+    ) !== dragFrom
+
+  function endDrag() {
+    setArmed(null)
+    setDragging(null)
+    setDrop(null)
+  }
+
+  function dragOver(e: DragEvent<HTMLDivElement>, id: string) {
+    if (dragging === null) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'move'
+    const box = e.currentTarget.getBoundingClientRect()
+    const side = e.clientY < box.top + box.height / 2 ? 'before' : 'after'
+    if (drop?.id !== id || drop.side !== side) setDrop({ id, side })
+  }
+
+  function dropOn(e: DragEvent<HTMLDivElement>) {
+    e.preventDefault()
+    if (drop && dropMoves) {
+      void move(
+        dragFrom,
+        dropIndex(
+          dragFrom,
+          items.findIndex((d) => d.id === drop.id),
+          drop.side
+        )
+      )
+    }
+    endDrag()
+  }
 
   if (browsing) {
     return (
@@ -213,22 +279,8 @@ export function DatabasesSection({
         </Card>
       ) : (
         <>
-          {status?.state === 'installing' && (
-            <Card>
-              <SetupProgress status={status} />
-            </Card>
-          )}
-          {items.map((db) => (
-            <DatabaseCard
-              key={db.id}
-              database={db}
-              engine={status}
-              onBrowse={() => setBrowsing(db)}
-              onDeleted={() => void load()}
-            />
-          ))}
           {creating ? (
-            <Card title="Add another database">
+            <Card title="New database">
               <CreateForm
                 serverId={server.id}
                 initialName=""
@@ -237,8 +289,58 @@ export function DatabasesSection({
               />
             </Card>
           ) : (
-            <Button onClick={() => setCreating(true)}>Add another database</Button>
+            <div className="flex justify-end">
+              <Button onClick={() => setCreating(true)}>
+                <PlusIcon className="h-4 w-4" />
+                New database
+              </Button>
+            </div>
           )}
+          {status?.state === 'installing' && (
+            <Card>
+              <SetupProgress status={status} />
+            </Card>
+          )}
+          {items.map((db, i) => (
+            <div
+              key={db.id}
+              className={`relative ${dragging === db.id ? 'opacity-50' : ''}`}
+              draggable={armed === db.id}
+              onDragStart={(e) => {
+                e.dataTransfer.effectAllowed = 'move'
+                e.dataTransfer.setData('text/plain', db.name)
+                setDragging(db.id)
+              }}
+              onDragOver={(e) => dragOver(e, db.id)}
+              onDrop={dropOn}
+              onDragEnd={endDrag}
+            >
+              {dropMoves && drop?.id === db.id && (
+                <div
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute inset-x-0 h-0.5 rounded-full bg-accent ${
+                    drop.side === 'before' ? '-top-[9px]' : '-bottom-[9px]'
+                  }`}
+                />
+              )}
+              <DatabaseCard
+                database={db}
+                engine={status}
+                onBrowse={() => setBrowsing(db)}
+                onDeleted={() => void load()}
+                reorder={
+                  items.length > 1
+                    ? {
+                        onMoveUp: i > 0 ? () => void move(i, i - 1) : undefined,
+                        onMoveDown: i < items.length - 1 ? () => void move(i, i + 1) : undefined,
+                        onHandlePress: () => setArmed(db.id),
+                        onHandleRelease: () => setArmed(null)
+                      }
+                    : undefined
+                }
+              />
+            </div>
+          ))}
         </>
       )}
     </div>
