@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type DragEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 import type { DatabaseInfo, DbEngineStatus, ServerView } from '../../../../shared/types'
 import { DatabaseCard } from '../../components/DatabaseCard'
 import { DbBrowser } from '../../components/db/DbBrowser'
@@ -122,6 +122,10 @@ export function DatabasesSection({
   const [armed, setArmed] = useState<string | null>(null)
   const [dragging, setDragging] = useState<string | null>(null)
   const [drop, setDrop] = useState<{ id: string; side: 'before' | 'after' } | null>(null)
+  /** Mirrors `dragging` for the window listeners, which outlive the render that added them. */
+  const draggingRef = useRef<string | null>(null)
+  /** Set while a new order is being saved, so a failed save can't undo a later move. */
+  const reordering = useRef(false)
 
   const load = useCallback(async () => {
     try {
@@ -162,9 +166,10 @@ export function DatabasesSection({
 
   /** Shows the new order at once, saves it, and puts the old one back if saving fails. */
   async function move(from: number, to: number) {
-    if (!list || from === to) return
+    if (!list || from === to || reordering.current) return
     const before = list
     const next = moveItem(list, from, to)
+    reordering.current = true
     setList(next)
     try {
       await api.dbReorder(
@@ -174,47 +179,62 @@ export function DatabasesSection({
     } catch (err) {
       setList(before)
       toast.error(errorMessage(err))
+    } finally {
+      reordering.current = false
     }
   }
 
   const dragFrom = items.findIndex((d) => d.id === dragging)
-  /** True when dropping at `drop` would actually move the dragged card. */
-  const dropMoves =
-    drop !== null &&
-    dragFrom >= 0 &&
-    dropIndex(
-      dragFrom,
-      items.findIndex((d) => d.id === drop.id),
-      drop.side
-    ) !== dragFrom
+  const dropTarget = drop ? items.findIndex((d) => d.id === drop.id) : -1
+  /** Where the dragged card would land, or null when either card is gone. */
+  const dropTo =
+    drop && dragFrom >= 0 && dropTarget >= 0 ? dropIndex(dragFrom, dropTarget, drop.side) : null
+  const dropMoves = dropTo !== null && dropTo !== dragFrom
+
+  /** Lets the card be dragged until the pointer is released anywhere, unless a drag began. */
+  function arm(id: string) {
+    setArmed(id)
+    const release = () => {
+      window.removeEventListener('pointerup', release)
+      window.removeEventListener('pointercancel', release)
+      if (draggingRef.current === null) setArmed(null)
+    }
+    window.addEventListener('pointerup', release)
+    window.addEventListener('pointercancel', release)
+  }
 
   function endDrag() {
+    draggingRef.current = null
     setArmed(null)
     setDragging(null)
     setDrop(null)
   }
 
-  function dragOver(e: DragEvent<HTMLDivElement>, id: string) {
+  /** Targets the card nearest the pointer, so drops in the gaps between cards count too. */
+  function dragOver(e: DragEvent<HTMLDivElement>) {
     if (dragging === null) return
     e.preventDefault()
     e.dataTransfer.dropEffect = 'move'
-    const box = e.currentTarget.getBoundingClientRect()
-    const side = e.clientY < box.top + box.height / 2 ? 'before' : 'after'
-    if (drop?.id !== id || drop.side !== side) setDrop({ id, side })
+    const cards = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-db-id]')]
+    if (cards.length === 0) return
+    const above = cards.find((c) => {
+      const box = c.getBoundingClientRect()
+      return e.clientY < box.top + box.height / 2
+    })
+    const last = cards[cards.length - 1]
+    const next = above
+      ? { id: above.dataset.dbId ?? '', side: 'before' as const }
+      : { id: last.dataset.dbId ?? '', side: 'after' as const }
+    if (drop?.id !== next.id || drop.side !== next.side) setDrop(next)
+  }
+
+  function dragLeave(e: DragEvent<HTMLDivElement>) {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDrop(null)
   }
 
   function dropOn(e: DragEvent<HTMLDivElement>) {
     e.preventDefault()
-    if (drop && dropMoves) {
-      void move(
-        dragFrom,
-        dropIndex(
-          dragFrom,
-          items.findIndex((d) => d.id === drop.id),
-          drop.side
-        )
-      )
-    }
+    if (dropMoves && dropTo !== null) void move(dragFrom, dropTo)
     endDrag()
   }
 
@@ -301,46 +321,47 @@ export function DatabasesSection({
               <SetupProgress status={status} />
             </Card>
           )}
-          {items.map((db, i) => (
-            <div
-              key={db.id}
-              className={`relative ${dragging === db.id ? 'opacity-50' : ''}`}
-              draggable={armed === db.id}
-              onDragStart={(e) => {
-                e.dataTransfer.effectAllowed = 'move'
-                e.dataTransfer.setData('text/plain', db.name)
-                setDragging(db.id)
-              }}
-              onDragOver={(e) => dragOver(e, db.id)}
-              onDrop={dropOn}
-              onDragEnd={endDrag}
-            >
-              {dropMoves && drop?.id === db.id && (
-                <div
-                  aria-hidden="true"
-                  className={`pointer-events-none absolute inset-x-0 h-0.5 rounded-full bg-accent ${
-                    drop.side === 'before' ? '-top-[9px]' : '-bottom-[9px]'
-                  }`}
+          <div className="space-y-4" onDragOver={dragOver} onDragLeave={dragLeave} onDrop={dropOn}>
+            {items.map((db, i) => (
+              <div
+                key={db.id}
+                data-db-id={db.id}
+                className={`relative ${dragging === db.id ? 'opacity-50' : ''}`}
+                draggable={armed === db.id}
+                onDragStart={(e) => {
+                  e.dataTransfer.effectAllowed = 'move'
+                  e.dataTransfer.setData('text/plain', db.name)
+                  draggingRef.current = db.id
+                  setDragging(db.id)
+                }}
+                onDragEnd={endDrag}
+              >
+                {dropMoves && drop?.id === db.id && (
+                  <div
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute inset-x-0 h-0.5 rounded-full bg-accent ${
+                      drop.side === 'before' ? '-top-[9px]' : '-bottom-[9px]'
+                    }`}
+                  />
+                )}
+                <DatabaseCard
+                  database={db}
+                  engine={status}
+                  onBrowse={() => setBrowsing(db)}
+                  onDeleted={() => void load()}
+                  reorder={
+                    items.length > 1
+                      ? {
+                          onMoveUp: i > 0 ? () => void move(i, i - 1) : undefined,
+                          onMoveDown: i < items.length - 1 ? () => void move(i, i + 1) : undefined,
+                          onHandlePress: () => arm(db.id)
+                        }
+                      : undefined
+                  }
                 />
-              )}
-              <DatabaseCard
-                database={db}
-                engine={status}
-                onBrowse={() => setBrowsing(db)}
-                onDeleted={() => void load()}
-                reorder={
-                  items.length > 1
-                    ? {
-                        onMoveUp: i > 0 ? () => void move(i, i - 1) : undefined,
-                        onMoveDown: i < items.length - 1 ? () => void move(i, i + 1) : undefined,
-                        onHandlePress: () => setArmed(db.id),
-                        onHandleRelease: () => setArmed(null)
-                      }
-                    : undefined
-                }
-              />
-            </div>
-          ))}
+              </div>
+            ))}
+          </div>
         </>
       )}
     </div>

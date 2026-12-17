@@ -44,10 +44,8 @@ export interface CardReorder {
   onMoveUp?: () => void
   /** Undefined at the bottom of the list. */
   onMoveDown?: () => void
-  /** The drag handle was pressed: the card may now be dragged. */
+  /** The drag handle was pressed: the card may be dragged until the pointer is released. */
   onHandlePress: () => void
-  /** The drag handle was released without dragging. */
-  onHandleRelease: () => void
 }
 
 export function DatabaseCard({
@@ -199,9 +197,9 @@ mysql-password: ${passwordText}`
     <section className="rounded-card bg-panel">
       <div
         className={`group flex items-center gap-3 px-5 py-4 transition-colors ${
-          onBrowse ? 'cursor-pointer hover:bg-panel-2/60' : ''
+          onBrowse && !busy ? 'cursor-pointer hover:bg-panel-2/60' : ''
         } ${open ? 'rounded-t-card' : 'rounded-card'}`}
-        onClick={onBrowse}
+        onClick={busy ? undefined : onBrowse}
       >
         {reorder && (
           <span
@@ -211,7 +209,6 @@ mysql-password: ${passwordText}`
             className="-ml-2 flex h-8 w-5 shrink-0 cursor-grab items-center justify-center text-faint transition-colors hover:text-text-2 active:cursor-grabbing"
             onClick={(e) => e.stopPropagation()}
             onPointerDown={reorder.onHandlePress}
-            onPointerUp={reorder.onHandleRelease}
           >
             <GripIcon className="h-4 w-4" />
           </span>
@@ -221,6 +218,7 @@ mysql-password: ${passwordText}`
             <button
               type="button"
               aria-label={`Browse tables in ${database.name}`}
+              disabled={busy}
               className="min-w-0 truncate rounded-btn text-left font-mono text-[15px] font-semibold text-text transition-colors outline-none group-hover:text-accent focus-visible:ring-2 focus-visible:ring-accent"
               onClick={(e) => {
                 e.stopPropagation()
