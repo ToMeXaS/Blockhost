@@ -98,7 +98,7 @@ export function DbBrowser({
 
       <div className="flex items-start gap-4">
         <aside className="w-60 shrink-0 space-y-2 rounded-card bg-panel p-3">
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-2">
             <input
               className={`${inputClass} h-8 py-1 text-[13px]`}
               placeholder="Filter tables…"
@@ -107,14 +107,13 @@ export function DbBrowser({
               onChange={(e) => setFilter(e.target.value)}
             />
             <Button
-              variant="ghost"
               size="sm"
               className="w-8 px-0"
               aria-label="Refresh tables"
               title="Refresh tables"
               onClick={() => setLoadCount((n) => n + 1)}
             >
-              <RestartIcon className="h-4 w-4" />
+              <RestartIcon className="h-[18px] w-[18px] shrink-0" />
             </Button>
           </div>
 
