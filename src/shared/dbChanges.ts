@@ -86,6 +86,7 @@ function normalizeSql(sql: string, mode: 'unwrap' | 'strip'): string {
   const n = sql.length
   let out = ''
   let i = 0
+  let depth = 0
   while (i < n) {
     const ch = sql[i]
     if (ch === '/' && sql[i + 1] === '*') {
@@ -96,10 +97,19 @@ function normalizeSql(sql: string, mode: 'unwrap' | 'strip'): string {
       else if (sql[j] === '!') j += 1
       else j = -1
       if (j !== -1 && mode === 'unwrap') {
-        while (j < end && sql[j] >= '0' && sql[j] <= '9') j++
-        out += ` ${sql.slice(j, end)} `
-      } else out += ' '
-      i = end + 2
+        // Scan the content in place so executable comments nested inside it unwrap too.
+        while (j < n && sql[j] >= '0' && sql[j] <= '9') j++
+        out += ' '
+        depth++
+        i = j
+      } else {
+        out += ' '
+        i = end + 2
+      }
+    } else if (depth > 0 && ch === '*' && sql[i + 1] === '/') {
+      out += ' '
+      depth--
+      i += 2
     } else if (ch === '#' || (ch === '-' && sql[i + 1] === '-')) {
       const nl = sql.indexOf('\n', i)
       out += ' '

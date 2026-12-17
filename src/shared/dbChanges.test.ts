@@ -84,7 +84,8 @@ describe('classifySql', () => {
     '(SELECT 1)',
     '-- note\nSELECT 1',
     '# note\nSELECT 1',
-    '/* note */ SELECT 1'
+    '/* note */ SELECT 1',
+    '/*!99999 SELECT 1 */ SELECT 2'
   ])('%s is a read', (sql) => expect(classifySql(sql)).toBe('read'))
 
   it.each([
@@ -98,6 +99,7 @@ describe('classifySql', () => {
     '/*M!999999 SELECT 1 */ DELETE FROM t',
     '/*!99999 SELECT 1 */ DELETE FROM t',
     '/*M!100000 SELECT 1 */ UPDATE t SET a=1',
+    '/*!50000 /*!50000 DELETE FROM t */ ; -- ',
     'CALL p()',
     ''
   ])('%s is a write', (sql) => expect(classifySql(sql)).toBe('write'))
@@ -115,6 +117,9 @@ describe('refusedReason', () => {
     '/*M!100100 DROP DATABASE x */',
     '/*M!999999 x */ DROP DATABASE x',
     '/*!99999 SELECT 1 */ DROP SCHEMA x',
+    '/*!50000 /*!50000 DROP DATABASE x */ ; -- ',
+    '/*M!100100 /*M!100100 DROP SCHEMA x */ ; -- ',
+    '/*!50000 DROP DATABASE x',
     'CREATE OR REPLACE DATABASE x',
     'create or replace schema x',
     'DROP DATABASE IF EXISTS x',
