@@ -66,7 +66,7 @@ export function DataGrid({
 }) {
   return (
     // Its own scroll box (both axes) so the header can stick while the rows scroll.
-    <div className="max-h-[calc(100vh-300px)] min-h-[160px] overflow-auto rounded-btn border border-border-soft">
+    <div className="max-h-[calc(100vh-300px)] overflow-auto rounded-btn border border-border-soft">
       <table className="w-full border-separate border-spacing-0 text-sm">
         <thead className="sticky top-0 z-10">
           <tr>
