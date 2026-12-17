@@ -79,8 +79,10 @@ export function previewSql(statements: DbStatement[]): string {
 
 // Comments removed and whitespace collapsed, for looking at what a statement starts with.
 // Executable comments (`/*! … */`, `/*!50000 … */`, MariaDB's `/*M!100100 … */`) run, so they
-// are unwrapped to their content rather than removed. One linear pass: no regex backtracking.
-function normalizeSql(sql: string): string {
+// are unwrapped to their content in 'unwrap' mode. A version-gated one may be ignored by the
+// server, so 'strip' mode removes every block comment; callers check both readings.
+// One linear pass: no regex backtracking.
+function normalizeSql(sql: string, mode: 'unwrap' | 'strip'): string {
   const n = sql.length
   let out = ''
   let i = 0
@@ -93,7 +95,7 @@ function normalizeSql(sql: string): string {
       if (sql[j] === 'M' && sql[j + 1] === '!') j += 2
       else if (sql[j] === '!') j += 1
       else j = -1
-      if (j !== -1) {
+      if (j !== -1 && mode === 'unwrap') {
         while (j < end && sql[j] >= '0' && sql[j] <= '9') j++
         out += ` ${sql.slice(j, end)} `
       } else out += ' '
@@ -114,13 +116,17 @@ const READ_WORDS = new Set(['select', 'show', 'describe', 'desc', 'explain', 'wi
 
 /** A convenience guard for the console's confirm step — not a security boundary. */
 export function classifySql(sql: string): 'read' | 'write' {
-  const s = normalizeSql(sql).replace(/^\(+\s*/, '')
-  const word = /^[A-Za-z]+/.exec(s)?.[0]?.toLowerCase()
-  return word && READ_WORDS.has(word) ? 'read' : 'write'
+  const isRead = (mode: 'unwrap' | 'strip'): boolean => {
+    const s = normalizeSql(sql, mode).replace(/^\(+\s*/, '')
+    const word = /^[A-Za-z]+/.exec(s)?.[0]?.toLowerCase()
+    return !!word && READ_WORDS.has(word)
+  }
+  return isRead('unwrap') && isRead('strip') ? 'read' : 'write'
 }
 
 export function refusedReason(sql: string): string | null {
-  return /^(drop|create(\s+or\s+replace)?)\s+(database|schema)\b/i.test(normalizeSql(sql))
+  const refuse = /^(drop|create(\s+or\s+replace)?)\s+(database|schema)\b/i
+  return refuse.test(normalizeSql(sql, 'unwrap')) || refuse.test(normalizeSql(sql, 'strip'))
     ? 'Use Delete on the database card instead.'
     : null
 }

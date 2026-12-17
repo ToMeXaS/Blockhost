@@ -95,6 +95,9 @@ describe('classifySql', () => {
     'ALTER TABLE t ADD c INT',
     'TRUNCATE t',
     '/*!50000 DROP TABLE t */',
+    '/*M!999999 SELECT 1 */ DELETE FROM t',
+    '/*!99999 SELECT 1 */ DELETE FROM t',
+    '/*M!100000 SELECT 1 */ UPDATE t SET a=1',
     'CALL p()',
     ''
   ])('%s is a write', (sql) => expect(classifySql(sql)).toBe('write'))
@@ -110,6 +113,8 @@ describe('refusedReason', () => {
     '/*!DROP DATABASE x*/',
     '/*!50000 DROP DATABASE x */',
     '/*M!100100 DROP DATABASE x */',
+    '/*M!999999 x */ DROP DATABASE x',
+    '/*!99999 SELECT 1 */ DROP SCHEMA x',
     'CREATE OR REPLACE DATABASE x',
     'create or replace schema x',
     'DROP DATABASE IF EXISTS x',
