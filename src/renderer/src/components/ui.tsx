@@ -1,9 +1,11 @@
 import {
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
   type ButtonHTMLAttributes,
+  type KeyboardEvent as ReactKeyboardEvent,
   type CSSProperties,
   type ReactNode,
   type TdHTMLAttributes,
@@ -12,6 +14,9 @@ import {
 import { createPortal } from 'react-dom'
 import { SERVER_TYPE_LABELS, type ServerStatus, type ServerView } from '../../../shared/types'
 import { avatarColor, STATUS_DOT, STATUS_LABEL } from '../lib/format'
+import { edgeIndex, moveIndex, typeAheadIndex } from '../lib/listbox'
+import { placeDropdown } from '../lib/placement'
+import { CheckIcon, ChevronDownIcon } from './icons'
 
 /** Padding and max width shared by every page. */
 export const pageClass = 'mx-auto w-full max-w-[1200px] px-8 py-7'
@@ -278,6 +283,10 @@ export function Td({ className = '', ...props }: TdHTMLAttributes<HTMLTableCellE
 /** Row class: hover tint and no border under the last row. */
 export const trClass = 'transition-colors hover:bg-panel-2/60 [&:last-child>td]:border-b-0'
 
+/** The floating panel shared by Menu and Select popups. */
+const POPUP_PANEL =
+  'fixed z-50 rounded-btn border border-border-strong bg-panel p-1 shadow-xl shadow-black/40'
+
 export type MenuEntry =
   | 'divider'
   | {
@@ -369,7 +378,7 @@ export function Menu({
             ref={menuRef}
             role="menu"
             style={pos ?? { top: 0, left: 0, visibility: 'hidden' }}
-            className="fixed z-50 min-w-[220px] rounded-btn border border-border-strong bg-panel p-1 shadow-xl shadow-black/40"
+            className={`${POPUP_PANEL} min-w-[220px]`}
           >
             {items.map((item, i) =>
               item === 'divider' ? (
@@ -402,6 +411,275 @@ export function Menu({
                 </button>
               )
             )}
+          </div>,
+          document.body
+        )}
+    </>
+  )
+}
+
+export interface SelectOption<T extends string> {
+  value: T
+  label: ReactNode
+  hint?: ReactNode
+  disabled?: boolean
+}
+
+const SELECT_SIZES = { sm: 'h-8 px-3 text-[13px]', md: 'h-9 px-3 py-2 text-sm' } as const
+const TYPE_AHEAD_MS = 500
+
+/** Plain text of an option for type-ahead: its label when that's text, else its value. */
+function optionText(option: SelectOption<string>): string {
+  return typeof option.label === 'string' || typeof option.label === 'number'
+    ? String(option.label)
+    : option.value
+}
+
+function isPrintableKey(e: ReactKeyboardEvent): boolean {
+  return e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey
+}
+
+/**
+ * A themed replacement for <select> (its native popup can't be styled). The list opens in a
+ * portal like Menu and takes focus while open; keys follow the WAI-ARIA select-only combobox.
+ */
+export function Select<T extends string>({
+  value,
+  options,
+  onChange,
+  'aria-label': ariaLabel,
+  id,
+  disabled,
+  className = '',
+  size = 'md',
+  mono = false
+}: {
+  value: T
+  options: SelectOption<T>[]
+  onChange: (value: T) => void
+  /** Required when there's no visible <label htmlFor={id}>. */
+  'aria-label'?: string
+  id?: string
+  disabled?: boolean
+  /** Applied to the trigger button (width etc.). */
+  className?: string
+  size?: 'sm' | 'md'
+  /** Monospace value and options (for names such as database columns). */
+  mono?: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  const [active, setActive] = useState(-1)
+  const [pos, setPos] = useState<CSSProperties | null>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const typed = useRef({ text: '', at: 0 })
+  const listId = useId()
+  const optionId = (i: number) => `${listId}-option-${i}`
+
+  const selectedIndex = options.findIndex((o) => o.value === value)
+  const disabledFlags = options.map((o) => !!o.disabled)
+
+  const show = (index = selectedIndex) => {
+    setActive(index >= 0 && !disabledFlags[index] ? index : edgeIndex(disabledFlags, 'first'))
+    setOpen(true)
+  }
+  const close = (refocus = true) => {
+    setOpen(false)
+    if (refocus) buttonRef.current?.focus()
+  }
+  const choose = (i: number) => {
+    const option = options[i]
+    if (!option || option.disabled) return
+    close()
+    if (option.value !== value) onChange(option.value)
+  }
+  const typeAhead = (key: string, from: number) => {
+    const now = Date.now()
+    const recent = now - typed.current.at < TYPE_AHEAD_MS
+    typed.current = { text: (recent ? typed.current.text : '') + key, at: now }
+    return typeAheadIndex(options.map(optionText), disabledFlags, typed.current.text, from)
+  }
+
+  useEffect(() => {
+    if (!open) return
+    // Hand focus back to the trigger only if the list had it (not after a click elsewhere).
+    const listHasFocus = () => !!listRef.current?.contains(document.activeElement)
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as Node
+      if (!buttonRef.current?.contains(target) && !listRef.current?.contains(target)) {
+        close(false)
+      }
+    }
+    // Pinned to where the button was, so it would drift if anything else scrolled.
+    const onScroll = (e: Event) => {
+      if (!listRef.current?.contains(e.target as Node)) close(listHasFocus())
+    }
+    const onResize = () => close(listHasFocus())
+    document.addEventListener('mousedown', onDown)
+    window.addEventListener('scroll', onScroll, true)
+    window.addEventListener('resize', onResize)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      window.removeEventListener('scroll', onScroll, true)
+      window.removeEventListener('resize', onResize)
+    }
+    // close() only touches refs and state setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+
+  useLayoutEffect(() => {
+    if (!open || !buttonRef.current || !listRef.current) {
+      setPos(null)
+      return
+    }
+    const anchor = buttonRef.current.getBoundingClientRect()
+    const { top, left, maxHeight } = placeDropdown(
+      anchor,
+      {
+        width: Math.max(listRef.current.offsetWidth, anchor.width),
+        height: listRef.current.offsetHeight
+      },
+      { width: window.innerWidth, height: window.innerHeight }
+    )
+    setPos({ top, left, maxHeight, minWidth: anchor.width })
+  }, [open])
+
+  // Focus once placed: the list can't take focus while it's hidden for measuring.
+  const placed = pos !== null
+  useEffect(() => {
+    if (open && placed) listRef.current?.focus({ preventScroll: true })
+  }, [open, placed])
+
+  // Keep the active option in view while moving through a long list.
+  useEffect(() => {
+    if (open && placed && active >= 0) {
+      document.getElementById(optionId(active))?.scrollIntoView({ block: 'nearest' })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, placed, active])
+
+  const onTriggerKeyDown = (e: ReactKeyboardEvent<HTMLButtonElement>) => {
+    if (['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(e.key)) {
+      e.preventDefault()
+      show()
+    } else if (isPrintableKey(e)) {
+      const i = typeAhead(e.key, selectedIndex)
+      if (i >= 0) show(i)
+    }
+  }
+
+  const onListKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const moveTo = (i: number) => {
+      e.preventDefault()
+      if (i >= 0) setActive(i)
+    }
+    switch (e.key) {
+      case 'ArrowDown':
+        return moveTo(moveIndex(disabledFlags, active, 1))
+      case 'ArrowUp':
+        if (e.altKey) {
+          e.preventDefault()
+          return choose(active)
+        }
+        return moveTo(moveIndex(disabledFlags, active, -1))
+      case 'PageDown':
+        return moveTo(moveIndex(disabledFlags, active, 10))
+      case 'PageUp':
+        return moveTo(moveIndex(disabledFlags, active, -10))
+      case 'Home':
+        return moveTo(edgeIndex(disabledFlags, 'first'))
+      case 'End':
+        return moveTo(edgeIndex(disabledFlags, 'last'))
+      case 'Enter':
+        e.preventDefault()
+        return choose(active)
+      case ' ':
+        // A space in the middle of typing is part of the search, not a selection.
+        if (typed.current.text && Date.now() - typed.current.at < TYPE_AHEAD_MS) {
+          return moveTo(typeAhead(' ', active))
+        }
+        e.preventDefault()
+        return choose(active)
+      case 'Escape':
+        e.preventDefault()
+        // Don't also close a dialog the select sits in.
+        e.stopPropagation()
+        return close()
+      case 'Tab':
+        // Focus the trigger and let the Tab carry on from there, as with a native select.
+        return close()
+      default:
+        if (isPrintableKey(e)) moveTo(typeAhead(e.key, active))
+    }
+  }
+
+  return (
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        id={id}
+        aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        disabled={disabled}
+        onClick={() => (open ? close() : show())}
+        onKeyDown={onTriggerKeyDown}
+        className={`inline-flex max-w-full items-center justify-between gap-2 rounded-btn border bg-sidebar text-left text-text outline-none transition-colors focus:border-accent disabled:cursor-not-allowed disabled:opacity-50 ${open ? 'border-accent' : 'border-border-strong'} ${SELECT_SIZES[size]} ${className}`}
+      >
+        <span className={`min-w-0 truncate ${mono ? 'font-mono' : ''}`}>
+          {options[selectedIndex]?.label}
+        </span>
+        <ChevronDownIcon
+          className={`h-4 w-4 shrink-0 text-muted transition-transform ${open ? 'rotate-180' : ''}`}
+        />
+      </button>
+      {open &&
+        createPortal(
+          <div
+            ref={listRef}
+            id={listId}
+            role="listbox"
+            tabIndex={-1}
+            aria-label={ariaLabel}
+            aria-labelledby={ariaLabel ? undefined : id}
+            aria-activedescendant={active >= 0 ? optionId(active) : undefined}
+            onKeyDown={onListKeyDown}
+            style={pos ?? { top: 0, left: 0, visibility: 'hidden' }}
+            className={`${POPUP_PANEL} max-h-[300px] overflow-auto outline-none`}
+          >
+            {options.map((option, i) => {
+              const isSelected = i === selectedIndex
+              return (
+                <div
+                  key={option.value}
+                  id={optionId(i)}
+                  role="option"
+                  aria-selected={isSelected}
+                  aria-disabled={option.disabled || undefined}
+                  onMouseMove={() => !option.disabled && i !== active && setActive(i)}
+                  onClick={() => choose(i)}
+                  className={`flex items-center gap-2.5 rounded-sm px-2.5 py-2 text-sm transition-colors ${
+                    option.disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
+                  } ${i === active ? 'bg-panel-2' : ''} ${
+                    isSelected ? 'font-medium text-text' : 'text-text-2'
+                  }`}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className={`block truncate ${mono ? 'font-mono' : ''}`}>
+                      {option.label}
+                    </span>
+                    {option.hint && (
+                      <span className="block truncate text-xs text-faint">{option.hint}</span>
+                    )}
+                  </span>
+                  <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+                    {isSelected && <CheckIcon className="h-4 w-4 text-accent" />}
+                  </span>
+                </div>
+              )
+            })}
           </div>,
           document.body
         )}
