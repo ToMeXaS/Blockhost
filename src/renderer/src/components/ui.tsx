@@ -14,8 +14,8 @@ import {
 import { createPortal } from 'react-dom'
 import { SERVER_TYPE_LABELS, type ServerStatus, type ServerView } from '../../../shared/types'
 import { avatarColor, STATUS_DOT, STATUS_LABEL } from '../lib/format'
-import { edgeIndex, moveIndex, typeAheadIndex } from '../lib/listbox'
-import { placeDropdown } from '../lib/placement'
+import { clampIndex, edgeIndex, moveIndex, typeAheadIndex } from '../lib/listbox'
+import { DROPDOWN_MAX_HEIGHT, placeDropdown } from '../lib/placement'
 import { CheckIcon, ChevronDownIcon } from './icons'
 
 /** Padding and max width shared by every page. */
@@ -527,22 +527,36 @@ export function Select<T extends string>({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
+  // Changes when the options do (callers pass a new array every render, so not that).
+  const optionsKey = options.map((o) => `${o.value}${o.disabled ? '\u0001' : ''}`).join('\u0000')
+
+  // Placed on open and again whenever the options change underneath the open list.
   useLayoutEffect(() => {
-    if (!open || !buttonRef.current || !listRef.current) {
+    const list = listRef.current
+    if (!open || !buttonRef.current || !list) {
       setPos(null)
       return
     }
     const anchor = buttonRef.current.getBoundingClientRect()
+    // scrollHeight (plus borders): the content's height, not one capped by a previous placement.
+    const natural = list.scrollHeight + list.offsetHeight - list.clientHeight
     const { top, left, maxHeight } = placeDropdown(
       anchor,
       {
-        width: Math.max(listRef.current.offsetWidth, anchor.width),
-        height: listRef.current.offsetHeight
+        width: Math.max(list.offsetWidth, anchor.width),
+        height: Math.min(natural, DROPDOWN_MAX_HEIGHT)
       },
       { width: window.innerWidth, height: window.innerHeight }
     )
     setPos({ top, left, maxHeight, minWidth: anchor.width })
-  }, [open])
+  }, [open, optionsKey])
+
+  // Keep the active option valid when the options change while open.
+  useEffect(() => {
+    if (open) setActive((a) => clampIndex(disabledFlags, a))
+    // disabledFlags is captured by optionsKey.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, optionsKey])
 
   // Focus once placed: the list can't take focus while it's hidden for measuring.
   const placed = pos !== null
@@ -629,7 +643,14 @@ export function Select<T extends string>({
         className={`inline-flex max-w-full items-center justify-between gap-2 rounded-btn border bg-sidebar text-left text-text outline-none transition-colors focus:border-accent disabled:cursor-not-allowed disabled:opacity-50 ${open ? 'border-accent' : 'border-border-strong'} ${SELECT_SIZES[size]} ${className}`}
       >
         <span className={`min-w-0 truncate ${mono ? 'font-mono' : ''}`}>
-          {options[selectedIndex]?.label}
+          {selectedIndex >= 0 ? (
+            options[selectedIndex].label
+          ) : value ? (
+            // A value the options don't list (e.g. one the catalogue doesn't know): show it raw.
+            value
+          ) : (
+            <span className="text-faint">Select…</span>
+          )}
         </span>
         <ChevronDownIcon
           className={`h-4 w-4 shrink-0 text-muted transition-transform ${open ? 'rotate-180' : ''}`}

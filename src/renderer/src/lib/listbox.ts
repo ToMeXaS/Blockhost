@@ -42,3 +42,15 @@ export function typeAheadIndex(
   }
   return -1
 }
+
+/**
+ * Keeps an active index valid after the options changed: in range and on an enabled option
+ * (the nearest one after it, else before it). -1 when no option is enabled.
+ */
+export function clampIndex(disabled: boolean[], index: number): number {
+  if (index < 0) return edgeIndex(disabled, 'first')
+  if (index >= disabled.length) return edgeIndex(disabled, 'last')
+  for (let i = index; i < disabled.length; i++) if (!disabled[i]) return i
+  for (let i = index - 1; i >= 0; i--) if (!disabled[i]) return i
+  return -1
+}

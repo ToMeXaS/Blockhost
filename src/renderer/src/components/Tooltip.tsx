@@ -1,18 +1,20 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { placeTooltip } from '../lib/placement'
-import { tipAria } from '../lib/tooltip'
+import { tipAria, type OwnName } from '../lib/tooltip'
 
 const SHOW_DELAY_MS = 400
 
-type Reason = 'hover' | 'focus'
+/** Why a title is lifted: the element is hovered or focused, or a descendant is ("cover"). */
+type Primary = 'hover' | 'focus'
+type Reason = Primary | `cover-${Primary}`
 
 /** An element whose native tooltip is suppressed while the pointer or focus is on it. */
 interface Active {
   /** Its `title`, held off the element so Chromium doesn't show its own tooltip. */
   title: string | null
-  /** The aria-label we added because it had no name of its own. */
-  addedLabel: string | null
+  /** The aria attribute we set so screen readers keep the title's text meanwhile. */
+  added: { attr: 'aria-label' | 'aria-description'; text: string } | null
   reasons: Set<Reason>
 }
 
@@ -21,11 +23,14 @@ interface Tip {
   text: string
 }
 
-function ownName(el: HTMLElement) {
+function ownName(el: HTMLElement): OwnName {
   return {
     label: el.getAttribute('aria-label'),
     labelledBy: el.hasAttribute('aria-labelledby'),
-    text: el.textContent ?? ''
+    described: el.hasAttribute('aria-describedby') || el.hasAttribute('aria-description'),
+    // innerText, not textContent: a label hidden with display:none (the narrow sidebar's nav
+    // labels) isn't a name.
+    text: el.innerText ?? ''
   }
 }
 
@@ -44,12 +49,13 @@ export function TooltipLayer() {
   const [tip, setTip] = useState<Tip | null>(null)
   const [pos, setPos] = useState<CSSProperties | null>(null)
   const bubbleRef = useRef<HTMLDivElement>(null)
-  const id = useId()
 
   useEffect(() => {
     const active = new Map<HTMLElement, Active>()
-    let hoverEl: HTMLElement | null = null
-    let focusEl: HTMLElement | null = null
+    const current: Record<Primary, HTMLElement | null> = { hover: null, focus: null }
+    // Titled ancestors of the hovered/focused element, lifted too so Chromium can't fall back
+    // to showing theirs.
+    const covers: Record<Primary, HTMLElement[]> = { hover: [], focus: [] }
     let shown: HTMLElement | null = null
     let timer: number | undefined
 
@@ -70,21 +76,28 @@ export function TooltipLayer() {
       setTip(null)
     }
 
-    const setAddedLabel = (el: HTMLElement, entry: Active) => {
-      if (entry.addedLabel !== null && el.getAttribute('aria-label') === entry.addedLabel) {
-        el.removeAttribute('aria-label')
+    const clearAria = (el: HTMLElement, entry: Active) => {
+      if (entry.added && el.getAttribute(entry.added.attr) === entry.added.text) {
+        el.removeAttribute(entry.added.attr)
       }
-      entry.addedLabel = null
+      entry.added = null
+    }
+    // Set synchronously with lifting the title, so a screen reader never meets the element
+    // without the title's text (as its name, or as its description).
+    const applyAria = (el: HTMLElement, entry: Active) => {
+      clearAria(el, entry)
       const text = textOf(el)
-      if (text.trim() && tipAria(ownName(el), text) === 'label') {
-        el.setAttribute('aria-label', text)
-        entry.addedLabel = text
-      }
+      if (!text.trim()) return
+      const mode = tipAria(ownName(el), text)
+      if (mode === 'none') return
+      const attr = mode === 'label' ? 'aria-label' : 'aria-description'
+      el.setAttribute(attr, text)
+      entry.added = { attr, text }
     }
 
     // React re-sets `title` when its value changes (e.g. "Copy" → "Copied" on click): lift it
     // off again and follow the new text.
-    const observer = new MutationObserver((records) => {
+    const titles = new MutationObserver((records) => {
       for (const { target } of records) {
         const el = target as HTMLElement
         const entry = active.get(el)
@@ -93,7 +106,7 @@ export function TooltipLayer() {
         entry.title = title
         // Past the override below, which would read this as React dropping the title.
         Element.prototype.removeAttribute.call(el, 'title')
-        setAddedLabel(el, entry)
+        applyAria(el, entry)
         if (shown === el) show(el)
       }
     })
@@ -101,11 +114,7 @@ export function TooltipLayer() {
     const activate = (el: HTMLElement, reason: Reason) => {
       let entry = active.get(el)
       if (!entry) {
-        const created: Active = {
-          title: el.getAttribute('title'),
-          addedLabel: null,
-          reasons: new Set()
-        }
+        const created: Active = { title: el.getAttribute('title'), added: null, reasons: new Set() }
         entry = created
         active.set(el, created)
         el.removeAttribute('title')
@@ -115,25 +124,53 @@ export function TooltipLayer() {
           if (name.toLowerCase() === 'title') created.title = null
           return Element.prototype.removeAttribute.call(this, name)
         }
-        observer.observe(el, { attributes: true, attributeFilter: ['title'] })
-        setAddedLabel(el, created)
+        titles.observe(el, { attributes: true, attributeFilter: ['title'] })
+        applyAria(el, created)
       }
       entry.reasons.add(reason)
     }
 
+    const restore = (el: HTMLElement, entry: Active) => {
+      active.delete(el)
+      delete (el as { removeAttribute?: unknown }).removeAttribute
+      clearAria(el, entry)
+      if (entry.title !== null) el.setAttribute('title', entry.title)
+      if (shown === el) hide()
+    }
     const deactivate = (el: HTMLElement, reason: Reason) => {
       const entry = active.get(el)
       if (!entry) return
       entry.reasons.delete(reason)
-      if (entry.reasons.size) return
-      active.delete(el)
-      delete (el as { removeAttribute?: unknown }).removeAttribute
-      if (entry.addedLabel !== null && el.getAttribute('aria-label') === entry.addedLabel) {
-        el.removeAttribute('aria-label')
-      }
-      if (entry.title !== null) el.setAttribute('title', entry.title)
-      if (shown === el) hide()
+      if (!entry.reasons.size) restore(el, entry)
     }
+
+    const engage = (el: HTMLElement, reason: Primary) => {
+      current[reason] = el
+      activate(el, reason)
+      for (let n = el.parentElement; n; n = n.parentElement) {
+        if (active.has(n) || n.hasAttribute('title')) {
+          activate(n, `cover-${reason}`)
+          covers[reason].push(n)
+        }
+      }
+    }
+    const release = (reason: Primary) => {
+      const el = current[reason]
+      if (!el) return
+      current[reason] = null
+      if (shown === el) hide()
+      deactivate(el, reason)
+      for (const n of covers[reason]) deactivate(n, `cover-${reason}`)
+      covers[reason] = []
+    }
+
+    // An element can disappear under the pointer or focus (a row deleted, a dialog closed)
+    // without pointerout/focusout: drop its bubble.
+    const removals = new MutationObserver(() => {
+      if (shown && !shown.isConnected) hide()
+      if (current.hover && !current.hover.isConnected) release('hover')
+      if (current.focus && !current.focus.isConnected) release('focus')
+    })
 
     /** The nearest HTML element (not SVG) at or above `start` that carries a tooltip. */
     const findTarget = (start: EventTarget | null): HTMLElement | null => {
@@ -145,40 +182,29 @@ export function TooltipLayer() {
 
     const onPointerOver = (e: PointerEvent) => {
       const el = findTarget(e.target)
-      if (el === hoverEl) return
-      if (hoverEl) deactivate(hoverEl, 'hover')
+      if (el === current.hover) return
       window.clearTimeout(timer)
-      hoverEl = el
+      release('hover')
       if (!el) return
-      activate(el, 'hover')
+      engage(el, 'hover')
       if (shown !== el) timer = window.setTimeout(() => show(el), SHOW_DELAY_MS)
     }
     const onPointerOut = (e: PointerEvent) => {
-      if (!hoverEl) return
-      if (e.relatedTarget instanceof Node && hoverEl.contains(e.relatedTarget)) return
-      const el = hoverEl
-      hoverEl = null
+      const el = current.hover
+      if (!el || (e.relatedTarget instanceof Node && el.contains(e.relatedTarget))) return
       window.clearTimeout(timer)
-      if (shown === el) hide()
-      deactivate(el, 'hover')
+      release('hover')
     }
     const onFocusIn = (e: FocusEvent) => {
       const el = findTarget(e.target)
-      if (el === focusEl) return
-      if (focusEl) deactivate(focusEl, 'focus')
-      focusEl = el
+      if (el === current.focus) return
+      release('focus')
       if (!el) return
-      activate(el, 'focus')
+      engage(el, 'focus')
       // Straight away for keyboard focus; a click's focus shows nothing (the press hides it).
       if (el.matches(':focus-visible')) show(el)
     }
-    const onFocusOut = () => {
-      if (!focusEl) return
-      const el = focusEl
-      focusEl = null
-      if (shown === el) hide()
-      deactivate(el, 'focus')
-    }
+    const onFocusOut = () => release('focus')
 
     document.addEventListener('pointerover', onPointerOver)
     document.addEventListener('pointerout', onPointerOut)
@@ -188,6 +214,7 @@ export function TooltipLayer() {
     document.addEventListener('keydown', hide, true)
     window.addEventListener('scroll', hide, true)
     window.addEventListener('blur', hide)
+    removals.observe(document.body, { childList: true, subtree: true })
     return () => {
       document.removeEventListener('pointerover', onPointerOver)
       document.removeEventListener('pointerout', onPointerOut)
@@ -198,12 +225,9 @@ export function TooltipLayer() {
       window.removeEventListener('scroll', hide, true)
       window.removeEventListener('blur', hide)
       window.clearTimeout(timer)
-      observer.disconnect()
-      for (const [el, entry] of active) {
-        entry.reasons.clear()
-        entry.reasons.add('hover')
-        deactivate(el, 'hover')
-      }
+      titles.disconnect()
+      removals.disconnect()
+      for (const [el, entry] of active) restore(el, entry)
     }
   }, [])
 
@@ -222,26 +246,10 @@ export function TooltipLayer() {
     )
   }, [tip])
 
-  // A named element keeps its name; the tip becomes its description while it's showing.
-  useEffect(() => {
-    if (!tip || tipAria(ownName(tip.el), tip.text) !== 'describe') return
-    const { el } = tip
-    const before = el.getAttribute('aria-describedby')
-    el.setAttribute('aria-describedby', before ? `${before} ${id}` : id)
-    return () => {
-      const rest = (el.getAttribute('aria-describedby') ?? '')
-        .split(/\s+/)
-        .filter((t) => t && t !== id)
-      if (rest.length) el.setAttribute('aria-describedby', rest.join(' '))
-      else el.removeAttribute('aria-describedby')
-    }
-  }, [tip, id])
-
   if (!tip) return null
   return createPortal(
     <div
       ref={bubbleRef}
-      id={id}
       role="tooltip"
       style={pos ?? { top: 0, left: 0, visibility: 'hidden' }}
       className="pointer-events-none fixed z-[70] line-clamp-8 max-w-[320px] whitespace-pre-wrap break-words rounded-btn border border-border-strong bg-panel-2 px-2.5 py-1.5 text-xs text-text shadow-lg"

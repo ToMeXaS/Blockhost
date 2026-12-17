@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { edgeIndex, moveIndex, typeAheadIndex } from './listbox'
+import { clampIndex, edgeIndex, moveIndex, typeAheadIndex } from './listbox'
 
 const none = [false, false, false, false, false]
 
@@ -71,5 +71,26 @@ describe('typeAheadIndex', () => {
     expect(typeAheadIndex(labels, disabled, 'b', 0)).toBe(2)
     expect(typeAheadIndex(labels, enabled, 'z', 0)).toBe(-1)
     expect(typeAheadIndex(labels, enabled, '', 0)).toBe(-1)
+  })
+})
+
+describe('clampIndex', () => {
+  it('keeps an enabled index that is still in range', () => {
+    expect(clampIndex([false, false, false], 1)).toBe(1)
+  })
+
+  it('moves to the last enabled option when the list got shorter', () => {
+    expect(clampIndex([false, false, true], 5)).toBe(1)
+  })
+
+  it('moves off an option that became disabled, forwards first', () => {
+    expect(clampIndex([false, true, false], 1)).toBe(2)
+    expect(clampIndex([false, false, true], 2)).toBe(1)
+  })
+
+  it('starts at the first enabled option when nothing was active, or gives -1', () => {
+    expect(clampIndex([true, false], -1)).toBe(1)
+    expect(clampIndex([], 0)).toBe(-1)
+    expect(clampIndex([true], 0)).toBe(-1)
   })
 })
