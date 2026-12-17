@@ -16,13 +16,14 @@ export const columnsToFetch = (
   cells: DbCell[]
 ): number[] => columns.flatMap((c, j) => (cells[j]?.truncated && !c.binary ? [j] : []))
 
-/** Height of a field's editor: one row per line, at least 3 and at most 12. */
+/** Height of a field's editor: one row per line, at most 12. */
 export const editorRows = (text: string): number =>
-  Math.min(12, Math.max(3, text.split(/\r\n?|\n/).length))
+  Math.min(12, Math.max(1, text.split(/\r\n?|\n/).length))
 
 /**
  * A textarea turns CRLF (and lone CR) into LF, so its text is compared with the initial value
  * normalised the same way: opening a field and applying never rewrites its line breaks.
+ * Starting from NULL (or an unset draft column), any text, even '', is a change.
  */
-export const isUnchangedText = (text: string, initial: string): boolean =>
-  text === initial.replace(/\r\n?/g, '\n')
+export const isUnchangedText = (text: string, initial: string | null): boolean =>
+  initial !== null && text === initial.replace(/\r\n?/g, '\n')

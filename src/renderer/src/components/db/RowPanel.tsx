@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
 import type { DbCell, DbColumnInfo } from '../../../../shared/types'
 import { useCopy } from '../../hooks/useCopy'
 import { errorMessage } from '../../lib/api'
@@ -11,7 +11,97 @@ import { Badge, Button, ErrorText, inputClass } from '../ui'
 type Full =
   { state: 'loading' } | { state: 'error'; message: string } | { state: 'ok'; v: string | null }
 
-/** One column of the row: its full value, a copy button and, when allowed, an editor. */
+/**
+ * A field's value swapped for an input in place: Enter or leaving it applies, Escape cancels.
+ * Multi-line values get an auto-growing textarea, where Shift+Enter adds a line.
+ */
+function FieldEditor({
+  column,
+  start,
+  onApply,
+  onClose
+}: {
+  column: DbColumnInfo
+  /** The value being edited: null for NULL or an unset draft column. */
+  start: string | null
+  onApply: (value: string | null) => void
+  /** `refocus`: put focus back on the value (Enter, Escape, Set NULL — not when tabbing away). */
+  onClose: (refocus: boolean) => void
+}) {
+  const [text, setText] = useState(start ?? '')
+  const multiline = /[\r\n]/.test(start ?? '')
+  const ref = useRef<HTMLInputElement & HTMLTextAreaElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const closed = useRef(false)
+
+  useEffect(() => {
+    ref.current?.focus()
+    ref.current?.select()
+  }, [])
+
+  const finish = (value: string | null | undefined, refocus: boolean) => {
+    if (closed.current) return
+    closed.current = true
+    if (value === null) onApply(null)
+    else if (value !== undefined && !isUnchangedText(value, start)) onApply(value)
+    onClose(refocus)
+  }
+
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    if (e.key === 'Escape') {
+      // Cancels this edit only; the panel stays open.
+      e.preventDefault()
+      e.stopPropagation()
+      finish(undefined, true)
+    } else if (e.key === 'Enter' && !(multiline && e.shiftKey)) {
+      // Enter that confirms an IME composition belongs to the composition.
+      if (e.nativeEvent.isComposing) return
+      e.preventDefault()
+      finish(text, true)
+    }
+  }
+  const onBlur = (e: FocusEvent) => {
+    // Tabbing between the input and "Set NULL" keeps the editor open; leaving it applies.
+    if (e.relatedTarget instanceof Node && box.current?.contains(e.relatedTarget)) return
+    finish(text, false)
+  }
+  const props = {
+    ref,
+    className: `${inputClass} py-1 font-mono text-[13px]`,
+    value: text,
+    'aria-label': `New value for ${column.name}`,
+    onChange: (e: { target: { value: string } }) => setText(e.target.value),
+    onKeyDown,
+    onBlur
+  }
+
+  return (
+    <div ref={box} className="space-y-1">
+      {multiline ? <textarea {...props} rows={editorRows(text)} /> : <input {...props} />}
+      {column.nullable && (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="h-6 px-1.5 text-xs"
+          // Keeps the input from applying its text on blur before NULL is staged.
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => finish(null, true)}
+          onBlur={onBlur}
+          onKeyDown={(e) => {
+            if (e.key !== 'Escape') return
+            e.preventDefault()
+            e.stopPropagation()
+            finish(undefined, true)
+          }}
+        >
+          Set NULL
+        </Button>
+      )}
+    </div>
+  )
+}
+
+/** One column of the row: its full value, a copy button and, when allowed, click-to-edit. */
 function RowField({
   column,
   cell,
@@ -34,9 +124,15 @@ function RowField({
   onApply: (value: string | null) => void
 }) {
   const { copied, copy } = useCopy()
-  // The editor's starting text while it's open, else null.
-  const [initial, setInitial] = useState<string | null>(null)
-  const [text, setText] = useState('')
+  const [editing, setEditing] = useState(false)
+  const valueRef = useRef<HTMLDivElement>(null)
+  // Set when an edit ends by keyboard (or Set NULL), so focus goes back to the value.
+  const refocusValue = useRef(false)
+  useEffect(() => {
+    if (editing || !refocusValue.current) return
+    refocusValue.current = false
+    valueRef.current?.focus()
+  }, [editing])
 
   // The full value when it's known; undefined while a cut-off value isn't loaded.
   const value: string | null | undefined = !cell.truncated
@@ -48,18 +144,7 @@ function RowField({
   const json = known && value !== null && !column.binary ? prettyJson(value) : null
   const canEdit = editable && known && !column.binary
   // The row can stop being editable while the editor is open (deleted, page loading).
-  const editing = initial !== null && canEdit
-
-  const startEdit = () => {
-    const seed = value ?? ''
-    setInitial(seed)
-    setText(seed)
-  }
-  const close = () => setInitial(null)
-  const apply = () => {
-    if (editing && !isUnchangedText(text, initial)) onApply(text)
-    close()
-  }
+  const showEditor = editing && canEdit
 
   let body
   if (placeholder !== undefined) {
@@ -69,7 +154,7 @@ function RowField({
       value === null ? (
         <span className="font-mono text-[13px] text-faint italic">NULL</span>
       ) : (
-        <pre className="font-mono text-[13px] break-all whitespace-pre-wrap text-text">
+        <pre className="min-h-5 font-mono text-[13px] break-all whitespace-pre-wrap text-text">
           {json ?? value}
         </pre>
       )
@@ -112,53 +197,39 @@ function RowField({
           {known && value !== null && !column.binary && placeholder === undefined && (
             <CopyButton copied={copied} onCopy={() => copy(value)} label={`Copy ${column.name}`} />
           )}
-          {canEdit && !editing && (
-            <Button size="sm" variant="ghost" className="h-7 px-2" onClick={startEdit}>
-              Edit
-            </Button>
-          )}
         </div>
       </div>
-      {!editing ? (
-        body
-      ) : (
-        <div className="space-y-2">
-          <textarea
-            autoFocus
-            className={`${inputClass} font-mono text-[13px]`}
-            rows={editorRows(initial ?? '')}
-            value={text}
-            aria-label={`New value for ${column.name}`}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key !== 'Escape') return
-              // Escape cancels this edit; the next one closes the panel.
+      {showEditor ? (
+        <FieldEditor
+          column={column}
+          start={placeholder !== undefined ? null : (value ?? null)}
+          onApply={onApply}
+          onClose={(refocus) => {
+            refocusValue.current = refocus
+            setEditing(false)
+          }}
+        />
+      ) : canEdit ? (
+        <div
+          ref={valueRef}
+          role="button"
+          tabIndex={0}
+          title="Click to edit"
+          className="-mx-1.5 cursor-text rounded-btn border border-transparent px-1.5 py-0.5 transition-colors outline-none hover:border-border-strong hover:bg-panel focus-visible:border-accent"
+          onClick={() => setEditing(true)}
+          onKeyDown={(e) => {
+            if (e.target !== e.currentTarget) return
+            if (e.key === 'Enter' || e.key === 'F2') {
               e.preventDefault()
-              e.stopPropagation()
-              close()
-            }}
-          />
-          <div className="flex justify-end gap-2">
-            <Button size="sm" variant="ghost" onClick={close}>
-              Cancel
-            </Button>
-            {column.nullable && (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  onApply(null)
-                  close()
-                }}
-              >
-                Set NULL
-              </Button>
-            )}
-            <Button size="sm" variant="primary" onClick={apply}>
-              Apply
-            </Button>
-          </div>
+              setEditing(true)
+            }
+          }}
+        >
+          <span className="sr-only">Edit {column.name}: </span>
+          {body}
         </div>
+      ) : (
+        body
       )}
     </div>
   )
@@ -194,15 +265,17 @@ export function RowPanel({
   onApply: (column: number, value: string | null) => void
   onClose: () => void
 }) {
-  const [full, setFull] = useState<Record<number, Full>>({})
+  // Cut-off columns start as loading, so their preview doesn't flash before "Loading…".
+  const [full, setFull] = useState<Record<number, Full>>(() =>
+    source && loadFull
+      ? Object.fromEntries(columnsToFetch(columns, source).map((j) => [j, { state: 'loading' }]))
+      : {}
+  )
 
   useEffect(() => {
     if (!source || !loadFull) return
-    const wanted = columnsToFetch(columns, source)
-    if (wanted.length === 0) return
     let alive = true
-    setFull(Object.fromEntries(wanted.map((j) => [j, { state: 'loading' } as Full])))
-    for (const j of wanted) {
+    for (const j of columnsToFetch(columns, source)) {
       loadFull(columns[j].name)
         .then((v) => {
           if (alive) setFull((f) => ({ ...f, [j]: { state: 'ok', v } }))

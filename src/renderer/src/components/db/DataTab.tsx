@@ -114,8 +114,8 @@ export function DataTab({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
-  /** The row open in the row panel. */
-  const [selected, setSelected] = useState<Omit<Pos, 'column'> | null>(null)
+  /** The row open in the row panel; `column` is the cell it was opened from. */
+  const [selected, setSelected] = useState<Pos | null>(null)
   const [editing, setEditing] = useState<Pos | null>(null)
   const [staged, setStaged] = useState<Staged>(EMPTY_STAGED)
   /** A reload waiting for "Discard unsaved changes?". */
@@ -123,6 +123,7 @@ export function DataTab({
   /** The changes in the open Save dialog, frozen when it opened: exactly what's previewed is saved. */
   const [saveChanges, setSaveChanges] = useState<DbChange[] | null>(null)
   const toast = useToast()
+  const gridBox = useRef<HTMLDivElement>(null)
 
   const changes = changeCount(staged)
   useEffect(() => onDirtyChange(changes), [changes, onDirtyChange])
@@ -200,7 +201,7 @@ export function DataTab({
     i < staged.inserts.length
       ? { draft: true, row: i, column }
       : { draft: false, row: i - staged.inserts.length, column }
-  const toGrid = (p: Omit<Pos, 'column'>) => (p.draft ? p.row : p.row + staged.inserts.length)
+  const toGrid = (p: Pos) => (p.draft ? p.row : p.row + staged.inserts.length)
 
   /** What the grid shows: draft rows, then loaded rows with staged values in place. */
   const gridRows = useMemo<DbCell[][]>(() => {
@@ -246,7 +247,7 @@ export function DataTab({
     // The grid shows only the start of a long value, and a one-line input would drop line
     // breaks: edit those in the row panel instead.
     const cell = gridRows[i]?.[column]
-    if (cell?.truncated || /[\r\n]/.test(cell?.v ?? '')) setSelected({ draft: p.draft, row: p.row })
+    if (cell?.truncated || /[\r\n]/.test(cell?.v ?? '')) setSelected(p)
     else setEditing(p)
   }
 
@@ -422,6 +423,15 @@ export function DataTab({
       : null
   const selKey = sel && !sel.draft ? rowKey(page, sel.row) : null
   const tooMany = changes > MAX_CHANGES
+  /** Closes the row panel and puts focus back on the cell it was opened from. */
+  const closeRow = () => {
+    if (!sel) return
+    const i = toGrid(sel)
+    setSelected(null)
+    const tr = gridBox.current?.querySelectorAll('tbody tr')[i]
+    const cell = tr?.querySelectorAll('td')[sel.column]
+    if (cell instanceof HTMLElement) cell.focus()
+  }
 
   return (
     <div className="space-y-3">
@@ -447,20 +457,20 @@ export function DataTab({
                 // Editors inside handle their own Escape first.
                 if (e.key !== 'Escape' || e.defaultPrevented || !sel) return
                 e.preventDefault()
-                setSelected(null)
+                closeRow()
               }}
             >
-              <div className={`min-w-0 flex-1 transition-opacity ${loading ? 'opacity-60' : ''}`}>
+              <div
+                ref={gridBox}
+                className={`min-w-0 flex-1 transition-opacity ${loading ? 'opacity-60' : ''}`}
+              >
                 <DataGrid
                   columns={page.columns}
                   rows={gridRows}
                   sort={query.sort}
                   onSort={sortBy}
                   selectedRow={sel && toGrid(sel)}
-                  onSelect={(i) => {
-                    const { draft, row } = fromGrid(i, 0)
-                    setSelected({ draft, row })
-                  }}
+                  onSelect={(i, column) => setSelected(fromGrid(i, column))}
                   onEditStart={startEdit}
                   editing={
                     editing && {
@@ -515,7 +525,7 @@ export function DataTab({
                   }
                   canEdit={(j) => canEdit({ ...sel, column: j })}
                   onApply={(j, v) => applyValue({ ...sel, column: j }, v)}
-                  onClose={() => setSelected(null)}
+                  onClose={closeRow}
                 />
               )}
             </div>

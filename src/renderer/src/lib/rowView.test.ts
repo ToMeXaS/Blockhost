@@ -37,9 +37,10 @@ describe('columnsToFetch', () => {
 })
 
 describe('editorRows', () => {
-  it('clamps the line count between 3 and 12', () => {
-    expect(editorRows('')).toBe(3)
-    expect(editorRows('one')).toBe(3)
+  it('clamps the line count between 1 and 12', () => {
+    expect(editorRows('')).toBe(1)
+    expect(editorRows('one')).toBe(1)
+    expect(editorRows('1\n2')).toBe(2)
     expect(editorRows('1\n2\n3\n4\n5')).toBe(5)
     expect(editorRows('x\n'.repeat(40))).toBe(12)
   })
@@ -58,5 +59,10 @@ describe('isUnchangedText', () => {
   it('detects real edits', () => {
     expect(isUnchangedText('a\nb!', 'a\r\nb')).toBe(false)
     expect(isUnchangedText('', 'x')).toBe(false)
+  })
+
+  it('never treats text typed over NULL (or an unset draft column) as unchanged', () => {
+    expect(isUnchangedText('', null)).toBe(false)
+    expect(isUnchangedText('x', null)).toBe(false)
   })
 })
