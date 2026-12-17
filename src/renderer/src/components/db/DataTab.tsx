@@ -21,9 +21,9 @@ import { ConfirmDialog } from '../ConfirmDialog'
 import { CloseIcon, PlusIcon, RestartIcon, SearchIcon, TrashIcon } from '../icons'
 import { useToast } from '../Toaster'
 import { Button, ErrorText, inputClass, Notice } from '../ui'
-import { CellPanel } from './CellPanel'
 import { DataGrid } from './DataGrid'
 import { RUNNING_WARNING } from './copy'
+import { RowPanel } from './RowPanel'
 import { SaveChangesDialog } from './SaveChangesDialog'
 
 const PAGE_SIZES: DbRowsQuery['limit'][] = [25, 50, 100, 250]
@@ -114,11 +114,10 @@ export function DataTab({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
-  const [selected, setSelected] = useState<Pos | null>(null)
+  /** The row open in the row panel. */
+  const [selected, setSelected] = useState<Omit<Pos, 'column'> | null>(null)
   const [editing, setEditing] = useState<Pos | null>(null)
   const [staged, setStaged] = useState<Staged>(EMPTY_STAGED)
-  /** Bumped when a value is applied, so an open CellPanel remounts with the new value. */
-  const [panelVersion, setPanelVersion] = useState(0)
   /** A reload waiting for "Discard unsaved changes?". */
   const [pendingReload, setPendingReload] = useState<(() => void) | null>(null)
   /** The changes in the open Save dialog, frozen when it opened: exactly what's previewed is saved. */
@@ -201,7 +200,7 @@ export function DataTab({
     i < staged.inserts.length
       ? { draft: true, row: i, column }
       : { draft: false, row: i - staged.inserts.length, column }
-  const toGrid = (p: Pos) => (p.draft ? p.row : p.row + staged.inserts.length)
+  const toGrid = (p: Omit<Pos, 'column'>) => (p.draft ? p.row : p.row + staged.inserts.length)
 
   /** What the grid shows: draft rows, then loaded rows with staged values in place. */
   const gridRows = useMemo<DbCell[][]>(() => {
@@ -239,16 +238,15 @@ export function DataTab({
     setStaged((s) =>
       p.draft ? editInsert(s, p.row, column, value) : editCell(s, page, p.row, column, value)
     )
-    setPanelVersion((v) => v + 1)
   }
 
   const startEdit = (i: number, column: number) => {
     const p = fromGrid(i, column)
     if (!canEdit(p)) return
     // The grid shows only the start of a long value, and a one-line input would drop line
-    // breaks: edit those in the panel instead.
+    // breaks: edit those in the row panel instead.
     const cell = gridRows[i]?.[column]
-    if (cell?.truncated || /[\r\n]/.test(cell?.v ?? '')) setSelected(p)
+    if (cell?.truncated || /[\r\n]/.test(cell?.v ?? '')) setSelected({ draft: p.draft, row: p.row })
     else setEditing(p)
   }
 
@@ -262,8 +260,6 @@ export function DataTab({
     dropDraftPositions()
     setEditing(null)
     setStaged(EMPTY_STAGED)
-    // An open CellPanel goes back to the loaded value.
-    setPanelVersion((v) => v + 1)
   }
 
   const rowActions = (i: number) => {
@@ -425,7 +421,6 @@ export function DataTab({
       ? selected
       : null
   const selKey = sel && !sel.draft ? rowKey(page, sel.row) : null
-  const selColumn = sel ? page.columns[sel.column] : null
   const tooMany = changes > MAX_CHANGES
 
   return (
@@ -446,15 +441,26 @@ export function DataTab({
       ) : (
         !empty && (
           <>
-            <div className="flex items-start gap-4">
+            <div
+              className="flex items-start gap-4"
+              onKeyDown={(e) => {
+                // Editors inside handle their own Escape first.
+                if (e.key !== 'Escape' || e.defaultPrevented || !sel) return
+                e.preventDefault()
+                setSelected(null)
+              }}
+            >
               <div className={`min-w-0 flex-1 transition-opacity ${loading ? 'opacity-60' : ''}`}>
                 <DataGrid
                   columns={page.columns}
                   rows={gridRows}
                   sort={query.sort}
                   onSort={sortBy}
-                  selected={sel && { row: toGrid(sel), column: sel.column }}
-                  onSelect={(i, column) => setSelected(fromGrid(i, column))}
+                  selectedRow={sel && toGrid(sel)}
+                  onSelect={(i) => {
+                    const { draft, row } = fromGrid(i, 0)
+                    setSelected({ draft, row })
+                  }}
                   onEditStart={startEdit}
                   editing={
                     editing && {
@@ -489,16 +495,26 @@ export function DataTab({
                   rowActions={editable ? rowActions : undefined}
                 />
               </div>
-              {sel && selColumn && (
-                <CellPanel
-                  key={`${sel.draft ? 'new' : 'row'}:${sel.row}:${sel.column}:${panelVersion}`}
-                  column={selColumn}
-                  cell={gridRows[toGrid(sel)][sel.column]}
+              {sel && (
+                <RowPanel
+                  key={`${sel.draft ? 'new' : 'row'}:${sel.row}`}
+                  title={sel.draft ? 'New row' : `Row ${sel.row + 1}`}
+                  columns={page.columns}
+                  cells={gridRows[toGrid(sel)]}
+                  source={sel.draft ? null : page.rows[sel.row]}
                   loadFull={
-                    selKey ? () => api.dbCell(database.id, table, selKey, selColumn.name) : null
+                    selKey ? (column) => api.dbCell(database.id, table, selKey, column) : null
                   }
-                  editable={canEdit(sel)}
-                  onApply={(v) => applyValue(sel, v)}
+                  changed={(j) =>
+                    !sel.draft && page.columns[j].name in (staged.edits[sel.row] ?? {})
+                  }
+                  placeholder={(j) =>
+                    sel.draft && !(page.columns[j].name in staged.inserts[sel.row])
+                      ? draftPlaceholder(page.columns[j])
+                      : undefined
+                  }
+                  canEdit={(j) => canEdit({ ...sel, column: j })}
+                  onApply={(j, v) => applyValue({ ...sel, column: j }, v)}
                   onClose={() => setSelected(null)}
                 />
               )}

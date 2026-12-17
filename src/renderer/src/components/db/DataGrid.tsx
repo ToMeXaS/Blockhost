@@ -40,7 +40,7 @@ export function DataGrid({
   rows,
   sort,
   onSort,
-  selected,
+  selectedRow,
   onSelect,
   onEditStart,
   rowState,
@@ -53,7 +53,8 @@ export function DataGrid({
   rows: DbCell[][]
   sort?: { column: string; dir: 'asc' | 'desc' } | null
   onSort?: (column: string) => void
-  selected?: { row: number; column: number } | null
+  /** The row open beside the grid, highlighted. */
+  selectedRow?: number | null
   onSelect?: (row: number, column: number) => void
   onEditStart?: (row: number, column: number) => void
   rowState?: (row: number) => 'deleted' | 'new' | undefined
@@ -102,10 +103,16 @@ export function DataGrid({
         <tbody>
           {rows.map((row, i) => {
             const state = rowState?.(i)
+            const isSelected = selectedRow === i
+            // Draft and deleted rows keep their tone; the accent bar marks them as selected.
+            const tone = state ? ROW_TONES[state] : isSelected ? 'bg-panel-2' : ''
             return (
-              <tr key={i} className={`${trClass} group ${state ? ROW_TONES[state] : ''}`}>
+              <tr
+                key={i}
+                aria-selected={onSelect ? isSelected : undefined}
+                className={`${trClass} group ${tone} ${isSelected ? 'shadow-[inset_3px_0_0_var(--color-accent)]' : ''}`}
+              >
                 {row.map((cell, j) => {
-                  const isSelected = selected?.row === i && selected.column === j
                   const isEditing = editing?.row === i && editing.column === j
                   const changed = cellState?.(i, j) === 'changed'
                   const hint = placeholder?.(i, j)
@@ -114,7 +121,6 @@ export function DataGrid({
                       key={j}
                       title={isEditing ? undefined : (hint ?? cell.v ?? 'NULL')}
                       tabIndex={onSelect ? 0 : undefined}
-                      aria-selected={onSelect ? isSelected : undefined}
                       onClick={() => onSelect?.(i, j)}
                       onDoubleClick={() => onEditStart?.(i, j)}
                       onKeyDown={(e) => {
@@ -128,7 +134,7 @@ export function DataGrid({
                           onEditStart?.(i, j)
                         }
                       }}
-                      className={`max-w-[320px] cursor-default truncate font-mono text-[13px] whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${changed ? 'bg-warn-bg' : ''} ${isSelected ? 'outline outline-2 -outline-offset-2 outline-accent' : ''}`}
+                      className={`max-w-[320px] cursor-default truncate font-mono text-[13px] whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${changed ? 'bg-warn-bg' : ''}`}
                     >
                       {isEditing ? (
                         editing.node
