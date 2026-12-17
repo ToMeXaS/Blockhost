@@ -13,7 +13,7 @@ import { EulaCheckbox } from '../components/EulaCheckbox'
 import { ImportFolderPicker } from '../components/ImportFolderPicker'
 import { InstallPanel } from '../components/InstallPanel'
 import { RamField } from '../components/RamField'
-import { Button, Card, ErrorText, Field, inputClass, Segmented } from '../components/ui'
+import { Button, Card, ErrorText, Field, inputClass, Segmented, Select } from '../components/ui'
 import { useToast } from '../components/Toaster'
 import { api, errorMessage } from '../lib/api'
 import { defaultRamMb, TYPE_BLURB } from '../lib/format'
@@ -386,25 +386,30 @@ export function NewServerWizard({ servers, onCancel, onCreated, onOpen }: Props)
                       onChange={(e) => setVersion(e.target.value)}
                     />
                   ) : (
-                    <select
-                      className={inputClass}
+                    <Select
+                      className="w-full"
+                      aria-label="Minecraft version"
                       value={version}
                       disabled={versionsLoading || !type}
-                      onChange={(e) => setVersion(e.target.value)}
-                    >
-                      {versionsLoading && <option value="">Loading…</option>}
-                      {!versionsLoading && !version && (
-                        <option value="" disabled>
-                          {type ? 'Choose a version…' : 'Pick a server type first'}
-                        </option>
-                      )}
-                      {visibleVersions.map((v) => (
-                        <option key={v.id} value={v.id}>
-                          {v.id}
-                          {v.stable ? '' : ' (snapshot / beta)'}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setVersion}
+                      options={[
+                        ...(versionsLoading
+                          ? [{ value: '', label: 'Loading…' }]
+                          : !version
+                            ? [
+                                {
+                                  value: '',
+                                  label: type ? 'Choose a version…' : 'Pick a server type first',
+                                  disabled: true
+                                }
+                              ]
+                            : []),
+                        ...visibleVersions.map((v) => ({
+                          value: v.id,
+                          label: v.stable ? v.id : `${v.id} (snapshot / beta)`
+                        }))
+                      ]}
+                    />
                   )}
                 </Field>
                 {!typeVersion && (
@@ -421,19 +426,19 @@ export function NewServerWizard({ servers, onCancel, onCreated, onOpen }: Props)
 
                 {!importMode && type && TYPES_WITH_BUILDS.includes(type) && (
                   <Field label="Build">
-                    <select
-                      className={inputClass}
+                    <Select
+                      className="w-full"
+                      aria-label="Build"
                       value={build}
-                      onChange={(e) => setBuild(e.target.value)}
-                    >
-                      <option value="">Latest stable (recommended)</option>
-                      {builds.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          #{b.id}
-                          {b.stable ? '' : ' (experimental)'}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setBuild}
+                      options={[
+                        { value: '', label: 'Latest stable (recommended)' },
+                        ...builds.map((b) => ({
+                          value: b.id,
+                          label: `#${b.id}${b.stable ? '' : ' (experimental)'}`
+                        }))
+                      ]}
+                    />
                   </Field>
                 )}
               </>

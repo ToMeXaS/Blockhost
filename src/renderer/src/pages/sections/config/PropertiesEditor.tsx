@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { PropertyEntry, ServerView } from '../../../../../shared/types'
-import { Button, Card, ErrorText, inputClass, Notice, Switch } from '../../../components/ui'
+import { Button, Card, ErrorText, inputClass, Notice, Select, Switch } from '../../../components/ui'
 import { useToast } from '../../../components/Toaster'
 import { api, errorMessage } from '../../../lib/api'
 import {
@@ -237,18 +237,13 @@ function PropertyInput({
     // Keep values the catalog doesn't know (older versions, e.g. level-type=default).
     const options = def.options?.includes(value) ? def.options : [value, ...(def.options ?? [])]
     return (
-      <select
-        className={`${inputClass} pr-8`}
+      <Select
+        className="w-full"
         aria-label={def.label}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
-      >
-        {options.map((option) => (
-          <option key={option} value={option}>
-            {option}
-          </option>
-        ))}
-      </select>
+        onChange={onChange}
+        options={options.map((option) => ({ value: option, label: option }))}
+      />
     )
   }
   if (def.kind === 'number')

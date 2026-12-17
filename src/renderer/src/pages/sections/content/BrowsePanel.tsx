@@ -10,7 +10,7 @@ import {
   type ContentSource,
   type ServerView
 } from '../../../../../shared/types'
-import { Badge, Button, Card, ErrorText, inputClass } from '../../../components/ui'
+import { Badge, Button, Card, ErrorText, inputClass, Select } from '../../../components/ui'
 import { useToast } from '../../../components/Toaster'
 import { api, errorMessage } from '../../../lib/api'
 import { groupHits } from '../../../lib/groupHits'
@@ -23,9 +23,6 @@ const SORT_LABELS: Record<ContentSort, string> = {
   updated: 'Recently updated',
   newest: 'Newest'
 }
-
-// inputClass is full-width; the toolbar selects size to their content.
-const selectClass = `${inputClass.replace('w-full ', '')} w-auto`
 
 export function formatDownloads(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
@@ -134,31 +131,24 @@ export function BrowsePanel({ server, noun, available, onOpen, onInstalled, inst
               onChange={(e) => s.setText(e.target.value)}
               aria-label={`Search ${noun}`}
             />
-            <select
-              className={selectClass}
+            <Select<ContentCategory | ''>
               aria-label="Category"
               value={s.category ?? ''}
-              onChange={(e) => s.setCategory((e.target.value || null) as ContentCategory | null)}
-            >
-              <option value="">All categories</option>
-              {CONTENT_CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {CONTENT_CATEGORY_LABELS[c]}
-                </option>
-              ))}
-            </select>
-            <select
-              className={selectClass}
+              onChange={(v) => s.setCategory(v || null)}
+              options={[
+                { value: '', label: 'All categories' },
+                ...CONTENT_CATEGORIES.map((c) => ({ value: c, label: CONTENT_CATEGORY_LABELS[c] }))
+              ]}
+            />
+            <Select
               aria-label="Sort"
               value={s.sort}
-              onChange={(e) => s.setSort(e.target.value as ContentSort)}
-            >
-              {(Object.keys(SORT_LABELS) as ContentSort[]).map((k) => (
-                <option key={k} value={k}>
-                  {SORT_LABELS[k]}
-                </option>
-              ))}
-            </select>
+              onChange={s.setSort}
+              options={(Object.keys(SORT_LABELS) as ContentSort[]).map((k) => ({
+                value: k,
+                label: SORT_LABELS[k]
+              }))}
+            />
           </div>
         </div>
         {s.error ? (

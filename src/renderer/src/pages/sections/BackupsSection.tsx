@@ -17,6 +17,7 @@ import {
   inputClass,
   Menu,
   Notice,
+  Select,
   Table,
   Td,
   Th,
@@ -349,18 +350,19 @@ export function BackupsSection({ server, onChanged }: Props) {
       >
         <div className="flex flex-wrap items-end gap-4">
           <Field label="Back up every">
-            <select
-              className={`${inputClass} w-40`}
-              value={interval ?? ''}
-              onChange={(e) => setIntervalHours(e.target.value ? Number(e.target.value) : null)}
-            >
-              <option value="">Off</option>
-              {BACKUP_INTERVALS.map((h) => (
-                <option key={h} value={h}>
-                  {h === 1 ? '1 hour' : `${h} hours`}
-                </option>
-              ))}
-            </select>
+            <Select
+              className="w-40"
+              aria-label="Back up every"
+              value={interval === null ? '' : String(interval)}
+              onChange={(v) => setIntervalHours(v ? Number(v) : null)}
+              options={[
+                { value: '', label: 'Off' },
+                ...BACKUP_INTERVALS.map((h) => ({
+                  value: String(h),
+                  label: h === 1 ? '1 hour' : `${h} hours`
+                }))
+              ]}
+            />
           </Field>
           <Field label="Keep the last" hint={keepValid ? undefined : 'Enter 1 to 100.'}>
             <div className="flex items-center gap-2">
