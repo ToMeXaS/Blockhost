@@ -79,17 +79,22 @@ export function DbBrowser({
 
   return (
     <div className="space-y-4 pb-6">
-      <div className="flex items-center gap-3">
+      <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm">
         <button
           type="button"
           onClick={() => guard(onBack)}
-          className="inline-flex items-center gap-2 text-sm text-text-2 transition-colors hover:text-text"
+          className="inline-flex items-center gap-2 text-muted transition-colors hover:text-text"
         >
           <ArrowLeftIcon className="h-4 w-4" />
           Databases
         </button>
-        <span className="font-mono text-sm text-text">{database.name}</span>
-      </div>
+        <span aria-hidden="true" className="text-faint">
+          /
+        </span>
+        <span aria-current="page" className="font-mono font-medium text-text">
+          {database.name}
+        </span>
+      </nav>
 
       <div className="flex items-start gap-4">
         <aside className="w-60 shrink-0 space-y-2 rounded-card bg-panel p-3">
