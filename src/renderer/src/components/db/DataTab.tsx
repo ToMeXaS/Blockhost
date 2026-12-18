@@ -286,7 +286,7 @@ export function DataTab({
     return (
       <button
         type="button"
-        className={iconButtonClass}
+        className={`${iconButtonClass} ${deleted ? '' : 'hover:text-danger'}`}
         aria-label={deleted ? 'Keep row' : 'Delete row'}
         title={deleted ? 'Keep row' : 'Delete row'}
         disabled={loading}
@@ -295,7 +295,7 @@ export function DataTab({
           setStaged((s) => toggleDelete(s, page, p.row))
         }}
       >
-        {deleted ? <RestartIcon className="h-3.5 w-3.5" /> : <TrashIcon className="h-3.5 w-3.5" />}
+        {deleted ? <RestartIcon className="h-4 w-4" /> : <TrashIcon className="h-4 w-4" />}
       </button>
     )
   }

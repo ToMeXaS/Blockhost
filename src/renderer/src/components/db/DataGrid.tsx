@@ -174,9 +174,7 @@ export function DataGrid({
                     className={`${PIN} z-[5] px-1 py-1 ${pinTone} ${pinFirst ? '' : PIN_EDGE} ${isSelected ? 'shadow-[inset_3px_0_0_var(--color-accent)]' : ''}`}
                     style={actionsStyle}
                   >
-                    <span className="flex justify-center opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
-                      {rowActions(i)}
-                    </span>
+                    <span className="flex justify-center">{rowActions(i)}</span>
                   </Td>
                 )}
                 {row.map((cell, j) => {
