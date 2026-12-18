@@ -59,3 +59,21 @@ export function nextEditableColumn(
   for (let j = from + dir; j >= 0 && j < count; j += dir) if (canEdit(j)) return j
   return null
 }
+
+/** An editor's starting text: NULL as '', line breaks as the textarea will hold them (LF). */
+export const editorSeed = (start: string | null): string => (start ?? '').replace(/\r\n?/g, '\n')
+
+/**
+ * Whether ending an edit stages its text. An editor the user never typed in stages nothing,
+ * however it ended (so clicking or tabbing through a NULL cell keeps it NULL, and new rows keep
+ * their defaults). After typing, starting from NULL any text counts, even ''; otherwise only a
+ * real change does.
+ */
+export function shouldStage(end: {
+  text: string
+  start: string | null
+  typed: boolean
+  how: 'enter' | 'blur' | 'tab'
+}): boolean {
+  return end.typed && !isUnchangedText(end.text, end.start)
+}

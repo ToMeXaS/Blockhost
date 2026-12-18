@@ -5,8 +5,8 @@ import { api, errorMessage } from '../../lib/api'
 import {
   cellMenuItems,
   editorKind,
-  isUnchangedText,
   nextEditableColumn,
+  shouldStage,
   type CellMenuItem,
   type RowAction
 } from '../../lib/cellEdit'
@@ -277,8 +277,8 @@ export function DataTab({
   }
 
   const endEdit = (p: Pos, start: string | null, end: EditEnd, kind: Editing['kind']) => {
-    if (end.value === null) applyValue(p, null)
-    else if (end.value !== undefined && !isUnchangedText(end.value, start)) applyValue(p, end.value)
+    if (end.how === 'null') applyValue(p, null)
+    else if (end.how !== 'cancel' && shouldStage({ ...end, start })) applyValue(p, end.text)
     setEditing(null)
     if (kind === 'expanded' && !end.refocus) justEnded.current = { pos: p, at: Date.now() }
     if (end.move && page) {
@@ -554,7 +554,22 @@ export function DataTab({
       ) : (
         !empty && (
           <>
-            <div ref={gridBox} className={`transition-opacity ${loading ? 'opacity-60' : ''}`}>
+            <div
+              ref={gridBox}
+              className={`transition-opacity ${loading ? 'opacity-60' : ''}`}
+              onKeyDown={(e) => {
+                // Escape while a cut-off value is still loading cancels opening its editor.
+                if (
+                  e.key !== 'Escape' ||
+                  editing?.kind !== 'expanded' ||
+                  editing.start !== undefined
+                )
+                  return
+                e.preventDefault()
+                fullRequest.current++
+                setEditing(null)
+              }}
+            >
               <DataGrid
                 columns={page.columns}
                 rows={gridRows}

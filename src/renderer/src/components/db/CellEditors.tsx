@@ -7,19 +7,20 @@ import {
   type FocusEvent
 } from 'react'
 import { createPortal } from 'react-dom'
-import { editorRows } from '../../lib/cellEdit'
+import { editorRows, editorSeed } from '../../lib/cellEdit'
 import { inputClass } from '../ui'
 
 /**
- * How an edit ended. `value`: what to stage (null = Set NULL), undefined = cancelled.
- * `refocus`: put focus back on the cell (keyboard endings, not clicking away).
- * `move`: Tab / Shift+Tab, continue with the next / previous editable cell in the row.
+ * How an edit ended: cancelled, Set NULL, or with the editor's text (`typed`: whether the user
+ * changed it at all, see shouldStage). `refocus`: put focus back on the cell (keyboard
+ * endings, not clicking away). `move`: Tab / Shift+Tab, continue with the next / previous
+ * editable cell in the row.
  */
-export interface EditEnd {
-  value: string | null | undefined
-  refocus: boolean
-  move?: 1 | -1
-}
+export type EditEnd = { refocus: boolean; move?: 1 | -1 } & (
+  | { how: 'cancel' }
+  | { how: 'null' }
+  | { how: 'enter' | 'blur' | 'tab'; text: string; typed: boolean }
+)
 
 /** Runs `onEnd` once: Enter, Escape and the blur that follows them all try to end the edit. */
 function useEndOnce(onEnd: (end: EditEnd) => void) {
@@ -45,7 +46,8 @@ export function InlineEditor({
   start: string | null
   onEnd: (end: EditEnd) => void
 }) {
-  const [text, setText] = useState(start ?? '')
+  const [text, setText] = useState(editorSeed(start))
+  const typed = useRef(false)
   const ref = useRef<HTMLInputElement>(null)
   const end = useEndOnce(onEnd)
 
@@ -60,18 +62,23 @@ export function InlineEditor({
       className="absolute inset-0 z-[1] w-full min-w-0 bg-sidebar px-3 font-mono text-[13px] text-text shadow-[inset_0_0_0_2px_var(--color-accent)] outline-none"
       value={text}
       aria-label={`New value for ${column}`}
-      onChange={(e) => setText(e.target.value)}
+      onChange={(e) => {
+        typed.current = true
+        setText(e.target.value)
+      }}
       onKeyDown={(e) => {
         // Enter that confirms an IME composition belongs to the composition.
         if (e.nativeEvent.isComposing) return
-        if (e.key === 'Enter') end({ value: text, refocus: true })
-        else if (e.key === 'Escape') end({ value: undefined, refocus: true })
-        else if (e.key === 'Tab') end({ value: text, refocus: false, move: e.shiftKey ? -1 : 1 })
+        const typedNow = typed.current
+        if (e.key === 'Enter') end({ how: 'enter', text, typed: typedNow, refocus: true })
+        else if (e.key === 'Escape') end({ how: 'cancel', refocus: true })
+        else if (e.key === 'Tab')
+          end({ how: 'tab', text, typed: typedNow, refocus: false, move: e.shiftKey ? -1 : 1 })
         else return
         e.preventDefault()
         e.stopPropagation()
       }}
-      onBlur={() => end({ value: text, refocus: false })}
+      onBlur={() => end({ how: 'blur', text, typed: typed.current, refocus: false })}
       onClick={(e) => e.stopPropagation()}
       onContextMenu={(e) => e.stopPropagation()}
     />
@@ -96,7 +103,9 @@ export function ExpandedEditor({
   start: string | null
   onEnd: (end: EditEnd) => void
 }) {
-  const [text, setText] = useState(start ?? '')
+  // Seeded as the textarea will hold it (LF line breaks), so an untouched editor matches.
+  const [text, setText] = useState(editorSeed(start))
+  const typed = useRef(false)
   const [pos, setPos] = useState<CSSProperties | null>(null)
   const box = useRef<HTMLDivElement>(null)
   const ref = useRef<HTMLTextAreaElement>(null)
@@ -107,6 +116,22 @@ export function ExpandedEditor({
       const el = box.current
       if (!el) return
       const cell = anchor.getBoundingClientRect()
+      // Scrolled out of the grid's view (under its sticky header or past an edge): cancel.
+      const grid = anchor.closest('.grid-scroll')?.getBoundingClientRect()
+      const headerBottom = anchor
+        .closest('table')
+        ?.querySelector('thead')
+        ?.getBoundingClientRect().bottom
+      if (
+        grid &&
+        (cell.bottom <= (headerBottom ?? grid.top) ||
+          cell.top >= grid.bottom ||
+          cell.right <= grid.left ||
+          cell.left >= grid.right)
+      ) {
+        end({ how: 'cancel', refocus: false })
+        return
+      }
       const margin = 8
       const width = Math.min(560, Math.max(320, cell.width))
       const left = Math.min(Math.max(margin, cell.left), window.innerWidth - margin - width)
@@ -124,6 +149,7 @@ export function ExpandedEditor({
       window.removeEventListener('scroll', place, true)
       window.removeEventListener('resize', place)
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `end` runs once; placement follows the cell.
   }, [anchor])
 
   // Once placed: while it's still being measured it's hidden, and can't take focus.
@@ -137,7 +163,7 @@ export function ExpandedEditor({
   // Moving between the textarea and "Set NULL" keeps the editor open; leaving it applies.
   const onBlur = (e: FocusEvent) => {
     if (e.relatedTarget instanceof Node && box.current?.contains(e.relatedTarget)) return
-    end({ value: text, refocus: false })
+    end({ how: 'blur', text, typed: typed.current, refocus: false })
   }
 
   return createPortal(
@@ -146,9 +172,9 @@ export function ExpandedEditor({
       style={pos ?? { visibility: 'hidden', left: 0, top: 0 }}
       className="fixed z-40 space-y-1.5 rounded-btn border border-accent bg-panel p-1.5 shadow-xl shadow-black/40"
       onKeyDown={(e) => {
-        if (e.key === 'Escape') end({ value: undefined, refocus: true })
+        if (e.key === 'Escape') end({ how: 'cancel', refocus: true })
         else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing)
-          end({ value: text, refocus: true })
+          end({ how: 'enter', text, typed: typed.current, refocus: true })
         else return
         e.preventDefault()
         e.stopPropagation()
@@ -160,7 +186,10 @@ export function ExpandedEditor({
         rows={editorRows(text)}
         value={text}
         aria-label={`New value for ${column}`}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          typed.current = true
+          setText(e.target.value)
+        }}
         onBlur={onBlur}
       />
       <div className="flex items-center justify-between gap-2 px-1">
@@ -170,7 +199,7 @@ export function ExpandedEditor({
             className="rounded-sm px-1 text-xs text-muted transition-colors hover:text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
             // Keeps the textarea from applying its text on blur before NULL is staged.
             onMouseDown={(e) => e.preventDefault()}
-            onClick={() => end({ value: null, refocus: true })}
+            onClick={() => end({ how: 'null', refocus: true })}
             onBlur={onBlur}
           >
             Set NULL

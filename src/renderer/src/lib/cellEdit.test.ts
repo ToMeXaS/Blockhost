@@ -3,8 +3,10 @@ import {
   cellMenuItems,
   editorKind,
   editorRows,
+  editorSeed,
   isUnchangedText,
-  nextEditableColumn
+  nextEditableColumn,
+  shouldStage
 } from './cellEdit'
 
 describe('editorKind', () => {
@@ -120,5 +122,35 @@ describe('nextEditableColumn', () => {
     expect(nextEditableColumn(4, 1, 5, editable([0, 4]))).toBeNull()
     expect(nextEditableColumn(0, -1, 5, editable([0, 4]))).toBeNull()
     expect(nextEditableColumn(1, 1, 5, editable([]))).toBeNull()
+  })
+})
+
+describe('shouldStage', () => {
+  it('stages nothing when NULL (or an unset draft column) was left untouched', () => {
+    for (const how of ['enter', 'blur', 'tab'] as const)
+      expect(shouldStage({ text: '', start: null, typed: false, how })).toBe(false)
+  })
+
+  it("stages '' over NULL once the user typed, even if they cleared it again", () => {
+    expect(shouldStage({ text: '', start: null, typed: true, how: 'blur' })).toBe(true)
+    expect(shouldStage({ text: 'x', start: null, typed: true, how: 'tab' })).toBe(true)
+  })
+
+  it('stages nothing for an unchanged value, and a changed one otherwise', () => {
+    expect(shouldStage({ text: 'Steve', start: 'Steve', typed: true, how: 'enter' })).toBe(false)
+    expect(shouldStage({ text: 'Alex', start: 'Steve', typed: true, how: 'blur' })).toBe(true)
+  })
+
+  it('stages nothing when a cut-off CRLF value is applied without typing', () => {
+    const start = 'line 1\r\nline 2'
+    const shown = editorSeed(start)
+    expect(shown).toBe('line 1\nline 2')
+    expect(shouldStage({ text: shown, start, typed: false, how: 'enter' })).toBe(false)
+  })
+
+  it('stages nothing when the only difference is the textarea normalising line breaks', () => {
+    expect(
+      shouldStage({ text: 'line 1\nline 2', start: 'line 1\r\nline 2', typed: true, how: 'enter' })
+    ).toBe(false)
   })
 })
