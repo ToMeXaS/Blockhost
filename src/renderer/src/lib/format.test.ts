@@ -12,7 +12,10 @@ import {
   javaLabel,
   nextRestart,
   restartLabel,
+  STATUS_DOT,
   serverAddress,
+  serverDot,
+  serverStatusText,
   upLabel
 } from './format'
 
@@ -198,5 +201,22 @@ describe('restartLabel', () => {
     expect(restartLabel(new Date(2026, 11, 15, 3, 3, 12), now)).toBe('Restarting in 3:12')
     expect(restartLabel(new Date(2026, 11, 15, 3, 5, 0), now)).toBe('Restarting in 5:00')
     expect(restartLabel(new Date(2026, 11, 15, 3, 0, 4), now)).toBe('Restarting in 0:04')
+  })
+})
+
+describe('serverDot / serverStatusText', () => {
+  it('follows the run status once installed', () => {
+    const s = { status: 'running', installState: 'ready' } as const
+    expect(serverDot(s)).toBe(STATUS_DOT.running)
+    expect(serverStatusText(s)).toBe('Running')
+  })
+
+  it('shows a warn dot while installing and a danger dot when the install failed', () => {
+    const installing = { status: 'stopped', installState: 'installing' } as const
+    const failed = { status: 'stopped', installState: 'failed' } as const
+    expect(serverDot(installing)).toContain('bg-warn')
+    expect(serverStatusText(installing)).toBe('Installing…')
+    expect(serverDot(failed)).toBe('bg-danger')
+    expect(serverStatusText(failed)).toBe('Install failed')
   })
 })

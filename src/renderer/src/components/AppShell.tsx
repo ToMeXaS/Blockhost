@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import type { ServerView } from '../../../shared/types'
-import { STATUS_DOT, STATUS_LABEL } from '../lib/format'
+import { serverDot, serverStatusText } from '../lib/format'
 import { sidebarSectionsFor, type Section } from '../lib/routes'
 import { DiskUsagePanel } from './DiskUsagePanel'
 import { BackupsIcon, ConnectIcon, DatabaseIcon, Logo, PlusIcon, SettingsIcon } from './icons'
@@ -54,12 +54,6 @@ function NavItem({
   )
 }
 
-function statusText(server: ServerView): string {
-  if (server.installState === 'installing') return 'Installing…'
-  if (server.installState === 'failed') return 'Install failed'
-  return STATUS_LABEL[server.status]
-}
-
 function ServerNavItem({
   server,
   active,
@@ -69,13 +63,19 @@ function ServerNavItem({
   active: boolean
   onClick: () => void
 }) {
-  const label = `${server.name} — ${statusText(server)}`
+  const label = `${server.name} — ${serverStatusText(server)}`
+  const dot = serverDot(server)
+  const ref = useRef<HTMLButtonElement | null>(null)
+  useEffect(() => {
+    if (active) ref.current?.scrollIntoView({ block: 'nearest' })
+  }, [active])
   return (
     <button
+      ref={ref}
       type="button"
       title={label}
       aria-label={label}
-      aria-current={active ? 'page' : undefined}
+      aria-current={active ? 'true' : undefined}
       onClick={onClick}
       className={`flex min-h-10 w-full items-center gap-3 rounded-btn px-3 text-sm font-medium transition-colors ${
         active ? 'bg-nav-active text-accent' : 'text-nav hover:bg-panel hover:text-text'
@@ -84,13 +84,11 @@ function ServerNavItem({
       <span className="relative shrink-0">
         <ServerIcon serverId={server.id} size={18} />
         <span
-          className={`absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full ring-2 min-[1000px]:hidden ${active ? 'ring-nav-active' : 'ring-sidebar'} ${STATUS_DOT[server.status]}`}
+          className={`absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full ring-2 min-[1000px]:hidden ${active ? 'ring-nav-active' : 'ring-sidebar'} ${dot}`}
         />
       </span>
       <span className="hidden flex-1 truncate text-left min-[1000px]:inline">{server.name}</span>
-      <span
-        className={`hidden h-2 w-2 shrink-0 rounded-full min-[1000px]:block ${STATUS_DOT[server.status]}`}
-      />
+      <span className={`hidden h-2 w-2 shrink-0 rounded-full min-[1000px]:block ${dot}`} />
     </button>
   )
 }
@@ -141,14 +139,16 @@ export function AppShell({
           className="mt-2 flex flex-1 flex-col gap-6 overflow-y-auto px-3"
         >
           <NavGroup title="Servers">
-            {servers.map((s) => (
-              <ServerNavItem
-                key={s.id}
-                server={s}
-                active={s.id === current?.id}
-                onClick={() => onOpenServer(s.id)}
-              />
-            ))}
+            <div className="max-h-[45vh] space-y-1 overflow-y-auto">
+              {servers.map((s) => (
+                <ServerNavItem
+                  key={s.id}
+                  server={s}
+                  active={s.id === current?.id}
+                  onClick={() => onOpenServer(s.id)}
+                />
+              ))}
+            </div>
             <NavItem
               icon={<PlusIcon />}
               label="New server"

@@ -9,7 +9,7 @@
   <a href="https://github.com/ToMeXaS/Blockhost/releases/latest"><strong>Download the latest release</strong></a>
 </p>
 
-![The Blockhost dashboard for a running Paper server: server tabs along the top, the server's details, worlds and the live console](docs/images/dashboard.png)
+![The Blockhost dashboard for a running Paper server: the server list in the sidebar, the server's details, worlds and the live console](docs/images/dashboard.png)
 
 ## Features
 

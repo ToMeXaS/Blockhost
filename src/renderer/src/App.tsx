@@ -18,6 +18,15 @@ import { ServerPage } from './pages/ServerPage'
 
 type Route = { name: 'start' } | { name: 'new' } | { name: 'server'; id: string; section: Section }
 
+/** Where the removed server tabs were stored; cleared on startup. */
+const OLD_TABS_STORAGE_KEY = 'blockhost.openTabs'
+
+/** True when keys typed at `target` belong to a text field. */
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  return target.isContentEditable || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA'
+}
+
 function readLastServer(): string | null {
   try {
     return localStorage.getItem(LAST_SERVER_STORAGE_KEY)
@@ -32,6 +41,14 @@ export default function App() {
   const [route, setRoute] = useState<Route>({ name: 'start' })
   const [offline, setOffline] = useState(false)
   const lastSection = useRef(new Map<string, Section>())
+
+  useEffect(() => {
+    try {
+      localStorage.removeItem(OLD_TABS_STORAGE_KEY)
+    } catch {
+      // Storage unavailable: nothing to clean up.
+    }
+  }, [])
 
   useEffect(() => api.on('net:offline', () => setOffline(true)), [])
 
@@ -73,13 +90,14 @@ export default function App() {
   openServerRef.current = openServer
   /** Opens `id`, or the New server wizard when there is no server to open. */
   const openOrNew = (id: string | null) => (id === null ? goNew() : openServerRef.current(id))
-  const goLanding = () =>
-    openOrNew(
-      landingServer(
-        servers.map((s) => s.id),
-        readLastServer()
-      )
-    )
+  /** Opens the last used server; asks for a fresh list so a server just deleted is skipped. */
+  const goLanding = async () => {
+    const ids = await api
+      .listServers()
+      .then((list) => list.map((s) => s.id))
+      .catch(() => serversRef.current.map((s) => s.id))
+    openOrNew(landingServer(ids, readLastServer()))
+  }
   const setSection = (section: Section) => {
     if (route.name !== 'server') return
     lastSection.current.set(route.id, section)
@@ -114,6 +132,7 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!e.ctrlKey || e.key !== 'Tab') return
+      if (document.querySelector('[aria-modal="true"]') || isTypingTarget(e.target)) return
       e.preventDefault()
       const next = cycleServer(
         servers.map((s) => s.id),
@@ -135,7 +154,7 @@ export default function App() {
       offline={offline}
       onSection={setSection}
       onOpenServer={openServer}
-      onHome={goLanding}
+      onHome={() => void goLanding()}
       onNewServer={goNew}
     >
       {error && (
@@ -147,7 +166,7 @@ export default function App() {
         <div className="min-h-0 flex-1 overflow-auto">
           <NewServerWizard
             servers={servers}
-            onCancel={goLanding}
+            onCancel={() => void goLanding()}
             onCreated={() => void refresh()}
             onOpen={openServer}
           />

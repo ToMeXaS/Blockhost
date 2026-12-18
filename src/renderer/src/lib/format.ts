@@ -22,6 +22,22 @@ export const STATUS_DOT: Record<ServerStatus, string> = {
   crashed: 'bg-danger'
 }
 
+type ServerState = Pick<ServerView, 'status' | 'installState'>
+
+/** The status dot for a server: its install state until installed, then its run status. */
+export function serverDot(server: ServerState): string {
+  if (server.installState === 'installing') return 'bg-warn animate-pulse'
+  if (server.installState === 'failed') return 'bg-danger'
+  return STATUS_DOT[server.status]
+}
+
+/** A server's state in words, matching `serverDot`. */
+export function serverStatusText(server: ServerState): string {
+  if (server.installState === 'installing') return 'Installing…'
+  if (server.installState === 'failed') return 'Install failed'
+  return STATUS_LABEL[server.status]
+}
+
 export const TYPE_BLURB: Record<ServerType, string> = {
   vanilla: 'The official server from Mojang. No plugins or mods.',
   paper: 'Fast and stable, runs Bukkit/Spigot plugins. The best default.',
