@@ -17,7 +17,7 @@ const PIN = 'sticky'
 /** Marks the last pinned column as the edge of the frozen area. */
 const PIN_EDGE = 'border-r border-border-soft shadow-[2px_0_4px_-2px_rgba(0,0,0,0.5)]'
 /** Fixed width of the row-actions gutter outside the table's frame; the key column pins right after it. */
-const ACTIONS_W = 36
+const ACTIONS_W = 24
 const actionsStyle = { left: 0, width: ACTIONS_W, minWidth: ACTIONS_W, maxWidth: ACTIONS_W }
 
 const ROW_TONES = {
@@ -119,7 +119,7 @@ export function DataGrid({
     // Its own scroll box (both axes) so the header can stick while the rows scroll.
     <div
       ref={boxRef}
-      className={`grid-scroll max-h-[calc(100vh-300px)] overflow-auto ${framed ? '' : 'rounded-btn border border-border-soft'}`}
+      className={`grid-scroll max-h-[calc(100vh-300px)] overflow-auto ${framed ? 'grid-scroll-gutter' : 'rounded-btn border border-border-soft'}`}
     >
       <table className="w-full border-separate border-spacing-0 text-sm">
         <thead className="sticky top-0 z-10">

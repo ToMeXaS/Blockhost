@@ -170,7 +170,7 @@ export function DbBrowser({
           </div>
         </aside>
 
-        <section className="min-w-0 flex-1 rounded-card bg-panel p-5">
+        <section className="min-w-0 flex-1 rounded-card bg-panel p-6">
           {view === null ? (
             <p className="text-sm text-faint">Pick a table on the left.</p>
           ) : view.kind === 'sql' ? (

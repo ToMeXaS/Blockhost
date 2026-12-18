@@ -34,7 +34,7 @@ const SEARCH_DEBOUNCE_MS = 300
 const SEARCH_MAX = 200
 const unsaved = (n: number) => `${n} unsaved ${n === 1 ? 'change' : 'changes'}`
 const iconButtonClass =
-  'inline-flex h-7 w-7 items-center justify-center rounded-btn text-muted transition-colors hover:bg-panel hover:text-text disabled:cursor-not-allowed disabled:opacity-50'
+  'inline-flex h-6 w-6 items-center justify-center rounded-btn text-muted transition-colors hover:bg-panel hover:text-text disabled:cursor-not-allowed disabled:opacity-50'
 /** Matches the per-save limit enforced by the main process. */
 const MAX_CHANGES = 1000
 
@@ -456,7 +456,7 @@ export function DataTab({
             >
               <div
                 ref={gridBox}
-                className={`min-w-0 flex-1 transition-opacity ${loading ? 'opacity-60' : ''}`}
+                className={`min-w-0 flex-1 transition-opacity ${editable ? '-ml-6' : ''} ${loading ? 'opacity-60' : ''}`}
               >
                 <DataGrid
                   columns={page.columns}
@@ -523,7 +523,7 @@ export function DataTab({
                 />
               )}
             </div>
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center justify-between gap-3 pt-2">
               <span className="text-[13px] text-muted">
                 {page.rows.length > 0
                   ? `Rows ${formatCount(first)}–${formatCount(last)} of ${formatCount(page.total)}`
