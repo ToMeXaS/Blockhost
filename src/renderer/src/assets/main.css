@@ -209,8 +209,3 @@ body {
   background: var(--color-faint);
   background-clip: padding-box;
 }
-
-/* With the row-actions gutter (24px, ACTIONS_W in DataGrid.tsx), start the sideways bar under the table. */
-.grid-scroll-gutter::-webkit-scrollbar-track:horizontal {
-  margin-left: 24px;
-}

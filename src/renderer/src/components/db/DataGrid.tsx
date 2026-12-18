@@ -16,9 +16,19 @@ export interface GridColumn {
 const PIN = 'sticky'
 /** Marks the last pinned column as the edge of the frozen area. */
 const PIN_EDGE = 'border-r border-border-soft shadow-[2px_0_4px_-2px_rgba(0,0,0,0.5)]'
-/** Fixed width of the row-actions gutter outside the table's frame; the key column pins right after it. */
-const ACTIONS_W = 24
-const actionsStyle = { left: 0, width: ACTIONS_W, minWidth: ACTIONS_W, maxWidth: ACTIONS_W }
+const keyStyle = { left: 0 }
+
+/** Whether the nearest scrolling ancestor of `el` can still scroll down (dy > 0) or up. */
+function ancestorCanScroll(el: HTMLElement, dy: number): boolean {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    if (!/(auto|scroll)/.test(getComputedStyle(p).overflowY)) continue
+    if (p.scrollHeight <= p.clientHeight) continue
+    return dy > 0 ? p.scrollTop + p.clientHeight < p.scrollHeight - 1 : p.scrollTop > 0
+  }
+  const doc = document.scrollingElement
+  if (!doc) return false
+  return dy > 0 ? doc.scrollTop + doc.clientHeight < doc.scrollHeight - 1 : doc.scrollTop > 0
+}
 
 const ROW_TONES = {
   new: 'bg-ok-bg',
@@ -46,12 +56,11 @@ export function DataGrid({
   rows,
   sort,
   onSort,
-  selectedRow,
-  onSelect,
   onEditStart,
+  canEditCell,
+  onCellMenu,
   rowState,
   cellState,
-  rowActions,
   editing,
   placeholder
 }: {
@@ -59,14 +68,20 @@ export function DataGrid({
   rows: DbCell[][]
   sort?: { column: string; dir: 'asc' | 'desc' } | null
   onSort?: (column: string) => void
-  /** The row open beside the grid, highlighted. */
-  selectedRow?: number | null
-  onSelect?: (row: number, column: number) => void
-  onEditStart?: (row: number, column: number) => void
+  /** Click, Enter or F2 on a cell; `cell` anchors editors that float over it. */
+  onEditStart?: (row: number, column: number, cell: HTMLElement) => void
+  /** Whether a click on the cell edits it (text cursor); otherwise it only takes focus. */
+  canEditCell?: (row: number, column: number) => boolean
+  /** Right-click (at the pointer) or Shift+F10 / the menu key (under the cell). */
+  onCellMenu?: (
+    row: number,
+    column: number,
+    at: { x: number; y: number },
+    cell: HTMLElement
+  ) => void
   rowState?: (row: number) => 'deleted' | 'new' | undefined
   cellState?: (row: number, column: number) => 'changed' | undefined
-  rowActions?: (row: number) => ReactNode
-  /** Inline editor for one cell, rendered in place of its text. */
+  /** The cell being edited: outlined, with `node` laid over its text (null: nothing over it). */
   editing?: { row: number; column: number; node: ReactNode } | null
   /** Faint hint shown instead of a cell that has no value yet (draft rows); undefined = none. */
   placeholder?: (row: number, column: number) => string | undefined
@@ -74,20 +89,6 @@ export function DataGrid({
   const boxRef = useRef<HTMLDivElement>(null)
   // A leading key column stays pinned while the rest scrolls sideways.
   const pinFirst = columns[0]?.key === true
-  const keyLeft = rowActions ? ACTIONS_W : 0
-  const keyStyle = { left: keyLeft }
-  // With row actions the frame moves from the scroll box onto the data cells, so the
-  // actions sit in a gutter outside it.
-  const framed = !!rowActions
-  const lastCol = columns.length - 1
-  const headEdge = (j: number) =>
-    framed
-      ? `border-t border-border-soft ${j === 0 ? 'rounded-tl-btn border-l' : ''} ${j === lastCol ? 'rounded-tr-btn border-r' : ''}`
-      : ''
-  const bodyEdge = (j: number, last: boolean) =>
-    framed
-      ? `${j === 0 ? 'border-l' : ''} ${j === lastCol ? 'border-r' : ''} ${last ? 'border-b' : ''} ${last && j === 0 ? 'rounded-bl-btn' : ''} ${last && j === lastCol ? 'rounded-br-btn' : ''}`
-      : ''
 
   // Native listener: React's onWheel is passive and can't preventDefault.
   useEffect(() => {
@@ -103,6 +104,7 @@ export function DataGrid({
         overHeader: e.target instanceof Element && e.target.closest('thead') !== null,
         canScrollX: box.scrollWidth > box.clientWidth,
         canScrollY: box.scrollHeight > box.clientHeight,
+        canScrollPage: ancestorCanScroll(box, e.deltaY),
         clientWidth: box.clientWidth
       })
       if (delta === null) return
@@ -119,25 +121,20 @@ export function DataGrid({
     // Its own scroll box (both axes) so the header can stick while the rows scroll.
     <div
       ref={boxRef}
-      className={`grid-scroll max-h-[calc(100vh-300px)] overflow-auto ${framed ? 'grid-scroll-gutter' : 'rounded-btn border border-border-soft'}`}
+      // relative: screen-reader-only text inside is clipped here instead of growing the page.
+      // overscroll-x-contain: a sideways swipe past the end doesn't carry on to the page.
+      className="grid-scroll relative max-h-[calc(100vh-300px)] overflow-auto overscroll-x-contain rounded-btn border border-border-soft"
     >
       <table className="w-full border-separate border-spacing-0 text-sm">
         <thead className="sticky top-0 z-10">
           <tr>
-            {rowActions && (
-              <th
-                className={`${PIN} z-10 bg-panel p-0`}
-                style={actionsStyle}
-                aria-label="Row actions"
-              />
-            )}
             {columns.map((c, j) => {
               const dir = sort?.column === c.name ? sort.dir : undefined
               return (
                 <Th
                   key={`${j}:${c.name}`}
                   plain
-                  className={`h-14 py-3! text-sm! whitespace-nowrap align-bottom ${headEdge(j)} ${pinFirst && j === 0 ? `${PIN} z-10 ${PIN_EDGE}` : ''}`}
+                  className={`h-14 py-3! text-sm! whitespace-nowrap align-bottom ${pinFirst && j === 0 ? `${PIN} z-10 ${PIN_EDGE}` : ''}`}
                   style={pinFirst && j === 0 ? keyStyle : undefined}
                   aria-sort={
                     dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : undefined
@@ -163,56 +160,51 @@ export function DataGrid({
         <tbody>
           {rows.map((row, i) => {
             const state = rowState?.(i)
-            const isSelected = selectedRow === i
-            // Draft and deleted rows keep their tone; the accent bar marks them as selected.
-            const tone = state ? ROW_TONES[state] : isSelected ? 'bg-panel-2' : ''
+            const tone = state ? ROW_TONES[state] : ''
             // Pinned cells repeat the row's tint, since the row's own background is see-through.
             const pinTone = state
               ? state === 'new'
                 ? 'bg-ok-bg'
                 : 'bg-bad-bg'
-              : isSelected
-                ? 'bg-panel-2'
-                : 'bg-panel group-hover:bg-panel-2'
+              : 'bg-panel group-hover:bg-panel-2'
             return (
-              <tr
-                key={i}
-                aria-selected={onSelect ? isSelected : undefined}
-                className={`${framed ? 'group transition-colors hover:bg-panel-2/60' : `${trClass} group`} ${tone} ${isSelected && !framed ? 'shadow-[inset_3px_0_0_var(--color-accent)]' : ''}`}
-              >
-                {rowActions && (
-                  <td className={`${PIN} z-[5] bg-panel p-0 align-middle`} style={actionsStyle}>
-                    <span className="flex justify-center">{rowActions(i)}</span>
-                  </td>
-                )}
+              <tr key={i} className={`${trClass} group ${tone}`}>
                 {row.map((cell, j) => {
                   const isEditing = editing?.row === i && editing.column === j
                   const changed = cellState?.(i, j) === 'changed'
                   const hint = placeholder?.(i, j)
+                  const pinned = pinFirst && j === 0
                   return (
                     <Td
                       key={j}
-                      style={pinFirst && j === 0 ? keyStyle : undefined}
+                      style={pinned ? keyStyle : undefined}
                       title={isEditing ? undefined : (hint ?? cell.v ?? 'NULL')}
-                      tabIndex={onSelect ? 0 : undefined}
-                      onClick={() => onSelect?.(i, j)}
-                      onDoubleClick={() => onEditStart?.(i, j)}
+                      tabIndex={onEditStart ? 0 : undefined}
+                      onClick={(e) => onEditStart?.(i, j, e.currentTarget)}
+                      onContextMenu={(e) => {
+                        if (!onCellMenu) return
+                        e.preventDefault()
+                        onCellMenu(i, j, { x: e.clientX, y: e.clientY }, e.currentTarget)
+                      }}
                       onKeyDown={(e) => {
-                        // Keys typed into an inline editor inside the cell aren't for the grid.
-                        if (!onSelect || e.target !== e.currentTarget) return
-                        if (e.key === 'Enter' || e.key === ' ') {
+                        // Keys typed into an editor inside the cell aren't for the grid.
+                        if (e.target !== e.currentTarget) return
+                        if (onEditStart && (e.key === 'Enter' || e.key === 'F2')) {
                           e.preventDefault()
-                          onSelect(i, j)
-                        } else if (e.key === 'F2') {
+                          onEditStart(i, j, e.currentTarget)
+                        } else if (
+                          onCellMenu &&
+                          (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))
+                        ) {
                           e.preventDefault()
-                          onEditStart?.(i, j)
+                          const r = e.currentTarget.getBoundingClientRect()
+                          onCellMenu(i, j, { x: r.left, y: r.bottom }, e.currentTarget)
                         }
                       }}
-                      className={`max-w-[320px] cursor-default truncate font-mono text-[13px] whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${bodyEdge(j, i === rows.length - 1)} ${framed && isSelected && j === 0 ? 'shadow-[inset_3px_0_0_var(--color-accent)]' : ''} ${pinFirst && j === 0 ? `${PIN} z-[5] ${PIN_EDGE} ${changed ? 'bg-warn-bg' : pinTone}` : changed ? 'bg-warn-bg' : ''}`}
+                      // A pinned cell is already positioned (sticky) for the editor laid over it.
+                      className={`max-w-[320px] truncate font-mono text-[13px] whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${canEditCell?.(i, j) ? 'cursor-text' : 'cursor-default'} ${isEditing ? `outline outline-2 -outline-offset-2 outline-accent ${pinned ? '' : 'relative'}` : ''} ${pinned ? `${PIN} z-[5] ${PIN_EDGE} ${changed ? 'bg-warn-bg' : pinTone}` : changed ? 'bg-warn-bg' : ''}`}
                     >
-                      {isEditing ? (
-                        editing.node
-                      ) : hint !== undefined ? (
+                      {hint !== undefined ? (
                         <span className="text-faint">{hint}</span>
                       ) : cell.v === null ? (
                         <span className="text-faint italic">NULL</span>
@@ -221,6 +213,7 @@ export function DataGrid({
                       ) : (
                         cell.v
                       )}
+                      {isEditing && editing.node}
                     </Td>
                   )
                 })}

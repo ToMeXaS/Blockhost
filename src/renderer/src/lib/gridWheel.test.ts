@@ -10,12 +10,13 @@ const base: WheelInput = {
   overHeader: false,
   canScrollX: true,
   canScrollY: false,
+  canScrollPage: false,
   clientWidth: 800
 }
 const wheel = (o: Partial<WheelInput>) => wheelToHorizontal({ ...base, ...o })
 
 describe('wheelToHorizontal', () => {
-  it('scrolls sideways when the grid has no vertical overflow', () => {
+  it('scrolls sideways when neither the grid nor the page can scroll that way', () => {
     expect(wheel({})).toBe(100)
     expect(wheel({ deltaY: -40 })).toBe(-40)
   })
@@ -25,6 +26,14 @@ describe('wheelToHorizontal', () => {
   it('scrolls sideways over the header or with shift on a tall grid', () => {
     expect(wheel({ canScrollY: true, overHeader: true })).toBe(100)
     expect(wheel({ canScrollY: true, shiftKey: true })).toBe(100)
+  })
+  it('lets the page scroll over the body of a short grid while the page still can', () => {
+    expect(wheel({ canScrollPage: true })).toBeNull()
+    expect(wheel({ canScrollPage: true, deltaY: -40 })).toBeNull()
+  })
+  it('still scrolls sideways over the header or with shift while the page can scroll', () => {
+    expect(wheel({ canScrollPage: true, overHeader: true })).toBe(100)
+    expect(wheel({ canScrollPage: true, shiftKey: true })).toBe(100)
   })
   it('ignores zoom, sideways gestures and grids that fit', () => {
     expect(wheel({ ctrlKey: true })).toBeNull()

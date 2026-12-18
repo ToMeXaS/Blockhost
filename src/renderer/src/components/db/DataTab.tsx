@@ -1,7 +1,15 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { DbChange } from '../../../../shared/dbChanges'
 import type { DatabaseInfo, DbCell, DbRowsPage, DbRowsQuery } from '../../../../shared/types'
 import { api, errorMessage } from '../../lib/api'
+import {
+  cellMenuItems,
+  editorKind,
+  isUnchangedText,
+  nextEditableColumn,
+  type CellMenuItem,
+  type RowAction
+} from '../../lib/cellEdit'
 import { formatCount } from '../../lib/format'
 import {
   addInsert,
@@ -18,12 +26,21 @@ import {
   type Staged
 } from '../../lib/stagedChanges'
 import { ConfirmDialog } from '../ConfirmDialog'
-import { CloseIcon, PlusIcon, RestartIcon, SearchIcon, TrashIcon } from '../icons'
+import {
+  CloseIcon,
+  CopyIcon,
+  PencilIcon,
+  PlusIcon,
+  RestartIcon,
+  SearchIcon,
+  TrashIcon
+} from '../icons'
 import { useToast } from '../Toaster'
 import { Button, ErrorText, inputClass, Notice, Select } from '../ui'
+import { ExpandedEditor, InlineEditor, type EditEnd } from './CellEditors'
+import { ContextMenu, type ContextMenuEntry } from './ContextMenu'
 import { DataGrid } from './DataGrid'
 import { RUNNING_WARNING } from './copy'
-import { RowPanel } from './RowPanel'
 import { SaveChangesDialog } from './SaveChangesDialog'
 
 const PAGE_SIZES: DbRowsQuery['limit'][] = [25, 50, 100, 250]
@@ -33,8 +50,6 @@ let lastLimit: DbRowsQuery['limit'] = 50
 const SEARCH_DEBOUNCE_MS = 300
 const SEARCH_MAX = 200
 const unsaved = (n: number) => `${n} unsaved ${n === 1 ? 'change' : 'changes'}`
-const iconButtonClass =
-  'inline-flex h-6 w-6 items-center justify-center rounded-btn text-muted transition-colors hover:bg-panel hover:text-text disabled:cursor-not-allowed disabled:opacity-50'
 /** Matches the per-save limit enforced by the main process. */
 const MAX_CHANGES = 1000
 
@@ -45,53 +60,27 @@ interface Pos {
   column: number
 }
 
-/** One cell's inline editor. Enter or leaving the field applies; Escape cancels. */
-function InlineEditor({
-  initial,
-  onCommit,
-  onClose
-}: {
-  initial: string
-  onCommit: (value: string) => void
-  onClose: () => void
-}) {
-  const [text, setText] = useState(initial)
-  // Only typing changes the value, so opening a NULL cell and leaving it doesn't stage ''.
-  const typed = useRef(false)
-  const closed = useRef(false)
-  const finish = (commit: boolean, e?: KeyboardEvent<HTMLInputElement>) => {
-    if (closed.current) return
-    closed.current = true
-    if (commit && typed.current) onCommit(text)
-    onClose()
-    // Back to the cell, so keyboard users keep their place.
-    const cell = e?.currentTarget.closest('td')
-    cell?.focus()
-  }
-  return (
-    <input
-      autoFocus
-      className={inputClass + ' h-7 py-0 font-mono text-[13px]'}
-      value={text}
-      aria-label="Cell value"
-      onChange={(e) => {
-        typed.current = true
-        setText(e.target.value)
-      }}
-      onKeyDown={(e) => {
-        if (e.key !== 'Enter' && e.key !== 'Escape') return
-        // Enter that confirms an IME composition belongs to the composition.
-        if (e.nativeEvent.isComposing) return
-        e.preventDefault()
-        e.stopPropagation()
-        finish(e.key === 'Enter', e)
-      }}
-      onBlur={() => finish(true)}
-      onClick={(e) => e.stopPropagation()}
-      onDoubleClick={(e) => e.stopPropagation()}
-    />
-  )
+/** The cell being edited. `start` is its full value (null: NULL / unset draft column). */
+type Editing =
+  | { pos: Pos; kind: 'inline'; start: string | null }
+  | {
+      pos: Pos
+      kind: 'expanded'
+      /** The cell the floating editor sits over. */
+      anchor: HTMLElement
+      /** undefined while the full value of a cut-off cell is loading. */
+      start: string | null | undefined
+    }
+
+/** An open right-click menu: the cell it's for and where it opened. */
+interface MenuAt {
+  pos: Pos
+  x: number
+  y: number
+  cell: HTMLElement
 }
+
+const samePos = (a: Pos, b: Pos) => a.draft === b.draft && a.row === b.row && a.column === b.column
 
 /** One table's rows: sort, search, page size and paging, plus staged edits saved together. */
 export function DataTab({
@@ -112,9 +101,8 @@ export function DataTab({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
-  /** The row open in the row panel; `column` is the cell it was opened from. */
-  const [selected, setSelected] = useState<Pos | null>(null)
-  const [editing, setEditing] = useState<Pos | null>(null)
+  const [editing, setEditing] = useState<Editing | null>(null)
+  const [menu, setMenu] = useState<MenuAt | null>(null)
   const [staged, setStaged] = useState<Staged>(EMPTY_STAGED)
   /** A reload waiting for "Discard unsaved changes?". */
   const [pendingReload, setPendingReload] = useState<(() => void) | null>(null)
@@ -123,6 +111,10 @@ export function DataTab({
   const toast = useToast()
   const columnPickerId = useId()
   const gridBox = useRef<HTMLDivElement>(null)
+  /** Bumped per full-value request, so a late answer for an older edit is ignored. */
+  const fullRequest = useRef(0)
+  /** An expanded edit that just ended by clicking away: a click on its own cell doesn't reopen it. */
+  const justEnded = useRef<{ pos: Pos; at: number } | null>(null)
 
   const changes = changeCount(staged)
   useEffect(() => onDirtyChange(changes), [changes, onDirtyChange])
@@ -168,8 +160,9 @@ export function DataTab({
         }
         setPage(p)
         // Positions and staged edits refer to the old rows.
-        setSelected(null)
+        fullRequest.current++
         setEditing(null)
+        setMenu(null)
         setStaged(EMPTY_STAGED)
         setLoading(false)
       })
@@ -240,20 +233,72 @@ export function DataTab({
     )
   }
 
-  const startEdit = (i: number, column: number) => {
+  /** The grid's cell element, for focus and for anchoring the floating editor. */
+  const cellEl = (i: number, column: number) => {
+    const el = gridBox.current?.querySelectorAll('tbody tr')[i]?.children[column]
+    return el instanceof HTMLElement ? el : null
+  }
+  const focusCell = (p: Pos) => cellEl(toGrid(p), p.column)?.focus({ preventScroll: true })
+
+  const startEdit = (i: number, column: number, anchor: HTMLElement) => {
+    if (!page) return
     const p = fromGrid(i, column)
     if (!canEdit(p)) return
-    // The grid shows only the start of a long value, and a one-line input would drop line
-    // breaks: edit those in the row panel instead.
-    const cell = gridRows[i]?.[column]
-    if (cell?.truncated || /[\r\n]/.test(cell?.v ?? '')) setSelected(p)
-    else setEditing(p)
+    if (editing && samePos(editing.pos, p)) return
+    const recent = justEnded.current
+    if (recent && samePos(recent.pos, p) && Date.now() - recent.at < 300) return
+    setMenu(null)
+    const cell = gridRows[i][column]
+    if (editorKind(cell) === 'inline') {
+      setEditing({ pos: p, kind: 'inline', start: cell.v })
+      return
+    }
+    if (!cell.truncated) {
+      setEditing({ pos: p, kind: 'expanded', anchor, start: cell.v })
+      return
+    }
+    // Only the start of the value is on screen: edit the whole of it. canEdit means the row
+    // has a usable key (drafts are never cut off).
+    const key = rowKey(page, p.row)
+    if (!key) return
+    const id = ++fullRequest.current
+    setEditing({ pos: p, kind: 'expanded', anchor, start: undefined })
+    api
+      .dbCell(database.id, table, key, page.columns[column].name)
+      .then((v) => {
+        if (fullRequest.current !== id) return
+        setEditing((e) => (e && samePos(e.pos, p) ? { ...e, start: v } : e))
+      })
+      .catch((err) => {
+        if (fullRequest.current !== id) return
+        toast.error(errorMessage(err))
+        setEditing((e) => (e && samePos(e.pos, p) ? null : e))
+      })
+  }
+
+  const endEdit = (p: Pos, start: string | null, end: EditEnd, kind: Editing['kind']) => {
+    if (end.value === null) applyValue(p, null)
+    else if (end.value !== undefined && !isUnchangedText(end.value, start)) applyValue(p, end.value)
+    setEditing(null)
+    if (kind === 'expanded' && !end.refocus) justEnded.current = { pos: p, at: Date.now() }
+    if (end.move && page) {
+      const next = nextEditableColumn(p.column, end.move, page.columns.length, (j) =>
+        canEdit({ ...p, column: j })
+      )
+      const el = next === null ? null : cellEl(toGrid(p), next)
+      if (next !== null && el) {
+        el.focus({ preventScroll: true })
+        startEdit(toGrid(p), next, el)
+        return
+      }
+      focusCell(p)
+    } else if (end.refocus) focusCell(p)
   }
 
   /** Drafts are about to be added or removed: positions in drafts would point at other rows. */
   const dropDraftPositions = () => {
-    setSelected((p) => (p?.draft ? null : p))
-    setEditing((p) => (p?.draft ? null : p))
+    setEditing((e) => (e?.pos.draft ? null : e))
+    setMenu(null)
   }
 
   const discardAll = () => {
@@ -262,43 +307,58 @@ export function DataTab({
     setStaged(EMPTY_STAGED)
   }
 
-  const rowActions = (i: number) => {
-    if (!page) return null
-    const p = fromGrid(i, 0)
-    if (p.draft)
-      return (
-        <button
-          type="button"
-          className={iconButtonClass}
-          aria-label="Remove new row"
-          title="Remove new row"
-          disabled={loading}
-          onClick={() => {
-            dropDraftPositions()
-            setStaged((s) => removeInsert(s, p.row))
-          }}
-        >
-          <CloseIcon className="h-3.5 w-3.5" />
-        </button>
-      )
-    if (!canEditRow(page, p.row)) return null
-    const deleted = isDeleted(p)
-    return (
-      <button
-        type="button"
-        className={`${iconButtonClass} ${deleted ? '' : 'hover:text-danger'}`}
-        aria-label={deleted ? 'Keep row' : 'Delete row'}
-        title={deleted ? 'Keep row' : 'Delete row'}
-        disabled={loading}
-        onClick={() => {
-          if (!deleted) setEditing((e) => (e && !e.draft && e.row === p.row ? null : e))
-          setStaged((s) => toggleDelete(s, page, p.row))
-        }}
-      >
-        {deleted ? <RestartIcon className="h-4 w-4" /> : <TrashIcon className="h-4 w-4" />}
-      </button>
-    )
+  /** What the row item in a cell's menu does; null when the row can't be deleted here. */
+  const rowActionFor = (p: Pos): RowAction | null =>
+    !page || !editable
+      ? null
+      : p.draft
+        ? 'remove'
+        : !canEditRow(page, p.row)
+          ? null
+          : isDeleted(p)
+            ? 'keep'
+            : 'delete'
+
+  const runRowAction = (p: Pos) => {
+    if (!page) return
+    if (p.draft) {
+      dropDraftPositions()
+      setStaged((s) => removeInsert(s, p.row))
+      return
+    }
+    if (!isDeleted(p)) setEditing((e) => (e && !e.pos.draft && e.pos.row === p.row ? null : e))
+    setStaged((s) => toggleDelete(s, page, p.row))
   }
+
+  /** Copies a cell's whole value, loading it first when the grid only has the start. */
+  const copyValue = async (p: Pos) => {
+    if (!page) return
+    const cell = gridRows[toGrid(p)][p.column]
+    if (cell.v === null) return
+    try {
+      let text = cell.v
+      if (cell.truncated) {
+        const key = p.draft ? null : rowKey(page, p.row)
+        if (!key) {
+          await navigator.clipboard.writeText(text)
+          toast.info('Copied the part shown. This row has no key to load the rest with.')
+          return
+        }
+        text = (await api.dbCell(database.id, table, key, page.columns[p.column].name)) ?? ''
+      }
+      await navigator.clipboard.writeText(text)
+      toast.success('Copied value')
+    } catch (err) {
+      toast.error(errorMessage(err))
+    }
+  }
+
+  const closeMenu = useCallback((refocus: boolean) => {
+    setMenu((m) => {
+      if (m && refocus) m.cell.focus({ preventScroll: true })
+      return null
+    })
+  }, [])
 
   const errorBlock = error && (
     <div className="space-y-2">
@@ -403,7 +463,6 @@ export function DataTab({
     toast.success(`Saved ${r.applied} change${r.applied === 1 ? '' : 's'}`)
     setSaveChanges(null)
     setStaged(EMPTY_STAGED)
-    setSelected(null)
     setEditing(null)
     setAttempt((a) => a + 1)
   }
@@ -411,21 +470,71 @@ export function DataTab({
   const first = page.offset + 1
   const last = page.offset + page.rows.length
   const empty = page.total === 0 && page.rows.length === 0 && staged.inserts.length === 0
-  const sel =
-    selected && (selected.draft ? selected.row < staged.inserts.length : page.rows[selected.row])
-      ? selected
-      : null
-  const selKey = sel && !sel.draft ? rowKey(page, sel.row) : null
   const tooMany = changes > MAX_CHANGES
-  /** Closes the row panel and puts focus back on the cell it was opened from. */
-  const closeRow = () => {
-    if (!sel) return
-    const i = toGrid(sel)
-    setSelected(null)
-    const tr = gridBox.current?.querySelectorAll('tbody tr')[i]
-    const cell = tr?.querySelectorAll('td')[sel.column]
-    if (cell instanceof HTMLElement) cell.focus()
+
+  const menuEntries = (m: MenuAt): ContextMenuEntry[] => {
+    const p = m.pos
+    const column = page.columns[p.column]
+    const cell = gridRows[toGrid(p)]?.[p.column]
+    if (!cell) return []
+    // Focus goes back to the cell after the menu's actions (Edit focuses its editor instead).
+    const after = (run: () => void) => () => {
+      run()
+      focusCell(p)
+    }
+    const entry = (item: CellMenuItem): ContextMenuEntry => {
+      switch (item) {
+        case 'divider':
+          return 'divider'
+        case 'edit':
+          return {
+            label: 'Edit',
+            icon: <PencilIcon />,
+            onSelect: () => startEdit(toGrid(p), p.column, m.cell)
+          }
+        case 'null':
+          return { label: 'Set to NULL', onSelect: after(() => applyValue(p, null)) }
+        case 'copy':
+          return { label: 'Copy value', icon: <CopyIcon />, onSelect: after(() => copyValue(p)) }
+        case 'delete':
+          return {
+            label: 'Delete row',
+            icon: <TrashIcon />,
+            danger: true,
+            disabled: loading,
+            onSelect: after(() => runRowAction(p))
+          }
+        case 'keep':
+          return {
+            label: 'Keep row',
+            icon: <RestartIcon />,
+            disabled: loading,
+            onSelect: after(() => runRowAction(p))
+          }
+        case 'remove':
+          return {
+            label: 'Remove new row',
+            icon: <CloseIcon />,
+            danger: true,
+            disabled: loading,
+            onSelect: () => runRowAction(p)
+          }
+      }
+    }
+    return cellMenuItems({
+      editable: canEdit(p),
+      nullable: column.nullable,
+      binary: column.binary,
+      isNull: cell.v === null,
+      rowAction: rowActionFor(p)
+    }).map(entry)
   }
+  const openMenu = (i: number, column: number, at: { x: number; y: number }, cell: HTMLElement) => {
+    const m = { pos: fromGrid(i, column), x: at.x, y: at.y, cell }
+    if (menuEntries(m).length > 0) setMenu(m)
+  }
+  const editPos = editing?.pos
+  const expanded = editing?.kind === 'expanded' ? editing : null
 
   return (
     <div className="space-y-3">
@@ -445,84 +554,71 @@ export function DataTab({
       ) : (
         !empty && (
           <>
-            <div
-              className="flex items-start gap-4"
-              onKeyDown={(e) => {
-                // Editors inside handle their own Escape first.
-                if (e.key !== 'Escape' || e.defaultPrevented || !sel) return
-                e.preventDefault()
-                closeRow()
-              }}
-            >
-              <div
-                ref={gridBox}
-                className={`min-w-0 flex-1 transition-opacity ${editable ? '-ml-6' : ''} ${loading ? 'opacity-60' : ''}`}
-              >
-                <DataGrid
-                  columns={page.columns}
-                  rows={gridRows}
-                  sort={query.sort}
-                  onSort={sortBy}
-                  selectedRow={sel && toGrid(sel)}
-                  onSelect={(i, column) => setSelected(fromGrid(i, column))}
-                  onEditStart={startEdit}
-                  editing={
-                    editing && {
-                      row: toGrid(editing),
-                      column: editing.column,
-                      node: (
+            <div ref={gridBox} className={`transition-opacity ${loading ? 'opacity-60' : ''}`}>
+              <DataGrid
+                columns={page.columns}
+                rows={gridRows}
+                sort={query.sort}
+                onSort={sortBy}
+                onEditStart={startEdit}
+                canEditCell={(i, j) => canEdit(fromGrid(i, j))}
+                onCellMenu={openMenu}
+                editing={
+                  editing &&
+                  editPos && {
+                    row: toGrid(editPos),
+                    column: editPos.column,
+                    node:
+                      editing.kind === 'inline' ? (
                         <InlineEditor
-                          initial={gridRows[toGrid(editing)]?.[editing.column]?.v ?? ''}
-                          onCommit={(v) => applyValue(editing, v)}
-                          onClose={() => setEditing(null)}
+                          column={page.columns[editPos.column].name}
+                          start={editing.start}
+                          onEnd={(end) => endEdit(editPos, editing.start, end, 'inline')}
                         />
-                      )
-                    }
+                      ) : editing.start === undefined ? (
+                        <span className="absolute inset-0 z-[1] flex items-center bg-sidebar px-3 text-faint shadow-[inset_0_0_0_2px_var(--color-accent)]">
+                          Loading…
+                        </span>
+                      ) : null
                   }
-                  rowState={(i) => {
-                    const p = fromGrid(i, 0)
-                    return p.draft ? 'new' : isDeleted(p) ? 'deleted' : undefined
-                  }}
-                  cellState={(i, j) => {
-                    const p = fromGrid(i, j)
-                    return !p.draft && page.columns[j].name in (staged.edits[p.row] ?? {})
-                      ? 'changed'
-                      : undefined
-                  }}
-                  placeholder={(i, j) => {
-                    const p = fromGrid(i, j)
-                    const column = page.columns[j]
-                    return p.draft && !(column.name in staged.inserts[p.row])
-                      ? draftPlaceholder(column)
-                      : undefined
-                  }}
-                  rowActions={editable ? rowActions : undefined}
-                />
-              </div>
-              {sel && (
-                <RowPanel
-                  key={`${sel.draft ? 'new' : 'row'}:${sel.row}`}
-                  title={sel.draft ? 'New row' : `Row ${sel.row + 1}`}
-                  columns={page.columns}
-                  cells={gridRows[toGrid(sel)]}
-                  source={sel.draft ? null : page.rows[sel.row]}
-                  loadFull={
-                    selKey ? (column) => api.dbCell(database.id, table, selKey, column) : null
-                  }
-                  changed={(j) =>
-                    !sel.draft && page.columns[j].name in (staged.edits[sel.row] ?? {})
-                  }
-                  placeholder={(j) =>
-                    sel.draft && !(page.columns[j].name in staged.inserts[sel.row])
-                      ? draftPlaceholder(page.columns[j])
-                      : undefined
-                  }
-                  canEdit={(j) => canEdit({ ...sel, column: j })}
-                  onApply={(j, v) => applyValue({ ...sel, column: j }, v)}
-                  onClose={closeRow}
-                />
-              )}
+                }
+                rowState={(i) => {
+                  const p = fromGrid(i, 0)
+                  return p.draft ? 'new' : isDeleted(p) ? 'deleted' : undefined
+                }}
+                cellState={(i, j) => {
+                  const p = fromGrid(i, j)
+                  return !p.draft && page.columns[j].name in (staged.edits[p.row] ?? {})
+                    ? 'changed'
+                    : undefined
+                }}
+                placeholder={(i, j) => {
+                  const p = fromGrid(i, j)
+                  const column = page.columns[j]
+                  return p.draft && !(column.name in staged.inserts[p.row])
+                    ? draftPlaceholder(column)
+                    : undefined
+                }}
+              />
             </div>
+            {expanded && expanded.start !== undefined && (
+              <ExpandedEditor
+                anchor={expanded.anchor}
+                column={page.columns[expanded.pos.column].name}
+                nullable={page.columns[expanded.pos.column].nullable}
+                start={expanded.start}
+                onEnd={(end) => endEdit(expanded.pos, expanded.start ?? null, end, 'expanded')}
+              />
+            )}
+            {menu && (
+              <ContextMenu
+                x={menu.x}
+                y={menu.y}
+                label={`${page.columns[menu.pos.column].name} cell`}
+                items={menuEntries(menu)}
+                onClose={closeMenu}
+              />
+            )}
             <div className="flex items-center justify-between gap-3 pt-2">
               <span className="text-[13px] text-muted">
                 {page.rows.length > 0
