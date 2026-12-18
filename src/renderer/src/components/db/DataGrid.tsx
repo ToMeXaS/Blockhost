@@ -16,8 +16,8 @@ export interface GridColumn {
 const PIN = 'sticky'
 /** Marks the last pinned column as the edge of the frozen area. */
 const PIN_EDGE = 'border-r border-border-soft shadow-[2px_0_4px_-2px_rgba(0,0,0,0.5)]'
-/** Fixed width of the leading row-actions column; the key column pins right after it. */
-const ACTIONS_W = 40
+/** Fixed width of the row-actions gutter outside the table's frame; the key column pins right after it. */
+const ACTIONS_W = 36
 const actionsStyle = { left: 0, width: ACTIONS_W, minWidth: ACTIONS_W, maxWidth: ACTIONS_W }
 
 const ROW_TONES = {
@@ -27,7 +27,7 @@ const ROW_TONES = {
 
 function HeaderLabel({ column, dir }: { column: GridColumn; dir?: 'asc' | 'desc' }) {
   return (
-    <span className="flex items-center gap-1.5 font-mono text-text-2">
+    <span className="flex items-center gap-1.5 font-mono text-sm font-medium text-text-2">
       {column.name}
       {column.key && (
         <>
@@ -76,7 +76,18 @@ export function DataGrid({
   const pinFirst = columns[0]?.key === true
   const keyLeft = rowActions ? ACTIONS_W : 0
   const keyStyle = { left: keyLeft }
-  const actionsEdge = rowActions && !pinFirst ? PIN_EDGE : ''
+  // With row actions the frame moves from the scroll box onto the data cells, so the
+  // actions sit in a gutter outside it.
+  const framed = !!rowActions
+  const lastCol = columns.length - 1
+  const headEdge = (j: number) =>
+    framed
+      ? `border-t border-border-soft ${j === 0 ? 'rounded-tl-btn border-l' : ''} ${j === lastCol ? 'rounded-tr-btn border-r' : ''}`
+      : ''
+  const bodyEdge = (j: number, last: boolean) =>
+    framed
+      ? `${j === 0 ? 'border-l' : ''} ${j === lastCol ? 'border-r' : ''} ${last ? 'border-b' : ''} ${last && j === 0 ? 'rounded-bl-btn' : ''} ${last && j === lastCol ? 'rounded-br-btn' : ''}`
+      : ''
 
   // Native listener: React's onWheel is passive and can't preventDefault.
   useEffect(() => {
@@ -108,14 +119,14 @@ export function DataGrid({
     // Its own scroll box (both axes) so the header can stick while the rows scroll.
     <div
       ref={boxRef}
-      className="grid-scroll max-h-[calc(100vh-300px)] overflow-auto rounded-btn border border-border-soft"
+      className={`grid-scroll max-h-[calc(100vh-300px)] overflow-auto ${framed ? '' : 'rounded-btn border border-border-soft'}`}
     >
       <table className="w-full border-separate border-spacing-0 text-sm">
         <thead className="sticky top-0 z-10">
           <tr>
             {rowActions && (
-              <Th
-                className={`${PIN} z-10 px-1 ${actionsEdge}`}
+              <th
+                className={`${PIN} z-10 bg-panel p-0`}
                 style={actionsStyle}
                 aria-label="Row actions"
               />
@@ -126,7 +137,7 @@ export function DataGrid({
                 <Th
                   key={`${j}:${c.name}`}
                   plain
-                  className={`whitespace-nowrap align-bottom ${pinFirst && j === 0 ? `${PIN} z-10 ${PIN_EDGE}` : ''}`}
+                  className={`h-14 py-3! text-sm! whitespace-nowrap align-bottom ${headEdge(j)} ${pinFirst && j === 0 ? `${PIN} z-10 ${PIN_EDGE}` : ''}`}
                   style={pinFirst && j === 0 ? keyStyle : undefined}
                   aria-sort={
                     dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : undefined
@@ -167,15 +178,12 @@ export function DataGrid({
               <tr
                 key={i}
                 aria-selected={onSelect ? isSelected : undefined}
-                className={`${trClass} group ${tone} ${isSelected ? 'shadow-[inset_3px_0_0_var(--color-accent)]' : ''}`}
+                className={`${framed ? 'group transition-colors hover:bg-panel-2/60' : `${trClass} group`} ${tone} ${isSelected && !framed ? 'shadow-[inset_3px_0_0_var(--color-accent)]' : ''}`}
               >
                 {rowActions && (
-                  <Td
-                    className={`${PIN} z-[5] px-1 py-1 ${pinTone} ${pinFirst ? '' : PIN_EDGE} ${isSelected ? 'shadow-[inset_3px_0_0_var(--color-accent)]' : ''}`}
-                    style={actionsStyle}
-                  >
+                  <td className={`${PIN} z-[5] bg-panel p-0 align-middle`} style={actionsStyle}>
                     <span className="flex justify-center">{rowActions(i)}</span>
-                  </Td>
+                  </td>
                 )}
                 {row.map((cell, j) => {
                   const isEditing = editing?.row === i && editing.column === j
@@ -200,7 +208,7 @@ export function DataGrid({
                           onEditStart?.(i, j)
                         }
                       }}
-                      className={`max-w-[320px] cursor-default truncate font-mono text-[13px] whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${pinFirst && j === 0 ? `${PIN} z-[5] ${PIN_EDGE} ${changed ? 'bg-warn-bg' : pinTone}` : changed ? 'bg-warn-bg' : ''}`}
+                      className={`max-w-[320px] cursor-default truncate font-mono text-[13px] whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${bodyEdge(j, i === rows.length - 1)} ${framed && isSelected && j === 0 ? 'shadow-[inset_3px_0_0_var(--color-accent)]' : ''} ${pinFirst && j === 0 ? `${PIN} z-[5] ${PIN_EDGE} ${changed ? 'bg-warn-bg' : pinTone}` : changed ? 'bg-warn-bg' : ''}`}
                     >
                       {isEditing ? (
                         editing.node
