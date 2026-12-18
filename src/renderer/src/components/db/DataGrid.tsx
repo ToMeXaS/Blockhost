@@ -13,7 +13,12 @@ export interface GridColumn {
 }
 
 /** Sticky first column; cells need their own opaque background to cover what scrolls under. */
-const PIN = 'sticky left-0 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.5)]'
+const PIN = 'sticky'
+/** Marks the last pinned column as the edge of the frozen area. */
+const PIN_EDGE = 'border-r border-border-soft shadow-[2px_0_4px_-2px_rgba(0,0,0,0.5)]'
+/** Fixed width of the leading row-actions column; the key column pins right after it. */
+const ACTIONS_W = 40
+const actionsStyle = { left: 0, width: ACTIONS_W, minWidth: ACTIONS_W, maxWidth: ACTIONS_W }
 
 const ROW_TONES = {
   new: 'bg-ok-bg',
@@ -72,6 +77,9 @@ export function DataGrid({
   const boxRef = useRef<HTMLDivElement>(null)
   // A leading key column stays pinned while the rest scrolls sideways.
   const pinFirst = columns[0]?.key === true
+  const keyLeft = rowActions ? ACTIONS_W : 0
+  const keyStyle = { left: keyLeft }
+  const actionsEdge = rowActions && !pinFirst ? PIN_EDGE : ''
 
   // Native listener: React's onWheel is passive and can't preventDefault.
   useEffect(() => {
@@ -108,13 +116,21 @@ export function DataGrid({
       <table className="w-full border-separate border-spacing-0 text-sm">
         <thead className="sticky top-0 z-10">
           <tr>
+            {rowActions && (
+              <Th
+                className={`${PIN} z-10 px-1 ${actionsEdge}`}
+                style={actionsStyle}
+                aria-label="Row actions"
+              />
+            )}
             {columns.map((c, j) => {
               const dir = sort?.column === c.name ? sort.dir : undefined
               return (
                 <Th
                   key={`${j}:${c.name}`}
                   plain
-                  className={`whitespace-nowrap align-bottom ${pinFirst && j === 0 ? `${PIN} z-10 border-r border-border-soft` : ''}`}
+                  className={`whitespace-nowrap align-bottom ${pinFirst && j === 0 ? `${PIN} z-10 ${PIN_EDGE}` : ''}`}
+                  style={pinFirst && j === 0 ? keyStyle : undefined}
                   aria-sort={
                     dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : undefined
                   }
@@ -134,7 +150,6 @@ export function DataGrid({
                 </Th>
               )
             })}
-            {rowActions && <Th className="w-10" aria-label="Row actions" />}
           </tr>
         </thead>
         <tbody>
@@ -157,6 +172,16 @@ export function DataGrid({
                 aria-selected={onSelect ? isSelected : undefined}
                 className={`${trClass} group ${tone} ${isSelected ? 'shadow-[inset_3px_0_0_var(--color-accent)]' : ''}`}
               >
+                {rowActions && (
+                  <Td
+                    className={`${PIN} z-[5] px-1 py-1 ${pinTone} ${pinFirst ? '' : PIN_EDGE} ${isSelected ? 'shadow-[inset_3px_0_0_var(--color-accent)]' : ''}`}
+                    style={actionsStyle}
+                  >
+                    <span className="flex justify-center opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+                      {rowActions(i)}
+                    </span>
+                  </Td>
+                )}
                 {row.map((cell, j) => {
                   const isEditing = editing?.row === i && editing.column === j
                   const changed = cellState?.(i, j) === 'changed'
@@ -164,6 +189,7 @@ export function DataGrid({
                   return (
                     <Td
                       key={j}
+                      style={pinFirst && j === 0 ? keyStyle : undefined}
                       title={isEditing ? undefined : (hint ?? cell.v ?? 'NULL')}
                       tabIndex={onSelect ? 0 : undefined}
                       onClick={() => onSelect?.(i, j)}
@@ -179,7 +205,7 @@ export function DataGrid({
                           onEditStart?.(i, j)
                         }
                       }}
-                      className={`max-w-[320px] cursor-default truncate font-mono text-[13px] whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${pinFirst && j === 0 ? `${PIN} z-[5] border-r border-border-soft ${changed ? 'bg-warn-bg' : pinTone}` : changed ? 'bg-warn-bg' : ''}`}
+                      className={`max-w-[320px] cursor-default truncate font-mono text-[13px] whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${pinFirst && j === 0 ? `${PIN} z-[5] ${PIN_EDGE} ${changed ? 'bg-warn-bg' : pinTone}` : changed ? 'bg-warn-bg' : ''}`}
                     >
                       {isEditing ? (
                         editing.node
@@ -195,13 +221,6 @@ export function DataGrid({
                     </Td>
                   )
                 })}
-                {rowActions && (
-                  <Td className="w-10 px-1 py-1">
-                    <span className="flex justify-center opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
-                      {rowActions(i)}
-                    </span>
-                  </Td>
-                )}
               </tr>
             )
           })}
