@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import type { DbCell } from '../../../../shared/types'
 import { KeyIcon } from '../icons'
+import { wheelToHorizontal } from '../../lib/gridWheel'
 import { Td, Th, trClass } from '../ui'
 
 export type CellState = 'changed' | 'new' | 'deleted' | undefined
@@ -10,6 +11,9 @@ export interface GridColumn {
   type?: string
   key?: boolean
 }
+
+/** Sticky first column; cells need their own opaque background to cover what scrolls under. */
+const PIN = 'sticky left-0 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.5)]'
 
 const ROW_TONES = {
   new: 'bg-ok-bg',
@@ -65,9 +69,42 @@ export function DataGrid({
   /** Faint hint shown instead of a cell that has no value yet (draft rows); undefined = none. */
   placeholder?: (row: number, column: number) => string | undefined
 }) {
+  const boxRef = useRef<HTMLDivElement>(null)
+  // A leading key column stays pinned while the rest scrolls sideways.
+  const pinFirst = columns[0]?.key === true
+
+  // Native listener: React's onWheel is passive and can't preventDefault.
+  useEffect(() => {
+    const box = boxRef.current
+    if (!box) return
+    const onWheel = (e: WheelEvent) => {
+      const delta = wheelToHorizontal({
+        deltaX: e.deltaX,
+        deltaY: e.deltaY,
+        deltaMode: e.deltaMode,
+        shiftKey: e.shiftKey,
+        ctrlKey: e.ctrlKey,
+        overHeader: e.target instanceof Element && e.target.closest('thead') !== null,
+        canScrollX: box.scrollWidth > box.clientWidth,
+        canScrollY: box.scrollHeight > box.clientHeight,
+        clientWidth: box.clientWidth
+      })
+      if (delta === null) return
+      const before = box.scrollLeft
+      box.scrollLeft += delta
+      // At either edge, let the page scroll instead.
+      if (box.scrollLeft !== before) e.preventDefault()
+    }
+    box.addEventListener('wheel', onWheel, { passive: false })
+    return () => box.removeEventListener('wheel', onWheel)
+  }, [])
+
   return (
     // Its own scroll box (both axes) so the header can stick while the rows scroll.
-    <div className="max-h-[calc(100vh-300px)] overflow-auto rounded-btn border border-border-soft">
+    <div
+      ref={boxRef}
+      className="grid-scroll max-h-[calc(100vh-300px)] overflow-auto rounded-btn border border-border-soft"
+    >
       <table className="w-full border-separate border-spacing-0 text-sm">
         <thead className="sticky top-0 z-10">
           <tr>
@@ -77,7 +114,7 @@ export function DataGrid({
                 <Th
                   key={`${j}:${c.name}`}
                   plain
-                  className="whitespace-nowrap align-bottom"
+                  className={`whitespace-nowrap align-bottom ${pinFirst && j === 0 ? `${PIN} z-10 border-r border-border-soft` : ''}`}
                   aria-sort={
                     dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : undefined
                   }
@@ -106,6 +143,14 @@ export function DataGrid({
             const isSelected = selectedRow === i
             // Draft and deleted rows keep their tone; the accent bar marks them as selected.
             const tone = state ? ROW_TONES[state] : isSelected ? 'bg-panel-2' : ''
+            // Pinned cells repeat the row's tint, since the row's own background is see-through.
+            const pinTone = state
+              ? state === 'new'
+                ? 'bg-ok-bg'
+                : 'bg-bad-bg'
+              : isSelected
+                ? 'bg-panel-2'
+                : 'bg-panel group-hover:bg-panel-2'
             return (
               <tr
                 key={i}
@@ -134,7 +179,7 @@ export function DataGrid({
                           onEditStart?.(i, j)
                         }
                       }}
-                      className={`max-w-[320px] cursor-default truncate font-mono text-[13px] whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${changed ? 'bg-warn-bg' : ''}`}
+                      className={`max-w-[320px] cursor-default truncate font-mono text-[13px] whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${pinFirst && j === 0 ? `${PIN} z-[5] border-r border-border-soft ${changed ? 'bg-warn-bg' : pinTone}` : changed ? 'bg-warn-bg' : ''}`}
                     >
                       {isEditing ? (
                         editing.node

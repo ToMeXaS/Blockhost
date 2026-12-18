@@ -184,3 +184,18 @@ body {
     opacity: 0;
   }
 }
+
+/* The data grid's own always-visible scrollbar, so wide tables show they scroll sideways. */
+.grid-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.grid-scroll::-webkit-scrollbar-thumb {
+  background: var(--color-border-strong);
+  border-radius: 4px;
+}
+
+.grid-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--color-faint);
+}
