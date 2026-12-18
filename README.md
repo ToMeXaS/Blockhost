@@ -26,12 +26,13 @@ and CPU, RAM and TPS charts for the last hour. The header shows how long the ser
 when its next daily restart is. The console colors warnings, filters chat and takes commands.
 
 **Make it yours.** Settings → Server listing sets the server icon and a colored MOTD with a live
-preview of the multiplayer list. The icon also shows on the server's tab and card.
+preview of the multiplayer list. The icon also shows next to the server in the sidebar.
 
 ![Settings → Server listing with a live multiplayer-list preview, the icon picker and the MOTD editor](docs/images/server-listing.png)
 
-**Switch servers like browser tabs.** Every server you open gets a tab at the top; each keeps the
-page you were on, Ctrl+Tab cycles through them, and they're still there next time you start the app.
+**Every server in the sidebar.** Your servers are listed down the left with their icon and a
+status dot; each keeps the page you were on, Ctrl+Tab cycles through them, and Blockhost opens on
+the server you used last.
 
 ![The live console with timestamped, color-coded log lines and a command box](docs/images/console.png)
 
