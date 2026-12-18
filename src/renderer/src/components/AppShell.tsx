@@ -1,16 +1,10 @@
 import type { ReactNode } from 'react'
 import type { ServerView } from '../../../shared/types'
+import { STATUS_DOT, STATUS_LABEL } from '../lib/format'
 import { sidebarSectionsFor, type Section } from '../lib/routes'
 import { DiskUsagePanel } from './DiskUsagePanel'
-import {
-  BackupsIcon,
-  ConnectIcon,
-  DatabaseIcon,
-  Logo,
-  PlusIcon,
-  ServersIcon,
-  SettingsIcon
-} from './icons'
+import { BackupsIcon, ConnectIcon, DatabaseIcon, Logo, PlusIcon, SettingsIcon } from './icons'
+import { ServerIcon } from './ServerIcon'
 import { UpdateCard, UpdateReadyButton } from './UpdateCard'
 
 const SECTION_ICONS: Partial<Record<Section, ReactNode>> = {
@@ -21,12 +15,14 @@ const SECTION_ICONS: Partial<Record<Section, ReactNode>> = {
 }
 
 interface Props {
-  active: 'list' | 'new' | 'server'
+  active: 'start' | 'new' | 'server'
+  servers: ServerView[]
   current?: ServerView
   section?: Section
   offline: boolean
   onSection: (section: Section) => void
-  onAllServers: () => void
+  onOpenServer: (id: string) => void
+  onHome: () => void
   onNewServer: () => void
   children: ReactNode
 }
@@ -58,10 +54,51 @@ function NavItem({
   )
 }
 
+function statusText(server: ServerView): string {
+  if (server.installState === 'installing') return 'Installing…'
+  if (server.installState === 'failed') return 'Install failed'
+  return STATUS_LABEL[server.status]
+}
+
+function ServerNavItem({
+  server,
+  active,
+  onClick
+}: {
+  server: ServerView
+  active: boolean
+  onClick: () => void
+}) {
+  const label = `${server.name} — ${statusText(server)}`
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      aria-current={active ? 'page' : undefined}
+      onClick={onClick}
+      className={`flex min-h-10 w-full items-center gap-3 rounded-btn px-3 text-sm font-medium transition-colors ${
+        active ? 'bg-nav-active text-accent' : 'text-nav hover:bg-panel hover:text-text'
+      }`}
+    >
+      <span className="relative shrink-0">
+        <ServerIcon serverId={server.id} size={18} />
+        <span
+          className={`absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full ring-2 min-[1000px]:hidden ${active ? 'ring-nav-active' : 'ring-sidebar'} ${STATUS_DOT[server.status]}`}
+        />
+      </span>
+      <span className="hidden flex-1 truncate text-left min-[1000px]:inline">{server.name}</span>
+      <span
+        className={`hidden h-2 w-2 shrink-0 rounded-full min-[1000px]:block ${STATUS_DOT[server.status]}`}
+      />
+    </button>
+  )
+}
+
 function NavGroup({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="space-y-1">
-      <p className="hidden px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-faint min-[1000px]:block">
+      <p className="hidden truncate px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-faint min-[1000px]:block">
         {title}
       </p>
       {children}
@@ -71,11 +108,13 @@ function NavGroup({ title, children }: { title: string; children: ReactNode }) {
 
 export function AppShell({
   active,
+  servers,
   current,
   section,
   offline,
   onSection,
-  onAllServers,
+  onOpenServer,
+  onHome,
   onNewServer,
   children
 }: Props) {
@@ -84,9 +123,9 @@ export function AppShell({
       <aside className="flex w-16 shrink-0 flex-col bg-sidebar min-[1000px]:w-[248px]">
         <button
           type="button"
-          onClick={onAllServers}
+          onClick={onHome}
           className="flex h-[72px] shrink-0 items-center gap-3 px-3 min-[1000px]:px-5"
-          title="All servers"
+          title="Blockhost"
         >
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-btn bg-panel">
             <Logo className="h-5 w-5" />
@@ -101,13 +140,15 @@ export function AppShell({
           aria-label="Navigation"
           className="mt-2 flex flex-1 flex-col gap-6 overflow-y-auto px-3"
         >
-          <NavGroup title="Menu">
-            <NavItem
-              icon={<ServersIcon />}
-              label="All servers"
-              active={active === 'list'}
-              onClick={onAllServers}
-            />
+          <NavGroup title="Servers">
+            {servers.map((s) => (
+              <ServerNavItem
+                key={s.id}
+                server={s}
+                active={s.id === current?.id}
+                onClick={() => onOpenServer(s.id)}
+              />
+            ))}
             <NavItem
               icon={<PlusIcon />}
               label="New server"
@@ -116,7 +157,7 @@ export function AppShell({
             />
           </NavGroup>
           {current && section && (
-            <NavGroup title="Server">
+            <NavGroup title={current.name}>
               {sidebarSectionsFor(current.type).map((s) => (
                 <NavItem
                   key={s.id}

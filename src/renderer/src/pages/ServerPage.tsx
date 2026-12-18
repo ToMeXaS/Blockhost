@@ -4,7 +4,6 @@ import { useStopConfirm } from '../components/ConfirmDialog'
 import { ConsolePanel } from '../components/ConsolePanel'
 import { HeaderArt } from '../components/HeaderArt'
 import {
-  ArrowLeftIcon,
   ChipIcon,
   ClockIcon,
   CubeIcon,
@@ -48,7 +47,6 @@ interface Props {
   online: string[]
   contentUpdates: number
   onSection: (section: Section) => void
-  onAllServers: () => void
   onChanged: () => void
   onDeleted: () => void
 }
@@ -75,8 +73,7 @@ function useNow(active: boolean, intervalMs: number): number {
 }
 
 export function ServerPage(props: Props) {
-  const { server, section, online, contentUpdates, onSection, onAllServers, onChanged, onDeleted } =
-    props
+  const { server, section, online, contentUpdates, onSection, onChanged, onDeleted } = props
   const toast = useToast()
   const autoRestart = useAutoRestart(server.id)
   const stopConfirm = useStopConfirm()
@@ -172,14 +169,6 @@ export function ServerPage(props: Props) {
     <div className="relative flex min-h-0 flex-1 flex-col">
       <HeaderArt />
       <div className={`${pageClass} relative space-y-4 pb-0`}>
-        <button
-          type="button"
-          onClick={onAllServers}
-          className="inline-flex items-center gap-2 text-sm text-text-2 transition-colors hover:text-text"
-        >
-          <ArrowLeftIcon className="h-4 w-4" />
-          All servers
-        </button>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-4">
             <ServerIcon serverId={server.id} size={56} />
