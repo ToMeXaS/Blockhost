@@ -27,18 +27,15 @@ const ROW_TONES = {
 
 function HeaderLabel({ column, dir }: { column: GridColumn; dir?: 'asc' | 'desc' }) {
   return (
-    <span className="flex flex-col items-start gap-0.5">
-      <span className="flex items-center gap-1.5 font-mono text-text-2">
-        {column.name}
-        {column.key && (
-          <>
-            <KeyIcon className="h-3.5 w-3.5 text-warn" />
-            <span className="sr-only">(key)</span>
-          </>
-        )}
-        {dir && <span className="text-accent">{dir === 'asc' ? '▲' : '▼'}</span>}
-      </span>
-      {column.type && <span className="text-[11px] font-normal text-faint">{column.type}</span>}
+    <span className="flex items-center gap-1.5 font-mono text-text-2">
+      {column.name}
+      {column.key && (
+        <>
+          <KeyIcon className="h-3.5 w-3.5 text-warn" />
+          <span className="sr-only">(key)</span>
+        </>
+      )}
+      {dir && <span className="text-accent">{dir === 'asc' ? '▲' : '▼'}</span>}
     </span>
   )
 }
@@ -140,7 +137,7 @@ export function DataGrid({
                       type="button"
                       onClick={() => onSort(c.name)}
                       className="text-left transition-colors hover:text-text"
-                      title="Sort by this column"
+                      title={c.type ? `${c.type} · Click to sort` : 'Click to sort'}
                     >
                       <HeaderLabel column={c} dir={dir} />
                     </button>
