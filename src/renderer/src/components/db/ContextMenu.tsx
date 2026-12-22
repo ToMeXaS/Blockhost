@@ -14,7 +14,7 @@ export type ContextMenuEntry =
 
 /** Same floating panel as Menu and Select in ui.tsx. */
 const PANEL =
-  'fixed z-50 min-w-[200px] rounded-btn border border-border-strong bg-panel p-1 shadow-xl shadow-black/40'
+  'fixed z-50 min-w-[200px] rounded-btn border border-border bg-panel p-1 shadow-xl shadow-black/40'
 
 /**
  * A themed menu opened at a point (right-click) rather than under a button. Focus moves to the

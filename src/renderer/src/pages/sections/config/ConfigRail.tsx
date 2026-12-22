@@ -90,9 +90,9 @@ export function ConfigRail({
                 onSelect(item.id)
               }}
               aria-current={item.id === current ? 'true' : undefined}
-              className={`flex w-full items-center justify-between gap-2 rounded-btn px-2.5 py-1.5 text-left text-[13px] transition-colors ${
+              className={`flex w-full items-center justify-between gap-2 rounded-btn px-2.5 py-1.5 text-left text-[13px] focus-visible:-outline-offset-2 transition-colors ${
                 item.id === current
-                  ? 'bg-nav-active text-text'
+                  ? 'bg-nav-active font-medium text-text'
                   : 'text-muted hover:bg-panel-2/60 hover:text-text'
               }`}
             >

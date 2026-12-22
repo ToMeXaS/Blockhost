@@ -98,16 +98,15 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
       onAnimationEnd={(e) => {
         if (leaving && e.target === e.currentTarget) onDismiss(toast.id)
       }}
-      className="toast group pointer-events-auto relative flex items-start gap-3 overflow-hidden rounded-card border border-border-strong py-3 pr-3 pl-3"
+      className="toast group pointer-events-auto relative flex items-start gap-2.5 overflow-hidden rounded-card border border-border py-3 pr-3 pl-3"
     >
-      <span className="toast-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-btn [&>svg]:h-[18px] [&>svg]:w-[18px]">
+      <span className="toast-icon flex h-5 w-5 shrink-0 items-center justify-center rounded-btn [&>svg]:h-[18px] [&>svg]:w-[18px]">
         {tone.icon}
       </span>
       <div className="min-w-0 flex-1 pt-px">
-        <div className="toast-label text-[11px] font-semibold tracking-[0.08em] uppercase">
-          {tone.label}
-        </div>
-        <p className="mt-0.5 text-[13px] leading-snug break-words text-text-2">{toast.message}</p>
+        {/* The icon says it for everyone else. */}
+        <span className="sr-only">{tone.label}: </span>
+        <p className="text-[13px] leading-5 break-words text-text">{toast.message}</p>
       </div>
       <button
         type="button"

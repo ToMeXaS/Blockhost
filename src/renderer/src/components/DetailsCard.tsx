@@ -5,7 +5,7 @@ import { Card, TextLink } from './ui'
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex min-h-9 items-center justify-between gap-3">
+    <div className="flex justify-between gap-3 py-1">
       <dt className="shrink-0 text-muted">{label}</dt>
       <dd className="min-w-0 truncate text-text">{children}</dd>
     </div>
@@ -17,7 +17,7 @@ export function DetailsCard({ server, onEdit }: { server: ServerView; onEdit: ()
   const address = serverAddress(server)
   return (
     <Card title="Details" actions={<TextLink onClick={onEdit}>Edit</TextLink>}>
-      <dl className="divide-y divide-border-soft text-sm">
+      <dl className="-my-1 text-[13px]">
         <Row label="Name">
           <span title={server.name}>{server.name}</span>
         </Row>
@@ -27,9 +27,7 @@ export function DetailsCard({ server, onEdit }: { server: ServerView; onEdit: ()
         <Row label="Memory">{formatRam(server.ramMb)}</Row>
         <Row label="Java">{javaLabel(server.javaPath)}</Row>
         <Row label="Address">
-          <span title={address} className="font-mono text-[13px]">
-            {address}
-          </span>
+          <span title={address}>{address}</span>
         </Row>
       </dl>
     </Card>

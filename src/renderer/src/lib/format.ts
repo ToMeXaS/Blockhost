@@ -14,8 +14,9 @@ export const STATUS_LABEL: Record<ServerStatus, string> = {
   crashed: 'Crashed'
 }
 
+/** Square marks told apart by shape as well as colour: hollow is off, filled is not. */
 export const STATUS_DOT: Record<ServerStatus, string> = {
-  stopped: 'bg-danger',
+  stopped: 'border-2 border-danger',
   starting: 'bg-warn animate-pulse',
   running: 'bg-ok-text',
   stopping: 'bg-warn animate-pulse',
@@ -125,22 +126,6 @@ export function dimensionOf(id: string | undefined): WorldDimension | null {
   return (id && DIMENSION_IDS[id]) || null
 }
 
-export const AVATAR_COLORS = [
-  '#6FA8F5',
-  '#F2B84B',
-  '#C792EA',
-  '#8BE36B',
-  '#F2958A',
-  '#5FD3C6'
-] as const
-
-/** A stable colour for a player's letter avatar. */
-export function avatarColor(name: string): string {
-  let hash = 0
-  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0
-  return AVATAR_COLORS[hash % AVATAR_COLORS.length]!
-}
-
 /** The address players use: the playit address when shared, otherwise localhost. */
 export function serverAddress(server: Pick<ServerView, 'port' | 'tunnel'>): string {
   const tunnel = server.tunnel
@@ -188,14 +173,14 @@ export function backupHint(
   }
 }
 
-/** Header uptime: "Up 12 m", "Up 3 h 12 m", "Up 2 d 4 h". */
+/** Header uptime: "up 12 min", "up 3 h 12 min", "up 2 d 4 h". */
 export function upLabel(ms: number): string {
   const minutes = Math.floor(Math.max(0, ms) / 60_000)
-  if (minutes < 1) return 'Up less than a minute'
-  if (minutes < 60) return `Up ${minutes} m`
+  if (minutes < 1) return 'up less than a minute'
+  if (minutes < 60) return `up ${minutes} min`
   const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `Up ${hours} h ${minutes % 60} m`
-  return `Up ${Math.floor(hours / 24)} d ${hours % 24} h`
+  if (hours < 24) return `up ${hours} h ${minutes % 60} min`
+  return `up ${Math.floor(hours / 24)} d ${hours % 24} h`
 }
 
 /** The next local occurrence of a 'HH:MM' time: today if still ahead, else tomorrow. */
@@ -208,13 +193,13 @@ export function nextRestart(time: string, now: Date): Date {
 
 export const RESTART_COUNTDOWN_MS = 5 * 60_000
 
-/** "Restarts at 04:00", or "Restarting in 3:12" within the last 5 minutes. */
+/** "restarts at 04:00", or "restarting in 3:12" within the last 5 minutes. */
 export function restartLabel(due: Date, now: Date): string {
   const left = due.getTime() - now.getTime()
   if (left > RESTART_COUNTDOWN_MS) {
     const pad = (n: number): string => String(n).padStart(2, '0')
-    return `Restarts at ${pad(due.getHours())}:${pad(due.getMinutes())}`
+    return `restarts at ${pad(due.getHours())}:${pad(due.getMinutes())}`
   }
   const total = Math.max(0, Math.ceil(left / 1000))
-  return `Restarting in ${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
+  return `restarting in ${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
 }

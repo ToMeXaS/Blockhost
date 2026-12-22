@@ -1,46 +1,52 @@
 @import 'tailwindcss';
 
+/*
+ * Text is at least 4.5:1 and control edges at least 3:1 against every surface they sit on.
+ * Blue marks actions and what's selected; green, amber and red only ever mean status.
+ */
 @theme {
-  --color-bg: #121620;
-  --color-sidebar: #121620;
-  --color-panel: #1b2130;
-  --color-panel-2: #232a3b;
-  --color-console: #161b27;
-  --color-nav-active: #1f2a44;
-  --color-border: #232a3b;
-  --color-border-soft: #232a3b;
-  --color-border-strong: #2a3245;
-  --color-ring: #2a3245;
-  --color-text: #e9edf5;
-  --color-text-2: #c7cfdd;
-  --color-muted: #8a94a8;
-  --color-nav: #a3acbd;
-  --color-faint: #6b7488;
-  --color-accent: #3d8bfd;
+  --color-bg: #1b1e22;
+  --color-sidebar: #15171a;
+  --color-panel: #23272c;
+  --color-panel-2: #2a2f35;
+  --color-console: #15171a;
+  --color-nav-active: #2a2f35;
+  --color-border: #343a42;
+  --color-border-soft: #343a42;
+  --color-border-strong: #69727e;
+  --color-text: #eef0f2;
+  --color-text-2: #d3d7dc;
+  --color-muted: #aeb5be;
+  --color-nav: #aeb5be;
+  --color-faint: #9aa2ad;
+  /* Solid blue under white text; mark is the lighter one for lines, bars and focus. */
+  --color-accent: #2c6be0;
+  --color-accent-hover: #245bc2;
   --color-accent-ink: #ffffff;
-  --color-link: #5aa0ff;
-  --color-info: #5aa0ff;
-  --color-warn: #f2b84b;
-  --color-danger: #ff7a7a;
-  --color-ok-bg: #13291f;
-  --color-ok-text: #5fd38d;
-  --color-ok-border: #1d3d2c;
-  --color-bad-bg: #2d1820;
-  --color-bad-border: #4a2432;
-  --color-stop-bg: #f0524f;
-  --color-stop-text: #ffffff;
-  --color-stop-border: #f0524f;
-  --color-info-bg: #172440;
-  --color-info-border: #23396a;
-  --color-warn-bg: #2c2416;
-  --color-warn-border: #4a3b1e;
+  --color-mark: #5b95f5;
+  --color-idle: #4a525d;
+  --color-link: #8ab4ff;
+  --color-info: #8ab4ff;
+  --color-warn: #e9b44c;
+  --color-danger: #ff8a84;
+  --color-ok-bg: #1a2b23;
+  --color-ok-text: #5ccb8f;
+  --color-ok-border: #2b4d3b;
+  --color-bad-bg: #33211f;
+  --color-bad-border: #5e3532;
+  --color-stop-bg: #c8373a;
+  --color-stop-hover: #ad2d30;
+  --color-info-bg: #1c2738;
+  --color-info-border: #2f4568;
+  --color-warn-bg: #2e281a;
+  --color-warn-border: #55472a;
 
-  --radius-card: 14px;
-  --radius-btn: 9px;
-  --radius-sm: 7px;
+  --radius-card: 8px;
+  --radius-btn: 5px;
+  --radius-sm: 4px;
 
-  --font-sans: 'Geist Variable', 'Segoe UI', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono Variable', Consolas, monospace;
+  --font-sans: 'IBM Plex Sans Variable', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', Consolas, monospace;
 }
 
 html,
@@ -52,6 +58,9 @@ body,
 body {
   margin: 0;
   font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
   background: var(--color-bg);
   color: var(--color-text);
   color-scheme: dark;
@@ -60,6 +69,36 @@ body {
 
 ::selection {
   background: color-mix(in srgb, var(--color-accent) 35%, transparent);
+}
+
+/* Keyboard focus is always visible; fields that show it on their border opt out. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-link);
+    outline-offset: 2px;
+  }
+}
+
+/* Sliders: the browser's own track turns white next to a dark accent colour. */
+input[type='range'] {
+  appearance: none;
+  height: 18px;
+  background: transparent;
+}
+
+input[type='range']::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-border-strong);
+}
+
+input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  border-radius: 8px;
+  background: var(--color-mark);
 }
 
 /* Thin scrollbars whose thumb only shows while scrolling (see lib/scrollbars.ts). */
@@ -90,25 +129,16 @@ body {
   background: var(--color-faint);
 }
 
-/* Toasts: a panel card tinted by its tone (--tone), with a bar that drains until it closes. */
+/* Toasts: a raised panel with its tone on the icon and the bar that drains until it closes. */
 .toast {
   --tone: var(--color-info);
-  background:
-    radial-gradient(
-      120% 140% at 0% 0%,
-      color-mix(in srgb, var(--tone) 9%, transparent),
-      transparent 55%
-    ),
-    var(--color-panel);
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--tone) 6%, transparent),
-    0 18px 40px -12px rgb(0 0 0 / 0.65),
-    0 4px 12px -4px rgb(0 0 0 / 0.5);
-  animation: toast-in 260ms cubic-bezier(0.21, 1.02, 0.73, 1);
+  background: var(--color-panel);
+  box-shadow: 0 12px 28px -8px rgb(0 0 0 / 0.6);
+  animation: toast-in 200ms ease-out;
 }
 
 .toast[data-tone='success'] {
-  --tone: var(--color-accent);
+  --tone: var(--color-ok-text);
 }
 .toast[data-tone='error'] {
   --tone: var(--color-danger);
@@ -123,18 +153,10 @@ body {
 
 .toast-icon {
   color: var(--tone);
-  background: color-mix(in srgb, var(--tone) 12%, var(--color-panel));
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--tone) 28%, transparent),
-    0 0 16px -4px color-mix(in srgb, var(--tone) 45%, transparent);
-}
-
-.toast-label {
-  color: var(--tone);
 }
 
 .toast-progress {
-  background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 40%, transparent), var(--tone));
+  background: var(--tone);
   transform-origin: left;
   animation: toast-progress linear forwards;
 }
@@ -146,14 +168,14 @@ body {
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: translateX(24px) scale(0.97);
+    transform: translateX(24px);
   }
 }
 
 @keyframes toast-out {
   to {
     opacity: 0;
-    transform: translateX(24px) scale(0.97);
+    transform: translateX(24px);
   }
 }
 

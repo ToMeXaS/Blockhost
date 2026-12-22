@@ -92,7 +92,7 @@ export function SaveChangesDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="w-full max-w-2xl space-y-3 rounded-card bg-panel p-5 shadow-xl shadow-black/40"
+        className="w-full max-w-2xl space-y-3 rounded-card border border-border bg-panel p-5 shadow-xl shadow-black/40"
       >
         <h2 id={titleId} className="text-[15px] font-semibold break-all text-text">
           Save {n} {n === 1 ? 'change' : 'changes'} to {table}?

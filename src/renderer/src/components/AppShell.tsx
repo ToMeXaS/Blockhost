@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import type { ServerView } from '../../../shared/types'
 import { serverDot, serverStatusText } from '../lib/format'
 import { sectionsFor, type Section } from '../lib/routes'
-import { DiskUsagePanel } from './DiskUsagePanel'
+import { DiskFree, DiskWarnings } from './DiskUsagePanel'
 import {
   BackupsIcon,
   ConnectIcon,
@@ -16,6 +16,7 @@ import {
   SettingsIcon
 } from './icons'
 import { ServerIcon } from './ServerIcon'
+import { StatusMark } from './ui'
 import { UpdateCard, UpdateReadyButton } from './UpdateCard'
 
 const SECTION_ICONS: Record<Section, ReactNode> = {
@@ -44,6 +45,12 @@ interface Props {
   children: ReactNode
 }
 
+/** Grey for the selected row, so blue is left for things you can do. */
+const navClass = (active: boolean): string =>
+  `flex min-h-8 w-full items-center justify-center gap-2.5 rounded-btn px-2 text-sm transition-colors min-[1000px]:justify-start ${
+    active ? 'bg-nav-active font-medium text-text' : 'text-nav hover:bg-panel hover:text-text'
+  }`
+
 function NavItem({
   icon,
   label,
@@ -66,19 +73,17 @@ function NavItem({
       }
       aria-current={active ? 'page' : undefined}
       onClick={onClick}
-      className={`flex min-h-9 w-full items-center gap-3 rounded-btn px-3 text-sm font-medium transition-colors ${
-        active ? 'bg-nav-active text-accent' : 'text-nav hover:bg-panel hover:text-text'
-      }`}
+      className={navClass(active)}
     >
-      <span className="relative h-[18px] w-[18px] shrink-0 [&>svg]:h-full [&>svg]:w-full">
+      <span className="relative h-[18px] w-[18px] shrink-0 min-[1000px]:h-4 min-[1000px]:w-4 [&>svg]:h-full [&>svg]:w-full">
         {icon}
         {updates > 0 && (
-          <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-accent ring-2 ring-sidebar min-[1000px]:hidden" />
+          <span className="absolute -right-1 -top-1 h-2 w-2 bg-mark ring-2 ring-sidebar min-[1000px]:hidden" />
         )}
       </span>
       <span className="hidden flex-1 truncate text-left min-[1000px]:inline">{label}</span>
       {updates > 0 && (
-        <span className="hidden rounded-sm bg-accent px-1.5 font-mono text-[11px] text-accent-ink min-[1000px]:inline">
+        <span className="hidden rounded-sm bg-accent px-1.5 text-xs leading-[18px] text-accent-ink min-[1000px]:inline">
           {updates}
         </span>
       )}
@@ -109,30 +114,20 @@ function ServerNavItem({
       aria-label={label}
       aria-current={active ? 'true' : undefined}
       onClick={onClick}
-      className={`flex min-h-9 w-full items-center gap-3 rounded-btn px-3 text-sm font-medium transition-colors ${
-        active ? 'bg-nav-active text-accent' : 'text-nav hover:bg-panel hover:text-text'
-      }`}
+      className={navClass(active)}
     >
-      <span className="relative shrink-0">
-        <ServerIcon serverId={server.id} size={18} />
+      <span className="relative shrink-0 min-[1000px]:hidden">
+        <ServerIcon serverId={server.id} size={20} />
+        {/* The backing keeps a hollow mark readable on top of the icon. */}
         <span
-          className={`absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full ring-2 min-[1000px]:hidden ${active ? 'ring-nav-active' : 'ring-sidebar'} ${dot}`}
-        />
+          className={`absolute -bottom-0.5 -right-0.5 bg-sidebar ring-2 ${active ? 'ring-nav-active' : 'ring-sidebar'}`}
+        >
+          <StatusMark className={`block ${dot}`} />
+        </span>
       </span>
+      <StatusMark className={`hidden min-[1000px]:block ${dot}`} />
       <span className="hidden flex-1 truncate text-left min-[1000px]:inline">{server.name}</span>
-      <span className={`hidden h-2 w-2 shrink-0 rounded-full min-[1000px]:block ${dot}`} />
     </button>
-  )
-}
-
-function NavGroup({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="space-y-0.5">
-      <p className="hidden truncate px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-faint min-[1000px]:block">
-        {title}
-      </p>
-      {children}
-    </div>
   )
 }
 
@@ -151,46 +146,41 @@ export function AppShell({
 }: Props) {
   return (
     <div className="flex h-screen bg-bg text-text">
-      <aside className="flex w-16 shrink-0 flex-col bg-sidebar min-[1000px]:w-[248px]">
+      <aside className="flex w-16 shrink-0 flex-col border-r border-border bg-sidebar min-[1000px]:w-[200px]">
         <button
           type="button"
           onClick={onHome}
-          className="flex h-16 shrink-0 items-center gap-3 px-3 min-[1000px]:px-5"
+          className="mx-2 mt-2 flex h-10 shrink-0 items-center justify-center gap-2.5 rounded-btn px-2 min-[1000px]:justify-start"
           title="Blockhost"
         >
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-btn bg-panel">
-            <Logo className="h-5 w-5" />
-          </span>
-          <span className="hidden text-left leading-tight min-[1000px]:block">
-            <span className="block text-[15px] font-bold tracking-tight">Blockhost</span>
-            <span className="block text-xs text-muted">Admin panel</span>
-          </span>
+          <Logo className="h-5 w-5 shrink-0" />
+          <span className="hidden font-semibold min-[1000px]:inline">Blockhost</span>
         </button>
 
         <nav
           aria-label="Navigation"
-          className="mt-1 flex flex-1 flex-col gap-4 overflow-y-auto px-3"
+          className="mt-1 flex flex-1 flex-col overflow-y-auto px-2 pb-2 pt-0.5"
         >
-          <NavGroup title="Servers">
-            <div className="max-h-[35vh] space-y-0.5 overflow-y-auto">
-              {servers.map((s) => (
-                <ServerNavItem
-                  key={s.id}
-                  server={s}
-                  active={s.id === current?.id}
-                  onClick={() => onOpenServer(s.id)}
-                />
-              ))}
-            </div>
+          <div className="max-h-[35vh] shrink-0 space-y-0.5 overflow-y-auto">
+            {servers.map((s) => (
+              <ServerNavItem
+                key={s.id}
+                server={s}
+                active={s.id === current?.id}
+                onClick={() => onOpenServer(s.id)}
+              />
+            ))}
+          </div>
+          <div className="mt-0.5">
             <NavItem
               icon={<PlusIcon />}
               label="New server"
               active={active === 'new'}
               onClick={onNewServer}
             />
-          </NavGroup>
+          </div>
           {current && section && (
-            <NavGroup title={current.name}>
+            <div className="mt-2.5 space-y-0.5 border-t border-border-soft pt-2.5">
               {sectionsFor(current.type).map((s) => (
                 <NavItem
                   key={s.id}
@@ -201,13 +191,13 @@ export function AppShell({
                   onClick={() => onSection(s.id)}
                 />
               ))}
-            </NavGroup>
+            </div>
           )}
         </nav>
 
-        <div className="hidden space-y-2 p-3 min-[1000px]:block">
-          {current && <DiskUsagePanel server={current} />}
-          <UpdateCard />
+        <div className="hidden space-y-2 px-4 pb-3 pt-1 text-[13px] min-[1000px]:block">
+          {current && <DiskWarnings server={current} />}
+          <UpdateCard aside={current && <DiskFree server={current} />} />
         </div>
         <div className="p-3 min-[1000px]:hidden">
           <UpdateReadyButton />
@@ -216,7 +206,7 @@ export function AppShell({
 
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">
         {offline && (
-          <div className="border-b border-warn-border bg-warn-bg px-8 py-1.5 text-[13px] text-warn">
+          <div className="border-b border-warn-border bg-warn-bg px-5 py-1.5 text-[13px] text-warn">
             You seem to be offline. Version lists may be out of date.
           </div>
         )}

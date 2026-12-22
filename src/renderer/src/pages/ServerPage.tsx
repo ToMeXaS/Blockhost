@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react'
 import type { ServerView } from '../../../shared/types'
 import { useStopConfirm } from '../components/ConfirmDialog'
 import { ConsolePanel } from '../components/ConsolePanel'
-import { HeaderArt } from '../components/HeaderArt'
 import { InstallPanel } from '../components/InstallPanel'
 import { ServerHeader } from '../components/ServerHeader'
 import { useToast } from '../components/Toaster'
@@ -129,10 +128,9 @@ export function ServerPage(props: Props) {
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <HeaderArt />
       {/* The extra 6px matches the scrollbar space the page area below reserves. */}
-      <div className="relative pr-1.5">
-        <div className={`${pageClass} space-y-4 !py-4`}>
+      <div className="border-b border-border pr-1.5">
+        <div className={`${pageClass} space-y-3 !py-3`}>
           <ServerHeader
             server={server}
             now={now}
@@ -195,7 +193,7 @@ export function ServerPage(props: Props) {
       <div
         className={`relative min-h-0 flex-1 [scrollbar-gutter:stable] ${fills ? 'overflow-hidden' : 'overflow-auto'}`}
       >
-        <div className={`${pageClass} !pt-2 ${fills ? 'h-full pb-5' : ''}`}>
+        <div className={`${pageClass} ${fills ? 'h-full' : ''}`}>
           {!ready ? (
             <InstallPanel
               key={server.installState}

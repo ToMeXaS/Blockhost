@@ -59,7 +59,7 @@ export function InlineEditor({
   return (
     <input
       ref={ref}
-      className="absolute inset-0 z-[1] w-full min-w-0 bg-sidebar px-3 font-mono text-[13px] text-text shadow-[inset_0_0_0_2px_var(--color-accent)] outline-none"
+      className="absolute inset-0 z-[1] w-full min-w-0 bg-sidebar px-3 font-mono text-[13px] text-text shadow-[inset_0_0_0_2px_var(--color-mark)] outline-none"
       value={text}
       aria-label={`New value for ${column}`}
       onChange={(e) => {
@@ -170,7 +170,7 @@ export function ExpandedEditor({
     <div
       ref={box}
       style={pos ?? { visibility: 'hidden', left: 0, top: 0 }}
-      className="fixed z-40 space-y-1.5 rounded-btn border border-accent bg-panel p-1.5 shadow-xl shadow-black/40"
+      className="fixed z-40 space-y-1.5 rounded-btn border border-mark bg-panel p-1.5 shadow-xl shadow-black/40"
       onKeyDown={(e) => {
         if (e.key === 'Escape') end({ how: 'cancel', refocus: true })
         else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing)
@@ -207,7 +207,7 @@ export function ExpandedEditor({
         ) : (
           <span />
         )}
-        <span className="text-[11px] text-faint">Ctrl+Enter to apply · Esc to cancel</span>
+        <span className="text-xs text-muted">Ctrl+Enter to apply, Esc to cancel</span>
       </div>
     </div>,
     document.body

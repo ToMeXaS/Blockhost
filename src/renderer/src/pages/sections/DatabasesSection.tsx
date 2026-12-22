@@ -12,7 +12,8 @@ import {
   Field,
   inputClass,
   Notice,
-  PageTitle
+  PageTitle,
+  readableClass
 } from '../../components/ui'
 import { api, errorMessage } from '../../lib/api'
 import { dropIndex, moveItem } from '../../lib/reorder'
@@ -26,7 +27,7 @@ function SetupProgress({ status }: { status: DbEngineStatus }) {
     <div className="space-y-1.5">
       <div className="flex justify-between text-[13px]">
         <span className="text-text-2">Setting up MariaDB…</span>
-        <span className="font-mono text-muted">{percent}%</span>
+        <span className="text-muted">{percent}%</span>
       </div>
       <div
         role="progressbar"
@@ -37,7 +38,7 @@ function SetupProgress({ status }: { status: DbEngineStatus }) {
         className="h-1.5 overflow-hidden rounded-full bg-panel-2"
       >
         <span
-          className="block h-full rounded-full bg-accent transition-[width]"
+          className="block h-full rounded-full bg-mark transition-[width]"
           style={{ width: `${percent}%` }}
         />
       </div>
@@ -258,7 +259,7 @@ export function DatabasesSection({
   }
 
   return (
-    <div className="space-y-4 pb-6">
+    <div className={`${readableClass} space-y-4 pb-6`}>
       <PageTitle
         title="Databases"
         description="Plugins like LuckPerms and CoreProtect can keep their data in a database."
@@ -338,7 +339,12 @@ export function DatabasesSection({
               <SetupProgress status={status} />
             </Card>
           )}
-          <div className="space-y-4" onDragOver={dragOver} onDragLeave={dragLeave} onDrop={dropOn}>
+          <div
+            className="divide-y divide-border-soft border-y border-border-soft"
+            onDragOver={dragOver}
+            onDragLeave={dragLeave}
+            onDrop={dropOn}
+          >
             {items.map((db, i) => (
               <div
                 key={db.id}
@@ -356,8 +362,8 @@ export function DatabasesSection({
                 {dropMoves && drop?.id === db.id && (
                   <div
                     aria-hidden="true"
-                    className={`pointer-events-none absolute inset-x-0 h-0.5 rounded-full bg-accent ${
-                      drop.side === 'before' ? '-top-[9px]' : '-bottom-[9px]'
+                    className={`pointer-events-none absolute inset-x-0 z-10 h-0.5 bg-mark ${
+                      drop.side === 'before' ? '-top-px' : '-bottom-px'
                     }`}
                   />
                 )}

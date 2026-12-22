@@ -37,7 +37,7 @@ const ROW_TONES = {
 
 function HeaderLabel({ column, dir }: { column: GridColumn; dir?: 'asc' | 'desc' }) {
   return (
-    <span className="flex items-center gap-1.5 font-mono text-sm font-medium text-text-2">
+    <span className="flex items-center gap-1.5 font-mono text-[13px] font-medium text-text-2">
       {column.name}
       {column.key && (
         <>
@@ -45,7 +45,7 @@ function HeaderLabel({ column, dir }: { column: GridColumn; dir?: 'asc' | 'desc'
           <span className="sr-only">(key)</span>
         </>
       )}
-      {dir && <span className="text-accent">{dir === 'asc' ? '▲' : '▼'}</span>}
+      {dir && <span className="text-link">{dir === 'asc' ? '▲' : '▼'}</span>}
     </span>
   )
 }
@@ -134,7 +134,7 @@ export function DataGrid({
                 <Th
                   key={`${j}:${c.name}`}
                   plain
-                  className={`h-14 py-3! text-sm! whitespace-nowrap align-bottom ${pinFirst && j === 0 ? `${PIN} z-10 ${PIN_EDGE}` : ''}`}
+                  className={`bg-sidebar px-3 whitespace-nowrap ${pinFirst && j === 0 ? `${PIN} z-10 ${PIN_EDGE}` : ''}`}
                   style={pinFirst && j === 0 ? keyStyle : undefined}
                   aria-sort={
                     dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : undefined
@@ -145,7 +145,7 @@ export function DataGrid({
                       type="button"
                       onClick={() => onSort(c.name)}
                       className="text-left transition-colors hover:text-text"
-                      title={c.type ? `${c.type} · Click to sort` : 'Click to sort'}
+                      title={c.type ? `${c.type}, click to sort` : 'Click to sort'}
                     >
                       <HeaderLabel column={c} dir={dir} />
                     </button>
@@ -166,7 +166,7 @@ export function DataGrid({
               ? state === 'new'
                 ? 'bg-ok-bg'
                 : 'bg-bad-bg'
-              : 'bg-panel group-hover:bg-panel-2'
+              : 'bg-bg group-hover:bg-panel'
             return (
               <tr key={i} className={`${trClass} group ${tone}`}>
                 {row.map((cell, j) => {
@@ -202,7 +202,7 @@ export function DataGrid({
                         }
                       }}
                       // A pinned cell is already positioned (sticky) for the editor laid over it.
-                      className={`max-w-[320px] truncate font-mono text-[13px] whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${canEditCell?.(i, j) ? 'cursor-text' : 'cursor-default'} ${isEditing ? `outline outline-2 -outline-offset-2 outline-accent ${pinned ? '' : 'relative'}` : ''} ${pinned ? `${PIN} z-[5] ${PIN_EDGE} ${changed ? 'bg-warn-bg' : pinTone}` : changed ? 'bg-warn-bg' : ''}`}
+                      className={`max-w-[320px] truncate px-3 font-mono text-[13px] whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-mark ${canEditCell?.(i, j) ? 'cursor-text' : 'cursor-default'} ${isEditing ? `outline outline-2 -outline-offset-2 outline-mark ${pinned ? '' : 'relative'}` : ''} ${pinned ? `${PIN} z-[5] ${PIN_EDGE} ${changed ? 'bg-warn-bg' : pinTone}` : changed ? 'bg-warn-bg' : ''}`}
                     >
                       {hint !== undefined ? (
                         <span className="text-faint">{hint}</span>

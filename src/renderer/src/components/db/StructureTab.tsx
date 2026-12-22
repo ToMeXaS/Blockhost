@@ -61,13 +61,13 @@ export function StructureTab({ database, table }: { database: DatabaseInfo; tabl
   const summary = [
     structure.engine,
     structure.collation,
-    `~${formatCount(structure.rows)} rows`,
+    `about ${formatCount(structure.rows)} ${structure.rows === 1 ? 'row' : 'rows'}`,
     formatBytes(structure.bytes)
   ].filter(Boolean)
 
   return (
     <div className="space-y-5">
-      <p className="text-[13px] text-muted">{summary.join(' · ')}</p>
+      <p className="text-[13px] text-muted">{summary.join(', ')}</p>
 
       <Section title="Columns">
         <Table>

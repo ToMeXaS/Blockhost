@@ -191,7 +191,7 @@ export function ServerListingCard({ server, online, maxPlayers, onChanged }: Pro
         {running && <Notice tone="info">Players see changes after the server restarts.</Notice>}
 
         <div className="grid gap-4 lg:grid-cols-[220px_1fr]">
-          <div className="rounded-card bg-panel-2 p-4">
+          <div className="rounded-card border border-border p-4">
             <GroupHeading title="Icon" description="Any image, cropped square to 64×64." />
             <div className="flex flex-col items-center gap-3">
               <div className="rounded-card border border-border-soft bg-sidebar p-3">
@@ -252,7 +252,7 @@ export function ServerListingCard({ server, online, maxPlayers, onChanged }: Pro
             </div>
           </div>
 
-          <div className="rounded-card bg-panel-2 p-4">
+          <div className="rounded-card border border-border p-4">
             <GroupHeading
               title="Message of the day"
               description="Shown under the server name. Use the buttons to add colors and styles."
@@ -307,7 +307,7 @@ export function ServerListingCard({ server, online, maxPlayers, onChanged }: Pro
                       hint={
                         <span className={long ? 'text-warn' : ''}>
                           {length}/{MOTD_LINE_LIMIT}
-                          {long && ' · Long lines are cut off in the game.'}
+                          {long && ', long lines are cut off in the game'}
                         </span>
                       }
                     >

@@ -98,7 +98,7 @@ export function SqlTab({
       {outcome?.kind === 'ok' && (
         <Notice tone="ok">
           {rowsLabel(outcome.affected)} affected
-          {outcome.insertId > 0 ? ` · insert id ${outcome.insertId}` : ''}
+          {outcome.insertId > 0 ? `, insert id ${outcome.insertId}` : ''}
         </Notice>
       )}
       {outcome?.kind === 'rows' &&
@@ -108,7 +108,7 @@ export function SqlTab({
           <div className="space-y-2">
             <p className="text-xs text-faint">
               {rowsLabel(outcome.rows.length)}
-              {outcome.truncated && ' · Showing the first 1,000 rows.'}
+              {outcome.truncated && ', showing the first 1,000.'}
             </p>
             <DataGrid columns={outcome.columns.map((name) => ({ name }))} rows={outcome.rows} />
           </div>

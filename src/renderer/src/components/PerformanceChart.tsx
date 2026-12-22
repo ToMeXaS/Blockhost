@@ -11,7 +11,7 @@ const BOTTOM = 190
 const pctY = (v: number): number => BOTTOM - (Math.min(100, Math.max(0, v)) / 100) * (BOTTOM - TOP)
 const tpsY = (v: number): number => pctY((v / MAX_TPS) * 100)
 
-const AXIS_LABELS = ['-60m', '-45m', '-30m', '-15m', 'now']
+const AXIS_LABELS = ['60 min ago', '45', '30', '15', 'now']
 
 const LINE = {
   fill: 'none',
@@ -23,16 +23,16 @@ export function PerformanceLegend({ showTps }: { showTps: boolean }) {
   return (
     <div className="flex items-center gap-4 text-xs text-muted">
       <span className="flex items-center gap-1.5">
-        <span className="h-[3px] w-2.5 rounded-sm bg-accent" />
+        <span className="h-[3px] w-2.5 rounded-sm bg-mark" />
         CPU %
       </span>
       <span className="flex items-center gap-1.5">
-        <span className="h-[3px] w-2.5 rounded-sm bg-info" />
+        <span className="h-[3px] w-2.5 rounded-sm bg-text-2" />
         Memory %
       </span>
       {showTps && (
         <span className="flex items-center gap-1.5">
-          <span className="w-2.5 border-t-2 border-dashed border-warn" />
+          <span className="w-2.5 border-t-2 border-dashed border-faint" />
           TPS
         </span>
       )}
@@ -101,7 +101,7 @@ export function PerformanceChart({ points, allocatedMb, showTps }: Props) {
             <polyline
               key={`mem${i}`}
               points={pts}
-              stroke="var(--color-info)"
+              stroke="var(--color-text-2)"
               strokeWidth={2}
               {...LINE}
             />
@@ -114,7 +114,7 @@ export function PerformanceChart({ points, allocatedMb, showTps }: Props) {
             <polyline
               key={`cpu${i}`}
               points={pts}
-              stroke="var(--color-accent)"
+              stroke="var(--color-mark)"
               strokeWidth={2}
               {...LINE}
             />
@@ -128,7 +128,7 @@ export function PerformanceChart({ points, allocatedMb, showTps }: Props) {
               <polyline
                 key={`tps${i}`}
                 points={pts}
-                stroke="var(--color-warn)"
+                stroke="var(--color-faint)"
                 strokeWidth={1.5}
                 strokeDasharray="4 4"
                 {...LINE}
@@ -148,7 +148,7 @@ export function PerformanceChart({ points, allocatedMb, showTps }: Props) {
         </svg>
         {point && (
           <div
-            className="pointer-events-none absolute top-2 rounded-btn border border-border bg-sidebar px-3 py-2 font-mono text-xs leading-5 text-text-2"
+            className="pointer-events-none absolute top-2 rounded-btn border border-border bg-panel px-3 py-2 text-xs leading-5 text-text-2"
             style={{
               left: `${(x / WIDTH) * 100}%`,
               transform: x > WIDTH / 2 ? 'translateX(calc(-100% - 8px))' : 'translateX(8px)'
@@ -161,7 +161,7 @@ export function PerformanceChart({ points, allocatedMb, showTps }: Props) {
           </div>
         )}
       </div>
-      <div className="mt-3 flex justify-between font-mono text-[11px] text-faint">
+      <div className="mt-3 flex justify-between text-xs text-muted">
         {AXIS_LABELS.map((label) => (
           <span key={label}>{label}</span>
         ))}

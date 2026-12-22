@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ConfigFileInfo, ServerView } from '../../../../shared/types'
 import { useToast } from '../../components/Toaster'
-import { PageTitle } from '../../components/ui'
+import { PageTitle, readableClass, tabClass } from '../../components/ui'
 import { useUnsavedChanges } from '../../hooks/useUnsavedChanges'
 import { api, errorMessage } from '../../lib/api'
 import { PropertiesEditor } from './config/PropertiesEditor'
@@ -50,9 +50,13 @@ export function PropertiesSection({
   ]
 
   return (
-    <div className="space-y-4 pb-6">
+    <div className={`${readableClass} space-y-4 pb-6`}>
       <PageTitle title="Config" description="The files that control how the server plays." />
-      <div role="tablist" aria-label="Config files" className="flex flex-wrap gap-1.5">
+      <div
+        role="tablist"
+        aria-label="Config files"
+        className="flex flex-wrap gap-x-5 border-b border-border text-[13px]"
+      >
         {chips.map((chip) => (
           <button
             key={chip.key}
@@ -60,15 +64,11 @@ export function PropertiesSection({
             role="tab"
             aria-selected={chip.key === active}
             onClick={() => open(chip.key)}
-            className={`inline-flex items-center gap-1.5 rounded-btn border px-3 py-1 font-mono text-xs transition-colors ${
-              chip.key === active
-                ? 'border-accent bg-nav-active text-text'
-                : 'border-border text-muted hover:text-text'
-            }`}
+            className={tabClass(chip.key === active)}
           >
             {chip.label}
             {(dirty[chip.key] ?? 0) > 0 && (
-              <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-label="unsaved changes" />
+              <span className="h-1.5 w-1.5 bg-mark" aria-label="unsaved changes" />
             )}
           </button>
         ))}

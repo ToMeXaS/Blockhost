@@ -247,7 +247,7 @@ function NodeList({
               <div className="flex items-center gap-2 font-mono text-[13px] text-text">
                 {node.path.at(-1)}
                 {edited !== undefined && (
-                  <span className="font-sans text-[11px] font-medium text-accent">Modified</span>
+                  <span className="font-sans text-xs text-muted">Modified</span>
                 )}
               </div>
               {node.comment && (

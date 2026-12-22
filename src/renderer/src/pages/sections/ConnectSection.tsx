@@ -13,6 +13,7 @@ import {
   ErrorText,
   Notice,
   PageTitle,
+  readableClass,
   Switch,
   TextLink
 } from '../../components/ui'
@@ -46,14 +47,14 @@ function HeroAddress({
   return (
     <div className={`flex items-stretch gap-2 ${dim ? 'opacity-60' : ''}`}>
       <code
-        className="flex min-w-0 flex-1 items-center truncate rounded-btn border border-border-strong bg-sidebar px-4 py-3 font-mono text-lg text-text"
+        className="flex min-w-0 flex-1 items-center truncate rounded-btn border border-border-strong bg-sidebar px-3.5 py-2 font-mono text-base text-text"
         title={address}
       >
         {address}
       </code>
       <Button variant="primary" className="h-auto px-4" onClick={onCopy}>
         {copied ? <CheckIcon className="h-4 w-4" /> : <CopyIcon className="h-4 w-4" />}
-        {copied ? 'Copied!' : 'Copy'}
+        {copied ? 'Copied' : 'Copy'}
       </Button>
     </div>
   )
@@ -170,7 +171,7 @@ function TunnelCard({
     ) : (
       <div className="space-y-3">
         {status?.state === 'error' && status.message && <ErrorText>{status.message}</ErrorText>}
-        <div className="flex flex-wrap items-center gap-4 rounded-btn border border-dashed border-border-strong px-4 py-4">
+        <div className="flex flex-wrap items-center gap-4">
           <p className="min-w-0 flex-1 text-sm text-text-2">
             Get an address your friends can join from anywhere. No router setup needed.
           </p>
@@ -182,7 +183,7 @@ function TunnelCard({
     )
   } else if (!shared) {
     body = (
-      <p className="rounded-btn border border-dashed border-border-strong px-4 py-4 text-sm text-faint">
+      <p className="text-sm text-muted">
         Turn on sharing to get an address friends can join from anywhere.
       </p>
     )
@@ -205,11 +206,8 @@ function TunnelCard({
           {status.percent !== undefined ? ` ${status.percent}%` : ''}
         </p>
         {status.percent !== undefined && (
-          <div className="h-1.5 rounded-full bg-panel-2">
-            <div
-              className="h-full rounded-full bg-accent"
-              style={{ width: `${status.percent}%` }}
-            />
+          <div className="h-1.5 rounded-full bg-border">
+            <div className="h-full rounded-full bg-mark" style={{ width: `${status.percent}%` }} />
           </div>
         )}
       </div>
@@ -229,7 +227,7 @@ function TunnelCard({
         <div className="space-y-2">
           <p>
             Create a Minecraft Java tunnel on playit.gg pointing to{' '}
-            <code className="rounded-btn bg-panel px-1.5 py-0.5 font-mono">
+            <code className="rounded-btn bg-panel-2 px-1.5 py-0.5 font-mono">
               {status.localAddress}
             </code>
             . Blockhost picks it up automatically.
@@ -302,7 +300,7 @@ function TunnelCard({
 function Step({ n, children }: { n: number; children: ReactNode }) {
   return (
     <li className="flex gap-3">
-      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-border-strong bg-panel-2 font-mono text-xs text-text">
+      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-panel-2 text-xs font-medium text-text">
         {n}
       </span>
       <div className="pt-0.5">{children}</div>
@@ -347,7 +345,7 @@ export function ConnectSection({
   const loading = <p className="text-sm text-faint">Loading…</p>
 
   return (
-    <div className="space-y-4 pb-6">
+    <div className={`${readableClass} space-y-4 pb-6`}>
       <PageTitle title="Connect" description="How you and your friends join this server." />
       {error && <ErrorText>{error}</ErrorText>}
 
@@ -373,7 +371,7 @@ export function ConnectSection({
         />
       </div>
 
-      <div className="grid items-start gap-4 min-[800px]:grid-cols-2">
+      <div className="grid items-start grid-cols-2 gap-5">
         <Card title="This PC" description="Join from Minecraft on this computer.">
           {row(`localhost:${server.port}`)}
         </Card>
@@ -406,10 +404,10 @@ export function ConnectSection({
         </Card>
       </div>
 
-      <details className="group rounded-card bg-panel">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-5 [&::-webkit-details-marker]:hidden">
+      <details className="group border-t border-border-soft">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-4 [&::-webkit-details-marker]:hidden">
           <div>
-            <h2 className="text-[15px] font-semibold text-text">Port forwarding</h2>
+            <h2 className="text-sm font-semibold text-text">Port forwarding</h2>
             <p className="mt-0.5 text-[13px] text-muted">
               Advanced: forward the port by hand if UPnP doesn&apos;t work on your router.
             </p>
@@ -417,7 +415,7 @@ export function ConnectSection({
           <ChevronDownIcon className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-180" />
         </summary>
 
-        <div className="space-y-5 border-t border-border-soft p-5 text-sm text-text-2">
+        <div className="space-y-5 pb-4 text-sm text-text-2">
           <div className="space-y-1.5">
             <div className="text-[13px] font-medium text-text-2">Your internet address</div>
             {info ? (

@@ -98,11 +98,11 @@ export function DbBrowser({
         </span>
       </nav>
 
-      <div className="flex items-start gap-4">
-        <aside className="w-60 shrink-0 space-y-2 rounded-card bg-panel p-3">
+      <div className="flex gap-4">
+        <aside className="w-52 shrink-0 space-y-2 border-r border-border pr-4">
           <div className="flex items-center gap-2">
             <input
-              className={`${inputClass} h-8 py-1 text-[13px]`}
+              className={`${inputClass} text-[13px]`}
               placeholder="Filter tables…"
               aria-label="Filter tables"
               value={filter}
@@ -111,7 +111,7 @@ export function DbBrowser({
             {/* Styled like the filter input next to it, so the pair reads as one control row. */}
             <button
               type="button"
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-btn border border-border-strong bg-sidebar text-text-2 outline-none transition-colors hover:border-accent hover:text-text focus-visible:border-accent"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-btn border border-border-strong bg-sidebar text-text-2 outline-none transition-colors hover:border-mark hover:text-text focus-visible:border-mark"
               aria-label="Refresh tables"
               title="Refresh tables"
               onClick={() => setLoadCount((n) => n + 1)}
@@ -148,8 +148,9 @@ export function DbBrowser({
                   <span className="block truncate font-mono text-[13px]" title={t.name}>
                     {t.name}
                   </span>
-                  <span className="block text-[11px] text-faint">
-                    ~{formatCount(t.rows)} rows · {formatBytes(t.bytes)}
+                  <span className="block text-xs text-muted">
+                    about {formatCount(t.rows)} {t.rows === 1 ? 'row' : 'rows'},{' '}
+                    {formatBytes(t.bytes)}
                   </span>
                 </button>
               ))}
@@ -165,19 +166,17 @@ export function DbBrowser({
               }}
               className={itemClass(view?.kind === 'sql')}
             >
-              <span className="font-mono text-[13px]">
-                <span className="text-accent">&gt;_</span> SQL console
-              </span>
+              <span className="text-[13px]">SQL console</span>
             </button>
           </div>
         </aside>
 
-        <section className="min-w-0 flex-1 rounded-card bg-panel p-6">
+        <section className="min-w-0 flex-1">
           {view === null ? (
             <p className="text-sm text-faint">Pick a table on the left.</p>
           ) : view.kind === 'sql' ? (
             <div className="space-y-4">
-              <h2 className="text-[15px] font-semibold text-text">SQL console</h2>
+              <h2 className="text-sm font-semibold text-text">SQL console</h2>
               <SqlTab
                 key={database.id}
                 database={database}
@@ -188,7 +187,7 @@ export function DbBrowser({
           ) : (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="min-w-0 truncate font-mono text-[15px] font-semibold text-text">
+                <h2 className="min-w-0 truncate font-mono text-sm font-semibold text-text">
                   {view.table}
                 </h2>
                 <Segmented

@@ -34,8 +34,8 @@ export function DeleteServer({ server, onDeleted }: { server: ServerView; onDele
   }
 
   return (
-    <section className="rounded-card border border-bad-border bg-bad-bg/40 p-5 space-y-3">
-      <h3 className="text-[15px] font-semibold text-danger">Delete server</h3>
+    <section className="space-y-3 border-t border-border-soft pt-4">
+      <h2 className="text-sm font-semibold text-text">Delete server</h2>
       {!confirmDelete ? (
         <Button
           variant="danger"
@@ -93,7 +93,7 @@ export function DeleteServer({ server, onDeleted }: { server: ServerView; onDele
             </label>
           )}
           <div className="flex gap-2">
-            <Button variant="danger" disabled={deleting} onClick={() => void remove()}>
+            <Button variant="danger-solid" disabled={deleting} onClick={() => void remove()}>
               {keepFiles ? 'Remove from Blockhost' : 'Delete server and files'}
             </Button>
             <Button

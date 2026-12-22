@@ -6,6 +6,7 @@ import {
   type ContentSource,
   type ServerView
 } from '../../../../shared/types'
+import { ArrowLeftIcon } from '../../components/icons'
 import { Notice, PageTitle } from '../../components/ui'
 import { api } from '../../lib/api'
 import { BrowsePanel } from './content/BrowsePanel'
@@ -31,7 +32,6 @@ export function ContentSection({ server }: { server: ServerView }) {
   const [refreshKey, setRefreshKey] = useState(0)
   const [restartNeeded, setRestartNeeded] = useState(false)
   const [tab, setTab] = useState<'installed' | 'browse'>('installed')
-  const [counts, setCounts] = useState<{ total: number; updates: number } | null>(null)
 
   useEffect(() => {
     void api.contentSources(server.id).then(setAvailable, () => setAvailable([]))
@@ -80,50 +80,29 @@ export function ContentSection({ server }: { server: ServerView }) {
           }}
         />
       )}
-      <div className={open ? 'hidden' : 'space-y-4'}>
-        <PageTitle title={label} description={`Add, update and switch off ${noun}.`} />
-        {available.length > 0 && (
-          <div role="tablist" aria-label={label} className="flex gap-1 border-b border-border">
-            {(['installed', 'browse'] as const).map((t) => (
-              <button
-                key={t}
-                type="button"
-                role="tab"
-                aria-selected={tab === t}
-                onClick={() => setTab(t)}
-                className={`-mb-px flex items-center gap-2 border-b-2 px-3 pb-2.5 pt-1 text-sm font-medium transition-colors ${
-                  tab === t
-                    ? 'border-accent text-text'
-                    : 'border-transparent text-muted hover:text-text'
-                }`}
-              >
-                {t === 'installed' ? 'Installed' : `Browse ${noun}`}
-                {t === 'installed' && counts && (
-                  <span className="rounded-sm bg-panel-2 px-1.5 font-mono text-xs text-muted">
-                    {counts.total}
-                  </span>
-                )}
-                {t === 'installed' && counts && counts.updates > 0 && (
-                  <span className="rounded-sm bg-warn-bg px-1.5 text-xs text-warn">
-                    {counts.updates} {counts.updates === 1 ? 'update' : 'updates'}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-        )}
+      <div className={open ? 'hidden' : ''}>
+        {/* Both stay mounted, so filters and search results survive switching between them. */}
         <div className={tab === 'installed' || !available.length ? '' : 'hidden'}>
           <InstalledList
             server={server}
+            title={label}
             noun={noun}
             refreshKey={refreshKey}
             onOpenProject={(ref) => openProject(ref)}
-            onCounts={setCounts}
             onBrowse={available.length ? () => setTab('browse') : undefined}
           />
         </div>
         {available.length > 0 && (
-          <div className={tab === 'browse' ? '' : 'hidden'}>
+          <div className={tab === 'browse' ? 'space-y-3' : 'hidden'}>
+            <button
+              type="button"
+              className="flex items-center gap-1.5 text-sm text-muted transition-colors hover:text-text"
+              onClick={() => setTab('installed')}
+            >
+              <ArrowLeftIcon className="h-4 w-4" />
+              Installed {noun}
+            </button>
+            <PageTitle title={`Add ${noun}`} />
             <BrowsePanel
               server={server}
               noun={noun}

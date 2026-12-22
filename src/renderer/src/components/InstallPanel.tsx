@@ -91,7 +91,7 @@ export function InstallPanel({ serverId, initialState, actions }: Props) {
                   <>
                     <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-panel-2">
                       <span
-                        className="block h-full rounded-full bg-accent"
+                        className="block h-full rounded-full bg-mark"
                         style={{ width: `${percent}%` }}
                       />
                     </span>

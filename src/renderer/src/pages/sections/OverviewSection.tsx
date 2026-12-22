@@ -1,14 +1,13 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { ServerView } from '../../../../shared/types'
 import { BackupCard } from '../../components/BackupCard'
 import { ConsolePanel } from '../../components/ConsolePanel'
 import { DetailsCard } from '../../components/DetailsCard'
 import { OnlinePlayersCard } from '../../components/OnlinePlayersCard'
 import { OverviewTiles } from '../../components/OverviewTiles'
-import { UsageCard } from '../../components/UsageCard'
+import { UsageCard, type UsageView } from '../../components/UsageCard'
 import { WorldsCard } from '../../components/WorldsCard'
 import { useServerStats } from '../../hooks/useServerStats'
-import type { UsageMetric } from '../../lib/dashboard'
 import { overviewTiles } from '../../lib/overviewTiles'
 import type { Section } from '../../lib/routes'
 
@@ -21,11 +20,11 @@ interface Props {
 
 export function OverviewSection({ server, online, maxPlayers, onSection }: Props) {
   const stats = useServerStats(server.id, server.status)
-  const [metric, setMetric] = useState<UsageMetric>('cpu')
-  const [showAll, setShowAll] = useState(false)
+  const [picked, setPicked] = useState<UsageView>('cpu')
+  const usageRef = useRef<HTMLDivElement>(null)
   const running = server.status === 'running'
   // TPS can be picked on one run and not be reported on the next.
-  const shownMetric = metric === 'tps' && !stats.tpsSupported ? 'cpu' : metric
+  const view = picked === 'tps' && !stats.tpsSupported ? 'cpu' : picked
   const tiles = overviewTiles({
     running,
     online: online.length,
@@ -36,37 +35,41 @@ export function OverviewSection({ server, online, maxPlayers, onSection }: Props
   })
 
   return (
-    <div className="space-y-4 pb-6">
+    <div className="space-y-4">
       <OverviewTiles
         tiles={tiles}
-        selected={running && !showAll ? shownMetric : null}
-        onSelect={setMetric}
+        points={running ? stats.points : null}
+        ramMb={server.ramMb}
+        maxPlayers={maxPlayers}
+        selected={running && view !== 'all' ? view : null}
+        onSelect={(metric) => {
+          setPicked(metric)
+          // On a short window the chart is below the fold: bring it up so the click shows.
+          usageRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+        }}
       />
-      <div className="grid items-start gap-4 min-[1000px]:grid-cols-[minmax(0,62fr)_minmax(0,38fr)]">
-        <div className="space-y-4">
+      <div className="grid items-start gap-5 grid-cols-[minmax(0,1fr)_212px] min-[1000px]:grid-cols-[minmax(0,1fr)_240px] min-[1400px]:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="min-w-0 space-y-4">
+          {/* Fills the window; a tall one leaves room for the chart underneath as well. */}
           <ConsolePanel
             server={server}
-            className="h-[420px]"
+            className={
+              running
+                ? 'h-[max(320px,calc(100vh-215px))] [@media(min-height:880px)]:h-[calc(100vh-495px)]'
+                : 'h-[max(320px,calc(100vh-185px))]'
+            }
             onOpenFull={() => onSection('console')}
-            compactWhenEmpty
           />
-          {/* Usage only shows while running; stopped, the worlds fill that space instead. */}
-          {running ? (
-            <UsageCard
-              server={server}
-              stats={stats}
-              metric={shownMetric}
-              showAll={showAll}
-              onShowAll={setShowAll}
-            />
-          ) : (
-            <WorldsCard server={server} />
+          {running && (
+            <div ref={usageRef} className="scroll-mb-4">
+              <UsageCard server={server} stats={stats} view={view} onView={setPicked} />
+            </div>
           )}
         </div>
-        <div className="space-y-4">
-          <OnlinePlayersCard server={server} maxPlayers={maxPlayers} className="max-h-[360px]" />
+        <div className="min-w-0 space-y-4">
+          <OnlinePlayersCard server={server} />
           <BackupCard server={server} onOpenBackups={() => onSection('backups')} />
-          {running && <WorldsCard server={server} />}
+          <WorldsCard server={server} />
           <DetailsCard server={server} onEdit={() => onSection('settings')} />
         </div>
       </div>

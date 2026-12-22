@@ -27,7 +27,7 @@ export function ConfigSaveBar({
 }) {
   if (count === 0 && !saving) return null
   return (
-    <div className="sticky bottom-0 z-10 -mx-1 flex items-center justify-between gap-3 rounded-card border border-border bg-panel px-4 py-3 shadow-lg">
+    <div className="sticky bottom-4 z-10 flex items-center justify-between gap-3 rounded-card border border-border bg-panel px-4 py-3 shadow-lg">
       <span className={`text-sm ${blocked ? 'text-danger' : 'text-muted'}`}>
         {blocked ?? `${count} unsaved ${count === 1 ? 'change' : 'changes'}`}
       </span>

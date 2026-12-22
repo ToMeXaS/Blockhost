@@ -194,11 +194,11 @@ mysql-password: ${passwordText}`
   )
 
   return (
-    <section className="rounded-card bg-panel">
+    <section>
       <div
-        className={`group flex items-center gap-3 px-5 py-4 transition-colors ${
-          onBrowse && !busy ? 'cursor-pointer hover:bg-panel-2/60' : ''
-        } ${open ? 'rounded-t-card' : 'rounded-card'}`}
+        className={`group flex items-center gap-3 px-2 py-2.5 transition-colors ${
+          onBrowse && !busy ? 'cursor-pointer hover:bg-panel' : ''
+        }`}
         onClick={busy ? undefined : onBrowse}
       >
         {reorder && (
@@ -206,7 +206,7 @@ mysql-password: ${passwordText}`
             role="img"
             aria-label={`Reorder ${database.name}`}
             title="Drag to reorder"
-            className="-ml-2 flex h-8 w-5 shrink-0 cursor-grab items-center justify-center text-faint transition-colors hover:text-text-2 active:cursor-grabbing"
+            className="flex h-7 w-5 shrink-0 cursor-grab items-center justify-center text-faint transition-colors hover:text-text-2 active:cursor-grabbing"
             onClick={(e) => e.stopPropagation()}
             onPointerDown={reorder.onHandlePress}
           >
@@ -219,7 +219,7 @@ mysql-password: ${passwordText}`
               type="button"
               aria-label={`Browse tables in ${database.name}`}
               disabled={busy}
-              className="min-w-0 truncate rounded-btn text-left font-mono text-[15px] font-semibold text-text transition-colors outline-none group-hover:text-accent focus-visible:ring-2 focus-visible:ring-accent"
+              className="min-w-0 truncate rounded-btn text-left font-mono text-sm font-medium text-text transition-colors outline-none group-hover:text-link focus-visible:ring-2 focus-visible:ring-link"
               onClick={(e) => {
                 e.stopPropagation()
                 onBrowse()
@@ -228,7 +228,7 @@ mysql-password: ${passwordText}`
               {database.name}
             </button>
           ) : (
-            <h2 className="min-w-0 truncate font-mono text-[15px] font-semibold text-text">
+            <h2 className="min-w-0 truncate font-mono text-sm font-medium text-text">
               {database.name}
             </h2>
           )}
@@ -246,14 +246,14 @@ mysql-password: ${passwordText}`
           <Menu
             label="More actions"
             align="right"
-            buttonClassName="inline-flex h-8 w-8 items-center justify-center rounded-btn border border-border-strong bg-panel-2 text-text-2 transition-colors hover:bg-nav-active"
+            buttonClassName="inline-flex h-7 w-7 items-center justify-center rounded-btn border border-border-strong text-text-2 transition-colors hover:bg-panel-2 hover:text-text"
             button={<MoreIcon className="h-4 w-4" />}
             items={menuItems}
           />
         </div>
       </div>
       {open && (
-        <div id={detailsId} className="space-y-4 px-5 pb-5">
+        <div id={detailsId} className="space-y-4 px-2 pb-5 pt-1">
           {error && <ErrorText>{error}</ErrorText>}
 
           <div className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-x-3 gap-y-2">

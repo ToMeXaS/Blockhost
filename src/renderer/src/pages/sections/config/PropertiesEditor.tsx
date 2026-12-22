@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { PropertyEntry, ServerView } from '../../../../../shared/types'
 import { Button, Card, ErrorText, inputClass, Notice, Select, Switch } from '../../../components/ui'
+import { CloseIcon } from '../../../components/icons'
 import { useToast } from '../../../components/Toaster'
 import { api, errorMessage } from '../../../lib/api'
 import {
@@ -181,29 +182,27 @@ function KnownRow({
   return (
     <div className="flex items-center justify-between gap-4 py-3">
       <div className="min-w-0">
-        <div className="flex items-center gap-2 text-sm text-text">
+        <div className="flex flex-wrap items-baseline gap-x-2 text-sm text-text">
           {def.label}
+          <span className="font-mono text-xs text-muted">{def.key}</span>
           {modified && (
-            <span
-              className="text-[11px] font-medium text-accent"
-              title={`Default: ${def.default || '(blank)'}`}
-            >
+            <span className="text-xs text-muted" title={`Default: ${def.default || '(blank)'}`}>
               Modified
             </span>
           )}
         </div>
-        <div className="font-mono text-xs text-faint">{def.key}</div>
-        <div className="mt-0.5 text-xs text-faint">{def.description}</div>
+        <div className="mt-0.5 text-[13px] text-muted">{def.description}</div>
       </div>
-      <div className="flex w-64 shrink-0 items-center justify-end gap-2">
+      <div className="flex w-72 shrink-0 items-center justify-end gap-2">
         {modified && (
           <Button
+            size="sm"
             variant="ghost"
             aria-label={`Reset ${def.key} to default`}
             title={`Reset to ${def.default || '(blank)'}`}
             onClick={() => onChange(def.default)}
           >
-            ↺
+            Reset
           </Button>
         )}
         <div className="w-52">
@@ -249,7 +248,7 @@ function PropertyInput({
   if (def.kind === 'number')
     return (
       <input
-        className={`${inputClass} font-mono`}
+        className={inputClass}
         type="number"
         aria-label={def.label}
         min={def.min}
@@ -294,7 +293,7 @@ function OtherRow({
           onChange={(e) => onChange(e.target.value)}
         />
         <Button variant="ghost" aria-label={`Remove ${row.key}`} onClick={onRemove}>
-          ✕
+          <CloseIcon className="h-4 w-4" />
         </Button>
       </div>
     </div>

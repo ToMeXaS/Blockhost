@@ -9,15 +9,21 @@ import {
 import {
   Badge,
   Button,
-  Card,
   EmptyState,
   ErrorText,
   inputClass,
   Menu,
   Notice,
+  PageTitle,
   Segmented,
-  Switch
+  Select,
+  Switch,
+  Table,
+  Td,
+  Th,
+  trClass
 } from '../../../components/ui'
+import { MoreIcon } from '../../../components/icons'
 import { useToast } from '../../../components/Toaster'
 import { api, errorMessage } from '../../../lib/api'
 import {
@@ -26,26 +32,20 @@ import {
   type InstalledFilter,
   type InstalledSort
 } from '../../../lib/contentFilters'
-import { SourceBadge } from './SourceBadge'
+import { sourceLabel } from './SourceBadge'
 
 interface Props {
   server: ServerView
+  /** "Plugins" or "Mods"; `noun` is the same in lower case. */
+  title: string
   noun: string
   refreshKey: number
   onOpenProject: (ref: { source: ContentSource; projectId: string }) => void
-  onCounts?: (counts: { total: number; updates: number }) => void
-  /** Switches to the browse tab; offered when nothing is installed. */
+  /** Opens the browser for adding more; absent when no site has any for this server. */
   onBrowse?: () => void
 }
 
-export function InstalledList({
-  server,
-  noun,
-  refreshKey,
-  onOpenProject,
-  onCounts,
-  onBrowse
-}: Props) {
+export function InstalledList({ server, title, noun, refreshKey, onOpenProject, onBrowse }: Props) {
   const locked =
     server.status === 'starting' || server.status === 'running' || server.status === 'stopping'
   const toast = useToast()
@@ -74,9 +74,6 @@ export function InstalledList({
     [items, filter, sort, text]
   )
   const updates = countFor(items, 'updates')
-  useEffect(() => {
-    if (list) onCounts?.({ total: list.items.length, updates })
-  }, [list, updates, onCounts])
 
   async function act(key: string, action: () => Promise<void>) {
     setBusy(key)
@@ -115,7 +112,7 @@ export function InstalledList({
         parts.push(
           `${r.failed.length} failed: ${r.failed.map((f) => `${f.title} (${f.message})`).join('; ')}`
         )
-      ;(r.failed.length ? toast.error : toast.success)(parts.join(' · '))
+      ;(r.failed.length ? toast.error : toast.success)(parts.join(', '))
     })
 
   const remove = (item: InstalledContent) =>
@@ -136,192 +133,224 @@ export function InstalledList({
 
   const setBeta = (value: boolean) => act('beta', () => api.contentSetIncludeBeta(server.id, value))
 
+  const count = (which: InstalledFilter): string => {
+    const n = countFor(items, which)
+    return n > 0 ? ` ${n}` : ''
+  }
+  const openItem = (item: InstalledContent) => {
+    if (item.source !== 'manual' && item.projectId)
+      onOpenProject({ source: item.source, projectId: item.projectId })
+  }
+
   return (
-    <Card>
-      <div className="space-y-3">
-        {error && (
-          <div className="flex items-center gap-3 text-sm text-muted">
-            <ErrorText>{error}</ErrorText>
-            <Button size="sm" variant="ghost" onClick={() => void load()}>
+    <div className="space-y-4">
+      <PageTitle
+        title={title}
+        description={locked ? `Stop the server to change ${noun}.` : undefined}
+        actions={
+          <>
+            {updates > 0 && (
+              <Button disabled={locked || busy !== null} onClick={() => void updateAll()}>
+                {busy === '*' ? 'Updating…' : `Update all (${updates})`}
+              </Button>
+            )}
+            {onBrowse && (
+              <Button variant="primary" onClick={onBrowse}>
+                Add {noun}
+              </Button>
+            )}
+          </>
+        }
+      />
+      {error && (
+        <div className="flex items-center gap-3 text-sm text-muted">
+          <ErrorText>{error}</ErrorText>
+          <Button size="sm" variant="ghost" onClick={() => void load()}>
+            Retry
+          </Button>
+        </div>
+      )}
+      {list && list.offline.length > 0 && (
+        <Notice tone="warn">
+          <div className="flex items-center gap-3">
+            Couldn&apos;t check {list.offline.map((s) => CONTENT_SOURCE_LABELS[s]).join(', ')} for
+            updates.
+            <Button size="sm" onClick={() => void load()}>
               Retry
             </Button>
           </div>
-        )}
-        {list && list.offline.length > 0 && (
-          <Notice tone="warn">
-            <div className="flex items-center gap-3">
-              Couldn&apos;t check {list.offline.map((s) => CONTENT_SOURCE_LABELS[s]).join(', ')} for
-              updates.
-              <Button size="sm" onClick={() => void load()}>
-                Retry
-              </Button>
+        </Notice>
+      )}
+      {!list ? (
+        !error && <p className="text-sm text-muted">Loading…</p>
+      ) : items.length === 0 ? (
+        <EmptyState>
+          No {noun} installed yet.
+          {!onBrowse && ' Put their .jar files in the server folder to add them.'}
+        </EmptyState>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <div className="w-44">
+              <input
+                type="search"
+                className={inputClass}
+                placeholder={`Filter ${noun}`}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                aria-label={`Filter ${noun}`}
+              />
             </div>
-          </Notice>
-        )}
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="search"
-            className={`${inputClass} max-w-[240px]`}
-            placeholder={`Filter ${noun}`}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            aria-label={`Filter ${noun}`}
-          />
-          <Segmented
-            label="Show"
-            value={filter}
-            onChange={setFilter}
-            options={[
-              { value: 'all', label: `All (${countFor(items, 'all')})` },
-              { value: 'updates', label: `Updates (${updates})` },
-              { value: 'disabled', label: `Disabled (${countFor(items, 'disabled')})` },
-              { value: 'manual', label: `Manual (${countFor(items, 'manual')})` }
-            ]}
-          />
-          <Segmented
-            label="Sort"
-            value={sort}
-            onChange={setSort}
-            options={[
-              { value: 'name', label: 'Name' },
-              { value: 'recent', label: 'Recent' }
-            ]}
-          />
-          <label className="ml-auto flex items-center gap-2 text-[13px] text-muted">
-            Include beta versions
-            <Switch
-              label="Include beta versions"
-              checked={list?.includeBeta ?? false}
-              disabled={busy !== null}
-              onChange={setBeta}
+            <Segmented
+              label="Show"
+              value={filter}
+              onChange={setFilter}
+              options={[
+                { value: 'all', label: `All${count('all')}` },
+                { value: 'updates', label: `Updates${count('updates')}` },
+                { value: 'disabled', label: `Disabled${count('disabled')}` },
+                { value: 'manual', label: `Manual${count('manual')}` }
+              ]}
             />
-          </label>
-          {updates > 0 && (
-            <Button
-              size="sm"
-              variant="primary"
-              disabled={locked || busy !== null}
-              onClick={() => void updateAll()}
-            >
-              {busy === '*' ? 'Updating…' : `Update all (${updates})`}
-            </Button>
-          )}
-        </div>
-        {locked && <p className="text-xs text-faint">Stop the server to change {noun}.</p>}
-        {!list ? (
-          !error && <p className="text-sm text-faint">Loading…</p>
-        ) : shown.length === 0 ? (
-          items.length ? (
-            <p className="text-sm text-faint">No {noun} match.</p>
+            <Select
+              aria-label="Sort"
+              value={sort}
+              onChange={setSort}
+              options={[
+                { value: 'name', label: 'By name' },
+                { value: 'recent', label: 'Newest first' }
+              ]}
+            />
+            <label className="ml-auto flex items-center gap-2 text-[13px] text-muted">
+              Include beta versions
+              <Switch
+                label="Include beta versions"
+                checked={list.includeBeta}
+                disabled={busy !== null}
+                onChange={setBeta}
+              />
+            </label>
+          </div>
+          {shown.length === 0 ? (
+            <p className="text-sm text-muted">No {noun} match.</p>
           ) : (
-            <EmptyState
-              action={
-                onBrowse && (
-                  <Button variant="primary" onClick={onBrowse}>
-                    Browse {noun}
-                  </Button>
-                )
-              }
-            >
-              No {noun} installed yet.
-            </EmptyState>
-          )
-        ) : (
-          <ul className="divide-y divide-border-soft">
-            {shown.map((item) => (
-              <li
-                key={item.fileName}
-                className={`flex items-center gap-3 py-2 ${item.disabled ? 'opacity-60' : ''}`}
-              >
-                {item.iconUrl ? (
-                  <img
-                    src={item.iconUrl}
-                    alt=""
-                    className="h-9 w-9 shrink-0 rounded-btn bg-panel-2"
-                  />
-                ) : (
-                  <div aria-hidden="true" className="h-9 w-9 shrink-0 rounded-btn bg-panel-2" />
-                )}
-                <button
-                  type="button"
-                  className="min-w-0 flex-1 text-left disabled:cursor-default"
-                  disabled={item.source === 'manual' || !item.projectId}
-                  onClick={() =>
-                    item.source !== 'manual' &&
-                    item.projectId &&
-                    onOpenProject({ source: item.source, projectId: item.projectId })
-                  }
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="truncate font-medium text-text">{item.title}</span>
-                    {item.isDependency && <Badge>dependency</Badge>}
-                    {item.disabled && <Badge tone="warn">disabled</Badge>}
-                  </div>
-                  <div className="flex items-center gap-2 font-mono text-xs text-faint">
-                    {item.versionNumber ?? item.fileName}
-                    {item.update && (
-                      <Badge tone="warn" mono>
-                        → {item.update.versionNumber}
-                      </Badge>
-                    )}
-                  </div>
-                </button>
-                <SourceBadge source={item.source} />
-                {item.update && (
-                  <Button
-                    size="sm"
-                    disabled={locked || busy !== null}
-                    title={locked ? `Stop the server to update ${noun}` : undefined}
-                    onClick={() => void update(item)}
-                  >
-                    {busy === item.fileName ? 'Updating…' : 'Update'}
-                  </Button>
-                )}
-                <Switch
-                  label={`${item.disabled ? 'Enable' : 'Disable'} ${item.title}`}
-                  checked={!item.disabled}
-                  disabled={locked || busy !== null}
-                  onChange={(on) => toggle(item, on)}
-                />
-                <Menu
-                  label={`Actions for ${item.title}`}
-                  align="right"
-                  button={<span className="px-2 text-muted">⋯</span>}
-                  items={[
-                    ...(item.update
-                      ? [
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Name</Th>
+                  <Th>Version</Th>
+                  <Th>Source</Th>
+                  <Th>Enabled</Th>
+                  <Th className="w-10">
+                    <span className="sr-only">Actions</span>
+                  </Th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((item) => (
+                  <tr key={item.fileName} className={trClass}>
+                    <Td className="w-full max-w-0">
+                      <div className="flex items-center gap-2.5">
+                        {item.iconUrl ? (
+                          <img
+                            src={item.iconUrl}
+                            alt=""
+                            className="h-6 w-6 shrink-0 rounded-sm bg-panel-2"
+                          />
+                        ) : (
+                          <span
+                            aria-hidden="true"
+                            className="h-6 w-6 shrink-0 rounded-sm bg-panel-2"
+                          />
+                        )}
+                        {item.source !== 'manual' && item.projectId ? (
+                          <button
+                            type="button"
+                            title={item.title}
+                            className="truncate text-left font-medium text-text hover:underline"
+                            onClick={() => openItem(item)}
+                          >
+                            {item.title}
+                          </button>
+                        ) : (
+                          <span title={item.title} className="truncate font-medium text-text">
+                            {item.title}
+                          </span>
+                        )}
+                        {item.isDependency && <Badge>Dependency</Badge>}
+                      </div>
+                    </Td>
+                    <Td className="whitespace-nowrap">
+                      <span className="flex items-center gap-2">
+                        {item.versionNumber ?? <span className="text-faint">Unknown</span>}
+                        {item.update && (
+                          <Button
+                            size="sm"
+                            className="-my-1"
+                            disabled={locked || busy !== null}
+                            title={locked ? `Stop the server to update ${noun}` : undefined}
+                            onClick={() => void update(item)}
+                          >
+                            {busy === item.fileName
+                              ? 'Updating…'
+                              : `Update to ${item.update.versionNumber}`}
+                          </Button>
+                        )}
+                      </span>
+                    </Td>
+                    <Td className="whitespace-nowrap text-muted">{sourceLabel(item.source)}</Td>
+                    <Td>
+                      <Switch
+                        label={`${item.disabled ? 'Enable' : 'Disable'} ${item.title}`}
+                        checked={!item.disabled}
+                        disabled={locked || busy !== null}
+                        onChange={(on) => toggle(item, on)}
+                      />
+                    </Td>
+                    <Td className="py-1">
+                      <Menu
+                        label={`Actions for ${item.title}`}
+                        align="right"
+                        buttonClassName="inline-flex h-7 w-7 items-center justify-center rounded-btn text-muted transition-colors hover:bg-panel-2 hover:text-text"
+                        button={<MoreIcon className="h-4 w-4" />}
+                        items={[
+                          ...(item.update
+                            ? [
+                                {
+                                  label: `Update to ${item.update.versionNumber}`,
+                                  onSelect: () => void update(item),
+                                  disabled: locked || busy !== null
+                                }
+                              ]
+                            : []),
+                          ...(item.source !== 'manual' && item.projectId
+                            ? [
+                                {
+                                  label: 'Open page',
+                                  onSelect: () =>
+                                    onOpenProject({
+                                      source: item.source as ContentSource,
+                                      projectId: item.projectId!
+                                    })
+                                }
+                              ]
+                            : []),
                           {
-                            label: `Update to ${item.update.versionNumber}`,
-                            onSelect: () => void update(item),
+                            label: 'Remove',
+                            danger: true,
+                            onSelect: () => void remove(item),
                             disabled: locked || busy !== null
                           }
-                        ]
-                      : []),
-                    ...(item.source !== 'manual' && item.projectId
-                      ? [
-                          {
-                            label: 'Open page',
-                            onSelect: () =>
-                              onOpenProject({
-                                source: item.source as ContentSource,
-                                projectId: item.projectId!
-                              })
-                          }
-                        ]
-                      : []),
-                    {
-                      label: 'Remove',
-                      danger: true,
-                      onSelect: () => void remove(item),
-                      disabled: locked || busy !== null
-                    }
-                  ]}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </Card>
+                        ]}
+                      />
+                    </Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          )}
+        </>
+      )}
+    </div>
   )
 }

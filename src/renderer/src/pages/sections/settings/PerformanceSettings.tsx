@@ -115,7 +115,7 @@ export function PerformanceSettings({
               <input
                 type="number"
                 aria-label="Disk limit in GB"
-                className={`${inputClass} font-mono disabled:opacity-50`}
+                className={inputClass}
                 min={1}
                 max={10_240}
                 step={1}

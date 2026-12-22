@@ -19,7 +19,7 @@ export function ImportFolderPicker({
   return (
     <div className="space-y-3">
       {inspection ? (
-        <div className="flex items-start justify-between gap-3 rounded-card bg-panel-2 p-4">
+        <div className="flex items-start justify-between gap-3 rounded-card border border-border p-4">
           <div className="min-w-0">
             <div className="text-[13px] font-medium text-text-2">Server folder</div>
             <p className="mt-1 break-all font-mono text-[13px] text-muted">{inspection.dir}</p>
@@ -29,7 +29,7 @@ export function ImportFolderPicker({
           </TextLink>
         </div>
       ) : (
-        <div className="space-y-3 rounded-card bg-panel-2 p-4">
+        <div className="space-y-3 rounded-card border border-border p-4">
           <p className="text-sm text-text-2">
             Pick the folder that holds your server's .jar file and server.properties. Nothing is
             copied or moved.

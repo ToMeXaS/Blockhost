@@ -44,22 +44,23 @@ export function logTime(text: string, tagEnd: number): string | undefined {
   return TIME.exec(text.slice(0, tagEnd))?.[1]
 }
 
+/** Shown before a message; empty for everything that isn't a problem. */
 export const LEVEL_LABEL: Record<LogLevel, string> = {
-  info: 'INFO',
+  info: '',
   warn: 'WARN',
   error: 'ERROR',
-  chat: 'CHAT',
+  chat: '',
   cmd: '',
   system: '',
   plain: ''
 }
 
 export const LEVEL_TEXT: Record<LogLevel, string> = {
-  info: 'text-info',
+  info: 'text-text',
   warn: 'text-warn',
   error: 'text-danger',
-  chat: 'text-ok-text',
-  cmd: 'text-accent',
-  system: 'text-info',
+  chat: 'text-text',
+  cmd: 'text-link',
+  system: 'text-muted',
   plain: 'text-text-2'
 }

@@ -8,6 +8,7 @@ import type {
   ServerView
 } from '../../../../../shared/types'
 import { Badge, Button, Card, ErrorText, Switch } from '../../../components/ui'
+import { ArrowLeftIcon } from '../../../components/icons'
 import { useToast } from '../../../components/Toaster'
 import { api, errorMessage } from '../../../lib/api'
 import { renderDescription } from '../../../lib/sanitize'
@@ -111,9 +112,7 @@ export function ProjectDetail({ server, projectRef, fallback, onBack, onChanged 
   const icon = project?.iconUrl ?? fallback?.iconUrl ?? null
 
   const installAction = project?.installed ? (
-    <Badge tone="accent" mono>
-      Installed · {project.installed.versionNumber}
-    </Badge>
+    <Badge tone="accent">Installed {project.installed.versionNumber}</Badge>
   ) : externalOnly ? (
     <Button
       variant="primary"
@@ -139,8 +138,13 @@ export function ProjectDetail({ server, projectRef, fallback, onBack, onChanged 
 
   return (
     <div className="space-y-4">
-      <button type="button" className="text-sm text-muted hover:text-text" onClick={onBack}>
-        ← Back to results
+      <button
+        type="button"
+        className="flex items-center gap-1.5 text-sm text-muted transition-colors hover:text-text"
+        onClick={onBack}
+      >
+        <ArrowLeftIcon className="h-4 w-4" />
+        Back
       </button>
       <Card>
         <div className="space-y-3">
@@ -154,13 +158,13 @@ export function ProjectDetail({ server, projectRef, fallback, onBack, onChanged 
           )}
           <div className="flex items-start gap-4">
             {icon ? (
-              <img src={icon} alt="" className="h-20 w-20 shrink-0 rounded-btn bg-panel-2" />
+              <img src={icon} alt="" className="h-16 w-16 shrink-0 rounded-btn bg-panel-2" />
             ) : (
-              <div aria-hidden="true" className="h-20 w-20 shrink-0 rounded-btn bg-panel-2" />
+              <div aria-hidden="true" className="h-16 w-16 shrink-0 rounded-btn bg-panel-2" />
             )}
             <div className="min-w-0 flex-1 space-y-1.5">
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <h2 className="text-xl font-semibold text-text">{title}</h2>
+                <h2 className="text-lg font-semibold text-text">{title}</h2>
                 {(project?.author ?? fallback?.author) && (
                   <span className="text-sm text-muted">
                     by {project?.author ?? fallback?.author}
@@ -168,7 +172,7 @@ export function ProjectDetail({ server, projectRef, fallback, onBack, onChanged 
                 )}
               </div>
               <p className="text-sm text-muted">{project?.summary ?? fallback?.description}</p>
-              <div className="flex flex-wrap items-center gap-3 font-mono text-xs text-faint">
+              <div className="flex flex-wrap items-center gap-3 text-[13px] text-muted">
                 <SourceBadge source={projectRef.source} />
                 {project && <span>{formatDownloads(project.downloads)} downloads</span>}
                 {project?.updatedAt && (
@@ -184,7 +188,7 @@ export function ProjectDetail({ server, projectRef, fallback, onBack, onChanged 
                       href={l.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-accent hover:underline"
+                      className="text-link hover:underline"
                     >
                       {LINK_LABELS[l.kind]}
                     </a>
@@ -221,7 +225,7 @@ export function ProjectDetail({ server, projectRef, fallback, onBack, onChanged 
             {project ? (
               /* Sanitized by renderDescription (DOMPurify); links open via the window-open handler. */
               <div
-                className="prose-sm max-w-none text-sm leading-relaxed text-muted [&_a]:text-accent [&_h1]:text-lg [&_h1]:text-text [&_h2]:text-base [&_h2]:text-text [&_img]:max-w-full"
+                className="prose-sm max-w-none text-sm leading-relaxed text-muted [&_a]:text-link [&_h1]:text-lg [&_h1]:text-text [&_h2]:text-base [&_h2]:text-text [&_img]:max-w-full"
                 dangerouslySetInnerHTML={{ __html: html }}
               />
             ) : (
@@ -314,9 +318,7 @@ export function ProjectDetail({ server, projectRef, fallback, onBack, onChanged 
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <span className="truncate font-mono text-sm text-text">
-                          {v.versionNumber}
-                        </span>
+                        <span className="truncate text-sm text-text">{v.versionNumber}</span>
                         {v.channel !== 'release' && <Badge tone="warn">{v.channel}</Badge>}
                       </div>
                       <div className="truncate text-xs text-faint">
@@ -325,7 +327,7 @@ export function ProjectDetail({ server, projectRef, fallback, onBack, onChanged 
                           v.mcVersions.slice(-3).join(', ') || null
                         ]
                           .filter(Boolean)
-                          .join(' · ')}
+                          .join(', ')}
                       </div>
                     </div>
                     {v.compatible && v.downloadable && !project?.installed && (

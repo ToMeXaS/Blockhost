@@ -86,7 +86,7 @@ export function BrowsePanel({ server, noun, available, onOpen, onInstalled, inst
     <Card>
       <div className="space-y-3">
         {/* Stays in view while scrolling results; -mx/px keep the background edge to edge. */}
-        <div className="sticky top-0 z-10 -mx-5 -mt-5 space-y-3 rounded-t-card border-b border-border-soft bg-panel px-5 pb-3 pt-5">
+        <div className="sticky top-0 z-10 -mx-5 space-y-3 border-b border-border-soft bg-bg px-5 py-3">
           {available.length > 1 && (
             <div className="flex flex-wrap gap-2" role="group" aria-label="Sources">
               {available.map(({ source, label }) => {
@@ -98,12 +98,12 @@ export function BrowsePanel({ server, noun, available, onOpen, onInstalled, inst
                       type="button"
                       aria-pressed={on}
                       onClick={() => s.toggleSource(source)}
-                      className={`rounded-btn border px-3 py-1 text-[13px] ${on ? 'border-accent bg-panel-2 text-text' : 'border-border text-muted'}`}
+                      className={`h-7 rounded-btn border px-2.5 text-[13px] ${on ? 'border-mark bg-panel-2 text-text' : 'border-border-strong text-muted hover:text-text'}`}
                       title={st?.message}
                     >
                       {label}
                       {on && st?.status === 'ok' && (
-                        <span className="ml-1.5 font-mono text-xs text-faint">{st.total}</span>
+                        <span className="ml-1.5 text-xs text-muted">{st.total}</span>
                       )}
                       {on && st?.status === 'error' && (
                         <span className="ml-1.5 text-xs text-danger">unavailable</span>
@@ -172,12 +172,12 @@ export function BrowsePanel({ server, noun, available, onOpen, onInstalled, inst
                       <img
                         src={hit.iconUrl}
                         alt=""
-                        className="h-12 w-12 shrink-0 rounded-btn bg-panel-2"
+                        className="h-10 w-10 shrink-0 rounded-btn bg-panel-2"
                       />
                     ) : (
                       <div
                         aria-hidden="true"
-                        className="h-12 w-12 shrink-0 rounded-btn bg-panel-2"
+                        className="h-10 w-10 shrink-0 rounded-btn bg-panel-2"
                       />
                     )}
                     <div className="min-w-0 flex-1">
@@ -218,7 +218,7 @@ export function BrowsePanel({ server, noun, available, onOpen, onInstalled, inst
                             </button>
                           ))
                         )}
-                        <span className="font-mono text-xs text-faint">
+                        <span className="text-xs text-muted">
                           {formatDownloads(downloads)} downloads
                         </span>
                         {hit.untestedOnVersion && (
@@ -232,7 +232,6 @@ export function BrowsePanel({ server, noun, available, onOpen, onInstalled, inst
                       ) : (
                         <Button
                           size="sm"
-                          variant="primary"
                           disabled={busy !== null}
                           onClick={() => void install(hit)}
                         >

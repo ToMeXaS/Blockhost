@@ -44,18 +44,18 @@ function Progress({ percent }: { percent: number }) {
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={value}
-      className="h-1.5 overflow-hidden rounded-full bg-panel-2"
+      className="h-1.5 overflow-hidden rounded-full bg-border"
     >
       <span
-        className="block h-full rounded-full bg-accent transition-[width] duration-300"
+        className="block h-full rounded-full bg-mark transition-[width] duration-300"
         style={{ width: `${value}%` }}
       />
     </div>
   )
 }
 
-/** Sidebar footer card: app version, update progress, and the update options menu. */
-export function UpdateCard() {
+/** Sidebar footer: app version, update progress, and the update options menu. */
+export function UpdateCard({ aside }: { aside?: ReactNode }) {
   const status = useUpdateStatus()
   // Once dismissed, periodic re-checks don't keep reviving the error; a manual check does.
   const [errorDismissed, setErrorDismissed] = useState(false)
@@ -68,7 +68,7 @@ export function UpdateCard() {
     return () => clearTimeout(timer)
   }, [upToDate])
 
-  if (!status) return null
+  if (!status) return <div className="text-muted">{aside}</div>
   const { state, auto, enabled } = status
   const busy = state === 'checking' || state === 'downloading' || state === 'ready'
 
@@ -101,7 +101,7 @@ export function UpdateCard() {
     {
       label: 'Automatic updates',
       icon: auto ? <CheckIcon /> : <span />,
-      hint: auto ? 'On · downloads in the background' : 'Off · check by hand',
+      hint: auto ? 'On, downloads in the background' : 'Off, check by hand',
       selected: auto,
       onSelect: toggleAuto
     }
@@ -110,7 +110,7 @@ export function UpdateCard() {
   const showError = state === 'error' && !errorDismissed
   const incoming = state === 'available' || state === 'downloading' || state === 'ready'
 
-  let title: ReactNode = 'Blockhost'
+  let title: ReactNode = null
   let body: ReactNode = null
   if (state === 'checking') {
     title = 'Checking…'
@@ -127,19 +127,14 @@ export function UpdateCard() {
     body = (
       <>
         <Progress percent={percent} />
-        <div className="flex justify-between font-mono text-[11px] text-faint">
+        <div className="flex justify-between text-xs text-muted">
           <span>from v{status.currentVersion}</span>
           <span>{percent}%</span>
         </div>
       </>
     )
   } else if (state === 'ready') {
-    title = (
-      <>
-        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
-        <span className="text-text">Update ready</span>
-      </>
-    )
+    title = <span className="text-text">Update ready</span>
     body = (
       <>
         <Button
@@ -150,7 +145,7 @@ export function UpdateCard() {
         >
           Restart to update
         </Button>
-        <div className="text-[11px] text-faint">Servers are stopped safely first.</div>
+        <div className="text-xs text-muted">Servers are stopped safely first.</div>
       </>
     )
   } else if (showError) {
@@ -175,24 +170,30 @@ export function UpdateCard() {
   }
 
   return (
-    <div className="space-y-2.5 rounded-card border border-border bg-panel px-3.5 py-3 text-[12px]">
-      <div className="flex items-center justify-between gap-2">
-        <span className="flex min-w-0 items-center gap-1.5 truncate text-muted">{title}</span>
-        <span className="flex shrink-0 items-center gap-1">
-          <span className="font-mono text-text">
-            v{incoming && status.version ? status.version : status.currentVersion}
-          </span>
-          <Menu
-            label="Update options"
-            align="right"
-            items={menu}
-            buttonClassName="-mr-1.5 inline-flex h-6 w-6 items-center justify-center rounded-sm text-muted transition-colors hover:bg-panel-2 hover:text-text"
-            button={<MoreIcon className="h-4 w-4" />}
-          />
-        </span>
+    <div className="space-y-2">
+      {(title || body || actionError) && (
+        <div className="space-y-2 border-t border-border-soft pt-2.5">
+          {title && (
+            <div className="flex justify-between gap-2">
+              {title}
+              {incoming && status.version && <span className="text-muted">{status.version}</span>}
+            </div>
+          )}
+          {body}
+          {actionError && <div className="text-danger">{actionError}</div>}
+        </div>
+      )}
+      <div className="flex items-center gap-1 text-muted">
+        <span className="min-w-0 flex-1 truncate">{aside}</span>
+        <span title={`Blockhost ${status.currentVersion}`}>{status.currentVersion}</span>
+        <Menu
+          label="Update options"
+          align="right"
+          items={menu}
+          buttonClassName="-mr-1.5 inline-flex h-6 w-6 items-center justify-center rounded-sm transition-colors hover:bg-panel hover:text-text"
+          button={<MoreIcon className="h-4 w-4" />}
+        />
       </div>
-      {body}
-      {actionError && <div className="text-danger">{actionError}</div>}
     </div>
   )
 }
@@ -208,10 +209,10 @@ export function UpdateReadyButton() {
       title={`Restart to install v${status.version}`}
       aria-label={`Restart to install update v${status.version}`}
       onClick={() => install(toast.error)}
-      className="relative flex h-10 w-full items-center justify-center rounded-btn text-accent transition-colors hover:bg-panel"
+      className="relative flex h-10 w-full items-center justify-center rounded-btn text-link transition-colors hover:bg-panel"
     >
       <RestartIcon className="h-[18px] w-[18px]" />
-      <span className="absolute right-2.5 top-2 h-1.5 w-1.5 rounded-full bg-accent" />
+      <span className="absolute right-2.5 top-2 h-1.5 w-1.5 bg-mark" />
     </button>
   )
 }

@@ -1,6 +1,6 @@
 import type { ServerView } from '../../../../shared/types'
 import { ServerListingCard } from '../../components/ServerListingCard'
-import { PageTitle } from '../../components/ui'
+import { PageTitle, readableClass } from '../../components/ui'
 import { ConfigRail, scrollToSection, useScrollSpy } from './config/ConfigRail'
 import { DeleteServer } from './settings/DeleteServer'
 import { GeneralSettings } from './settings/GeneralSettings'
@@ -40,10 +40,10 @@ export function SettingsSection({ server, online, maxPlayers, onChanged, onDelet
     <DeleteServer server={server} onDeleted={onDeleted} />
   ]
   return (
-    <div className="space-y-4 pb-6">
+    <div className={`${readableClass} space-y-4 pb-6`}>
       <PageTitle
         title="Settings"
-        description="Saved as you change them, unless a card has its own Save button."
+        description="Saved as you change them, unless a group has its own Save button."
       />
       <div className="grid grid-cols-[170px_minmax(0,1fr)] gap-6">
         <ConfigRail items={GROUPS} active={active} onSelect={scrollToSection} />

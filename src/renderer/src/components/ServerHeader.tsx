@@ -2,35 +2,44 @@ import { useState, type ReactNode } from 'react'
 import { SERVER_TYPE_LABELS, type ServerView } from '../../../shared/types'
 import type { useAutoRestart } from '../hooks/useAutoRestart'
 import { useCopy } from '../hooks/useCopy'
+import { useServerIcon } from '../hooks/useServerIcon'
 import { api, errorMessage } from '../lib/api'
-import { nextRestart, restartLabel, serverAddress, upLabel } from '../lib/format'
-import { CheckIcon, CopyIcon, FolderIcon, MoreIcon, PowerIcon, RestartIcon } from './icons'
-import { ServerIcon } from './ServerIcon'
+import {
+  nextRestart,
+  restartLabel,
+  serverAddress,
+  serverDot,
+  serverStatusText,
+  upLabel
+} from '../lib/format'
+import { CheckIcon, FolderIcon, MoreIcon } from './icons'
 import { useToast } from './Toaster'
-import { Badge, Button, Menu, StatusPill } from './ui'
+import { Button, iconButtonClass, Menu, StatusMark, StatusText } from './ui'
 
-const iconButtonClass =
-  'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-btn border border-border-strong bg-panel-2 text-text-2 transition-colors hover:bg-nav-active hover:text-text'
-
+/** The address players use; the button is the address itself. */
 function CopyAddress({ address }: { address: string }) {
   const { copied, copy } = useCopy()
   return (
-    <button
-      type="button"
+    <Button
       title={copied ? 'Copied' : `Copy ${address}`}
       aria-label={copied ? 'Address copied' : `Copy address ${address}`}
       onClick={() => copy(address)}
-      className="inline-flex h-9 min-w-9 items-center justify-center gap-2 rounded-btn px-2.5 text-text-2 transition-colors hover:bg-panel-2 hover:text-text"
     >
-      <span className="hidden max-w-[170px] truncate font-mono text-[13px] min-[1000px]:inline">
-        {address}
+      <span className="grid">
+        {/* Both stay in the grid cell, so the button keeps its width while it says "Copied". */}
+        <span
+          className={`col-start-1 row-start-1 max-w-[190px] truncate ${copied ? 'invisible' : ''}`}
+        >
+          {address}
+        </span>
+        {copied && (
+          <span className="col-start-1 row-start-1 flex items-center justify-center gap-1.5 text-ok-text">
+            <CheckIcon className="h-4 w-4" />
+            Copied
+          </span>
+        )}
       </span>
-      {copied ? (
-        <CheckIcon className="h-4 w-4 shrink-0 text-ok-text" />
-      ) : (
-        <CopyIcon className="h-4 w-4 shrink-0" />
-      )}
-    </button>
+    </Button>
   )
 }
 
@@ -60,6 +69,7 @@ export function ServerHeader({
   onOpenSettings: () => void
 }) {
   const toast = useToast()
+  const icon = useServerIcon(server.id)
   const [openingFolder, setOpeningFolder] = useState(false)
   const ready = server.installState === 'ready'
   const running = server.status === 'running'
@@ -83,6 +93,11 @@ export function ServerHeader({
   ]
   if (running && server.runningSince !== undefined)
     facts.push({ key: 'up', node: upLabel(now - server.runningSince) })
+  if (ready && restartPending)
+    facts.push({
+      key: 'crash-restart',
+      node: <span className="text-warn">restarting in {autoRestart.secondsLeft} s</span>
+    })
   if (restartTime !== undefined)
     facts.push({
       key: 'restart',
@@ -91,7 +106,7 @@ export function ServerHeader({
           type="button"
           title="Change in Settings"
           onClick={onOpenSettings}
-          className="transition-colors hover:text-text"
+          className="underline decoration-border-strong underline-offset-2 transition-colors hover:text-text"
         >
           {restartLabel(nextRestart(restartTime, new Date(now)), new Date(now))}
         </button>
@@ -101,27 +116,36 @@ export function ServerHeader({
   return (
     <header className="flex items-center justify-between gap-4">
       <div className="flex min-w-0 items-center gap-3">
-        <ServerIcon serverId={server.id} size={40} />
+        {icon && (
+          <img
+            src={icon}
+            alt=""
+            draggable={false}
+            className="h-9 w-9 shrink-0 rounded-sm [image-rendering:pixelated]"
+          />
+        )}
         <div className="min-w-0">
           <div className="flex items-center gap-2.5">
-            <h1 title={server.name} className="truncate text-xl font-bold leading-7 tracking-tight">
+            <h1 title={server.name} className="truncate text-lg font-semibold leading-6">
               {server.name}
             </h1>
             {ready ? (
-              <StatusPill status={server.status} />
+              <StatusText status={server.status} />
             ) : (
-              <Badge tone={server.installState === 'failed' ? 'danger' : 'warn'}>
-                {server.installState === 'failed' ? 'Install failed' : 'Installing…'}
-              </Badge>
-            )}
-            {ready && restartPending && (
-              <Badge tone="warn">Restarting in {autoRestart.secondsLeft}s…</Badge>
+              <span
+                className={`inline-flex items-center gap-[7px] whitespace-nowrap text-[13px] font-medium ${
+                  server.installState === 'failed' ? 'text-danger' : 'text-warn'
+                }`}
+              >
+                <StatusMark className={serverDot(server)} />
+                {serverStatusText(server)}
+              </span>
             )}
           </div>
-          <p className="flex items-center gap-1.5 truncate text-[13px] text-muted">
+          <p className="truncate text-[13px] leading-[18px] text-muted">
             {facts.map((fact, i) => (
-              <span key={fact.key} className="flex items-center gap-1.5 whitespace-nowrap">
-                {i > 0 && <span aria-hidden="true">·</span>}
+              <span key={fact.key}>
+                {i > 0 && ', '}
                 {fact.node}
               </span>
             ))}
@@ -152,20 +176,12 @@ export function ServerHeader({
             </Button>
           )}
           {up && (
-            <button
-              type="button"
-              title="Restart server"
-              aria-label="Restart server"
-              disabled={busy || !running}
-              onClick={onRestart}
-              className={`${iconButtonClass} disabled:cursor-not-allowed disabled:opacity-50`}
-            >
-              <RestartIcon className="h-4 w-4" />
-            </button>
+            <Button disabled={busy || !running} onClick={onRestart}>
+              Restart
+            </Button>
           )}
           {up ? (
             <Button variant="danger" disabled={busy} onClick={onStop}>
-              <PowerIcon className="h-4 w-4" />
               Stop
             </Button>
           ) : server.status === 'stopping' ? (
@@ -174,7 +190,6 @@ export function ServerHeader({
             </Button>
           ) : (
             <Button variant="primary" disabled={busy} onClick={onStart}>
-              <PowerIcon className="h-4 w-4" />
               Start
             </Button>
           )}

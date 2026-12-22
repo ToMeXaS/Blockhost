@@ -40,6 +40,34 @@ function average(values: (number | null)[]): number | null {
   return nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : null
 }
 
+/** Sorts points into `buckets` equal time slots over the `windowMs` ending at `end`. */
+function groupPoints(
+  points: StatsPoint[],
+  end: number,
+  buckets: number,
+  windowMs: number
+): StatsPoint[][] {
+  const size = windowMs / buckets
+  const start = end - windowMs
+  const groups: StatsPoint[][] = Array.from({ length: buckets }, () => [])
+  for (const pt of points) {
+    const b = Math.ceil((pt.at - start) / size) - 1
+    if (b >= 0 && b < buckets) groups[b].push(pt)
+  }
+  return groups
+}
+
+/** One reading averaged per time slot; slots without data are null. */
+export function bucketAverages(
+  points: StatsPoint[],
+  end: number,
+  read: (pt: StatsPoint) => number | null,
+  buckets: number,
+  windowMs = CHART_WINDOW_MS
+): (number | null)[] {
+  return groupPoints(points, end, buckets, windowMs).map((group) => average(group.map(read)))
+}
+
 /**
  * Averages points into `buckets` equal time slots over the `windowMs` ending at `end`,
  * so the chart's x axis is real time. Slots without data stay null (a gap).
@@ -54,14 +82,8 @@ export function downsample(
   const mem = (pt: StatsPoint): number | null =>
     pt.memBytes === null ? null : memPercent(pt.memBytes, allocatedMb)
   const size = windowMs / buckets
-  const start = end - windowMs
-  const groups: StatsPoint[][] = Array.from({ length: buckets }, () => [])
-  for (const pt of points) {
-    const b = Math.ceil((pt.at - start) / size) - 1
-    if (b >= 0 && b < buckets) groups[b].push(pt)
-  }
-  return groups.map((group, b) => ({
-    at: start + (b + 1) * size,
+  return groupPoints(points, end, buckets, windowMs).map((group, b) => ({
+    at: end - windowMs + (b + 1) * size,
     cpu: average(group.map((pt) => pt.cpu)),
     mem: average(group.map(mem)),
     tps: average(group.map((pt) => pt.tps))

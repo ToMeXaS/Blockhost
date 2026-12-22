@@ -14,7 +14,7 @@ export function CopyButton({
       onClick={onCopy}
       aria-label={copied ? 'Copied' : label}
       title={copied ? 'Copied' : 'Copy'}
-      className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-btn transition-colors hover:bg-panel-2 ${copied ? 'text-accent' : 'text-muted hover:text-text'}`}
+      className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-btn transition-colors hover:bg-panel-2 ${copied ? 'text-link' : 'text-muted hover:text-text'}`}
     >
       {copied ? <CheckIcon className="h-3.5 w-3.5" /> : <CopyIcon className="h-3.5 w-3.5" />}
     </button>

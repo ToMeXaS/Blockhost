@@ -19,7 +19,7 @@ export function SettingRow({
   children: ReactNode
 }) {
   return (
-    <div className="flex min-h-[64px] items-center justify-between gap-6 border-t border-border py-3 first:border-t-0 first:pt-0 last:pb-0">
+    <div className="flex items-center justify-between gap-6 border-t border-border py-3 first:border-t-0 first:pt-0">
       <div className="min-w-0">
         <p className="text-sm font-medium text-text">{title}</p>
         <p className="mt-0.5 text-[13px] text-muted">{helper}</p>
@@ -68,7 +68,7 @@ export function CommitInput({
       <input
         aria-label={label}
         inputMode={numeric ? 'numeric' : undefined}
-        className={`${inputClass} ${numeric ? 'font-mono' : ''}`}
+        className={inputClass}
         disabled={disabled || saving || value === null}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}

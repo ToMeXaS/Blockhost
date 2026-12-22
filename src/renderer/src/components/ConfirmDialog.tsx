@@ -66,7 +66,7 @@ export function ConfirmDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="w-[400px] max-w-full rounded-card bg-panel p-5 shadow-xl shadow-black/40"
+        className="w-[400px] max-w-full rounded-card border border-border bg-panel p-5 shadow-xl shadow-black/40"
       >
         <h2 id={titleId} className="text-[15px] font-semibold text-text">
           {title}
@@ -76,7 +76,7 @@ export function ConfirmDialog({
           <Button autoFocus onClick={onCancel}>
             Cancel
           </Button>
-          <Button variant={danger ? 'danger' : 'primary'} onClick={onConfirm}>
+          <Button variant={danger ? 'danger-solid' : 'primary'} onClick={onConfirm}>
             {confirmLabel}
           </Button>
         </div>

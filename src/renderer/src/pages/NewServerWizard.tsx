@@ -13,7 +13,16 @@ import { EulaCheckbox } from '../components/EulaCheckbox'
 import { ImportFolderPicker } from '../components/ImportFolderPicker'
 import { InstallPanel } from '../components/InstallPanel'
 import { RamField } from '../components/RamField'
-import { Button, Card, ErrorText, Field, inputClass, Segmented, Select } from '../components/ui'
+import {
+  Button,
+  Card,
+  ErrorText,
+  Field,
+  inputClass,
+  pageClass,
+  Segmented,
+  Select
+} from '../components/ui'
 import { useToast } from '../components/Toaster'
 import { api, errorMessage } from '../lib/api'
 import { defaultRamMb, TYPE_BLURB } from '../lib/format'
@@ -278,9 +287,9 @@ export function NewServerWizard({ servers, onCancel, onCreated, onOpen }: Props)
   }
 
   return (
-    <div className="mx-auto w-full max-w-[720px] space-y-6 px-8 py-7">
+    <div className={`${pageClass} max-w-[760px] space-y-5`}>
       <div className="flex items-center justify-between gap-4">
-        <h1 className="text-[26px] font-bold tracking-tight">New server</h1>
+        <h1 className="text-lg font-semibold leading-6">New server</h1>
         {step === 1 && servers.length > 0 && (
           <Button variant="ghost" onClick={onCancel}>
             Cancel
@@ -300,9 +309,9 @@ export function NewServerWizard({ servers, onCancel, onCreated, onOpen }: Props)
           const labelClass = n <= step ? 'text-text' : 'text-faint'
           return (
             <li key={title} className="flex items-center gap-2">
-              {i > 0 && <span className="h-px w-8 bg-border-strong" />}
+              {i > 0 && <span className="h-px w-8 bg-border" />}
               <span
-                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-mono text-xs ${circleClass}`}
+                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-medium ${circleClass}`}
               >
                 {n}
               </span>
@@ -355,8 +364,8 @@ export function NewServerWizard({ servers, onCancel, onCreated, onOpen }: Props)
                         onClick={() => setType(t)}
                         className={`rounded-btn border p-3 text-left ${
                           t === type
-                            ? 'border-accent bg-ok-bg/40'
-                            : 'border-border-strong bg-sidebar hover:border-muted'
+                            ? 'border-mark bg-panel-2'
+                            : 'border-border-strong hover:bg-panel'
                         }`}
                       >
                         <div className="text-sm font-semibold text-text">
@@ -491,13 +500,13 @@ export function NewServerWizard({ servers, onCancel, onCreated, onOpen }: Props)
                 label="Port"
                 hint="From server.properties. You can change it later under Config."
               >
-                <input className={`${inputClass} font-mono`} value={inspection.port} readOnly />
+                <input className={inputClass} value={inspection.port} readOnly />
               </Field>
             ) : (
               <Field label="Port" hint={portHint}>
                 <input
                   type="number"
-                  className={`${inputClass} font-mono`}
+                  className={inputClass}
                   min={1}
                   max={65535}
                   value={port}

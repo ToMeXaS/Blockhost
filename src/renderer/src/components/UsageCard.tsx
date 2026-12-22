@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type MouseEvent } from 'react'
+import { useMemo, useState, type MouseEvent } from 'react'
 import type { ServerView } from '../../../shared/types'
 import type { useServerStats } from '../hooks/useServerStats'
 import {
@@ -11,7 +11,7 @@ import {
 } from '../lib/dashboard'
 import { downsample, hasLine } from '../lib/stats'
 import { PerformanceChart, PerformanceLegend } from './PerformanceChart'
-import { TextLink } from './ui'
+import { Segmented } from './ui'
 
 const WIDTH = 600
 const HEIGHT = 220
@@ -29,7 +29,6 @@ function MetricChart({
   allocatedMb: number
 }) {
   const [hover, setHover] = useState<number | null>(null)
-  const fillId = `usage-fill-${useId().replace(/:/g, '')}`
   const max = usageMax(metric)
   const segments = chartSegments(values, max, BOX)
   const last = Math.max(1, values.length - 1)
@@ -48,7 +47,7 @@ function MetricChart({
 
   return (
     <div className="flex h-full gap-3">
-      <div className="relative w-8 shrink-0 font-mono text-[11px] text-faint">
+      <div className="relative w-8 shrink-0 text-xs text-muted">
         {ticks.map((t) => (
           <span
             key={t}
@@ -69,19 +68,6 @@ function MetricChart({
           onMouseMove={onMove}
           onMouseLeave={() => setHover(null)}
         >
-          <defs>
-            <linearGradient
-              id={fillId}
-              gradientUnits="userSpaceOnUse"
-              x1={0}
-              x2={0}
-              y1={BOX.top}
-              y2={BOX.bottom}
-            >
-              <stop offset="0" stopColor="var(--color-accent)" stopOpacity="0.28" />
-              <stop offset="1" stopColor="var(--color-accent)" stopOpacity="0" />
-            </linearGradient>
-          </defs>
           {ticks.map((t) => (
             <line
               key={t}
@@ -99,12 +85,12 @@ function MetricChart({
             const area = `${line} L${pts.at(-1)!.x} ${BOX.bottom} L${pts[0]!.x} ${BOX.bottom} Z`
             return (
               <g key={i}>
-                <path d={area} fill={`url(#${fillId})`} />
+                <path d={area} fill="var(--color-mark)" fillOpacity={0.12} />
                 <path
                   d={line}
                   fill="none"
-                  stroke="var(--color-accent)"
-                  strokeWidth={2.5}
+                  stroke="var(--color-mark)"
+                  strokeWidth={2}
                   vectorEffect="non-scaling-stroke"
                 />
               </g>
@@ -116,7 +102,7 @@ function MetricChart({
               x2={x}
               y1={BOX.top}
               y2={BOX.bottom}
-              stroke="var(--color-accent)"
+              stroke="var(--color-mark)"
               strokeDasharray="3 4"
               strokeWidth={1}
               vectorEffect="non-scaling-stroke"
@@ -125,21 +111,21 @@ function MetricChart({
         </svg>
         {hover !== null && value !== null && (
           <span
-            className="pointer-events-none absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-accent"
+            className="pointer-events-none absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-mark"
             style={{ left: `${(x / WIDTH) * 100}%`, top: `${(yOf(value) / HEIGHT) * 100}%` }}
           />
         )}
         {hover !== null && (
           <div
-            className="pointer-events-none absolute top-0 min-w-[120px] whitespace-nowrap rounded-btn bg-panel-2 px-3 py-2 shadow-lg"
+            className="pointer-events-none absolute top-0 min-w-[120px] whitespace-nowrap rounded-btn border border-border bg-panel px-3 py-2 shadow-lg"
             style={{
               left: `${(x / WIDTH) * 100}%`,
               transform: x > WIDTH / 2 ? 'translateX(calc(-100% - 10px))' : 'translateX(10px)'
             }}
           >
-            <div className="text-[11px] text-muted">{tip.title}</div>
+            <div className="text-xs text-muted">{tip.title}</div>
             <div className="text-lg font-semibold text-text">{tip.value}</div>
-            {tip.detail && <div className="font-mono text-[11px] text-faint">{tip.detail}</div>}
+            {tip.detail && <div className="text-xs text-muted">{tip.detail}</div>}
           </div>
         )}
       </div>
@@ -147,53 +133,52 @@ function MetricChart({
   )
 }
 
-/** The last hour as a chart: one metric, chosen in the tiles above, or all of them. */
+export type UsageView = UsageMetric | 'all'
+
+/** The last hour as a chart: one metric, or all of them together. */
 export function UsageCard({
   server,
   stats,
-  metric,
-  showAll,
-  onShowAll
+  view,
+  onView
 }: {
   server: ServerView
   stats: ReturnType<typeof useServerStats>
-  metric: UsageMetric
-  showAll: boolean
-  onShowAll: (all: boolean) => void
+  view: UsageView
+  onView: (view: UsageView) => void
 }) {
   const end = stats.points.at(-1)?.at ?? 0
   const data = useMemo(
     () => downsample(stats.points, server.ramMb, end),
     [stats.points, server.ramMb, end]
   )
+  const options: { value: UsageView; label: string }[] = [
+    { value: 'cpu', label: METRIC_LABELS.cpu },
+    { value: 'ram', label: METRIC_LABELS.ram },
+    ...(stats.tpsSupported ? [{ value: 'tps' as const, label: METRIC_LABELS.tps }] : []),
+    { value: 'all', label: 'All' }
+  ]
 
   return (
-    <section className="rounded-card bg-panel p-5">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h2 className="text-[15px] font-semibold text-text">
-            {showAll ? 'Usage' : METRIC_LABELS[metric]}{' '}
-            <span className="font-normal text-muted">· last hour</span>
-          </h2>
-          {showAll && <PerformanceLegend showTps={stats.tpsSupported} />}
+    <section>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-4">
+          <h2 className="text-sm font-semibold text-text">Usage in the last hour</h2>
+          {view === 'all' && <PerformanceLegend showTps={stats.tpsSupported} />}
         </div>
-        <TextLink onClick={() => onShowAll(!showAll)}>{showAll ? 'Show one' : 'Show all'}</TextLink>
+        <Segmented label="Show in the chart" options={options} value={view} onChange={onView} />
       </div>
-      <div className="h-[230px]">
+      <div className="h-[216px]">
         {!hasLine(data) ? (
-          <p className="text-sm text-faint">Collecting data…</p>
-        ) : showAll ? (
+          <p className="text-sm text-muted">Collecting data…</p>
+        ) : view === 'all' ? (
           <PerformanceChart
             points={stats.points}
             allocatedMb={server.ramMb}
             showTps={stats.tpsSupported}
           />
         ) : (
-          <MetricChart
-            values={usageValues(data, metric)}
-            metric={metric}
-            allocatedMb={server.ramMb}
-          />
+          <MetricChart values={usageValues(data, view)} metric={view} allocatedMb={server.ramMb} />
         )}
       </div>
     </section>

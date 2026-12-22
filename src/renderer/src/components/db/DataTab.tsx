@@ -591,7 +591,7 @@ export function DataTab({
                           onEnd={(end) => endEdit(editPos, editing.start, end, 'inline')}
                         />
                       ) : editing.start === undefined ? (
-                        <span className="absolute inset-0 z-[1] flex items-center bg-sidebar px-3 text-faint shadow-[inset_0_0_0_2px_var(--color-accent)]">
+                        <span className="absolute inset-0 z-[1] flex items-center bg-sidebar px-3 text-faint shadow-[inset_0_0_0_2px_var(--color-mark)]">
                           Loading…
                         </span>
                       ) : null

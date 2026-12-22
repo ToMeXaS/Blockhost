@@ -13,28 +13,37 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { SERVER_TYPE_LABELS, type ServerStatus, type ServerView } from '../../../shared/types'
-import { avatarColor, STATUS_DOT, STATUS_LABEL } from '../lib/format'
+import { STATUS_DOT, STATUS_LABEL } from '../lib/format'
 import { clampIndex, edgeIndex, moveIndex, typeAheadIndex } from '../lib/listbox'
 import { DROPDOWN_MAX_HEIGHT, placeDropdown } from '../lib/placement'
 import { CheckIcon, ChevronDownIcon } from './icons'
 
-/** Width and side padding shared by the server header and every page. */
-export const pageClass = 'mx-auto w-full max-w-[1200px] px-8 py-7'
+/** Side padding shared by the server header and every page, so their edges line up. */
+export const pageClass = 'w-full px-5 py-4'
 
-type Variant = 'primary' | 'secondary' | 'danger' | 'ghost'
+/** Width for pages of settings and lists, so a row's label and control stay close together. */
+export const readableClass = 'max-w-[960px]'
+
+type Variant = 'primary' | 'secondary' | 'danger' | 'danger-solid' | 'ghost'
 type Size = 'sm' | 'md'
 
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-accent font-semibold text-accent-ink hover:brightness-110',
-  secondary: 'border border-border-strong bg-panel-2 text-text hover:bg-nav-active',
-  danger: 'border border-stop-border bg-stop-bg font-semibold text-stop-text hover:brightness-110',
-  ghost: 'text-text-2 hover:bg-panel-2 hover:text-text'
+  primary: 'bg-accent text-accent-ink enabled:hover:bg-accent-hover',
+  secondary: 'border border-border-strong text-text enabled:hover:bg-panel-2',
+  /** Starts something destructive; the dialog that carries it out uses danger-solid. */
+  danger: 'border border-border-strong text-danger enabled:hover:bg-bad-bg',
+  'danger-solid': 'bg-stop-bg text-white enabled:hover:bg-stop-hover',
+  ghost: 'text-text-2 enabled:hover:bg-panel-2 enabled:hover:text-text'
 }
 
 const SIZES: Record<Size, string> = {
-  sm: 'h-8 px-3 text-[13px]',
-  md: 'h-9 px-3.5 text-sm'
+  sm: 'h-7 px-2.5 text-[13px]',
+  md: 'h-8 px-3 text-sm'
 }
+
+/** A square icon-only button that matches a medium Button. */
+export const iconButtonClass =
+  'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-btn border border-border-strong text-text-2 transition-colors enabled:hover:bg-panel-2 enabled:hover:text-text disabled:cursor-not-allowed disabled:opacity-50'
 
 export function Button({
   variant = 'secondary',
@@ -45,14 +54,14 @@ export function Button({
   return (
     <button
       type="button"
-      className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-btn font-medium transition disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:brightness-100 ${SIZES[size]} ${VARIANTS[variant]} ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-btn font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${SIZES[size]} ${VARIANTS[variant]} ${className}`}
       {...props}
     />
   )
 }
 
 export const inputClass =
-  'w-full rounded-btn border border-border-strong bg-sidebar px-3 py-2 text-sm text-text outline-none transition-colors placeholder:text-faint focus:border-accent disabled:opacity-50'
+  'w-full rounded-btn border border-border-strong bg-sidebar px-2.5 py-[5px] text-sm text-text outline-none transition-colors placeholder:text-faint focus:border-mark disabled:opacity-50'
 
 export function Field({
   label,
@@ -84,7 +93,7 @@ const NOTICE_TONES = {
   ok: 'border-ok-border bg-ok-bg text-ok-text',
   warn: 'border-warn-border bg-warn-bg text-warn',
   danger: 'border-bad-border bg-bad-bg text-danger',
-  info: 'border-border-strong bg-panel-2 text-text-2'
+  info: 'border-border bg-panel text-text-2'
 } as const
 
 export function Notice({
@@ -99,6 +108,7 @@ export function Notice({
   )
 }
 
+/** A section of a page: a rule and a title, then its content. No box of its own. */
 export function Card({
   title,
   description,
@@ -113,11 +123,13 @@ export function Card({
   children?: ReactNode
 }) {
   return (
-    <section className={`rounded-card bg-panel p-5 ${className}`}>
+    <section
+      className={`${title || actions ? 'border-t border-border-soft pt-4' : ''} ${className}`}
+    >
       {(title || actions) && (
-        <div className="mb-4 flex shrink-0 items-start justify-between gap-3">
+        <div className="mb-3 flex shrink-0 items-start justify-between gap-3">
           <div className="min-w-0">
-            {title && <h2 className="text-[15px] font-semibold text-text">{title}</h2>}
+            {title && <h2 className="text-sm font-semibold text-text">{title}</h2>}
             {description && <p className="mt-0.5 text-[13px] text-muted">{description}</p>}
           </div>
           {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
@@ -135,53 +147,62 @@ export function PageTitle({
   actions
 }: {
   title: string
-  description: ReactNode
+  description?: ReactNode
   actions?: ReactNode
 }) {
   return (
-    <div className="flex min-h-11 items-center justify-between gap-4">
+    <div className="flex items-center justify-between gap-4">
       <div className="min-w-0">
         <h2 className="text-lg font-semibold leading-6 text-text">{title}</h2>
-        <p className="mt-0.5 text-[13px] text-muted">{description}</p>
+        {description && <p className="mt-0.5 text-[13px] text-muted">{description}</p>}
       </div>
       {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
     </div>
   )
 }
 
+/** Tabs under a page title or inside a panel: plain words, the open one underlined. */
+export const tabClass = (active: boolean): string =>
+  `-mb-px inline-flex items-center gap-2 border-b-2 py-2 transition-colors focus-visible:-outline-offset-2 ${
+    active ? 'border-mark text-text' : 'border-transparent text-muted hover:text-text'
+  }`
+
 /** What a list says when it has nothing in it, and what to do about it. */
 export function EmptyState({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center gap-4 py-6 text-center">
-      <p className="max-w-[46ch] text-balance text-sm text-muted">{children}</p>
+    <div className="flex flex-col items-start gap-3 py-2">
+      <p className="max-w-[60ch] text-sm text-muted">{children}</p>
       {action}
     </div>
   )
 }
 
-const PILL_TONES: Record<ServerStatus, string> = {
-  running: 'border-ok-border bg-ok-bg text-ok-text',
-  starting: 'border-warn-border bg-warn-bg text-warn',
-  stopping: 'border-warn-border bg-warn-bg text-warn',
-  stopped: 'border-bad-border bg-bad-bg text-danger',
-  crashed: 'border-bad-border bg-bad-bg text-danger'
+/** The small square in front of a server's name or state. */
+export function StatusMark({ className }: { className: string }) {
+  return <span aria-hidden="true" className={`h-2 w-2 shrink-0 ${className}`} />
 }
 
-export function StatusPill({ status }: { status: ServerStatus }) {
+const STATUS_TEXT: Record<ServerStatus, string> = {
+  running: 'text-ok-text',
+  starting: 'text-warn',
+  stopping: 'text-warn',
+  stopped: 'text-danger',
+  crashed: 'text-danger'
+}
+
+export function StatusText({ status }: { status: ServerStatus }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium ${PILL_TONES[status]}`}
+      className={`inline-flex items-center gap-[7px] whitespace-nowrap text-[13px] font-medium ${STATUS_TEXT[status]}`}
     >
-      <span className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT[status]}`} />
+      <StatusMark className={STATUS_DOT[status]} />
       {STATUS_LABEL[status]}
     </span>
   )
 }
 
-export const StatusBadge = StatusPill
-
 const BADGE_TONES = {
-  neutral: 'border-border-strong bg-panel-2 text-text-2',
+  neutral: 'border-border bg-panel-2 text-text-2',
   accent: 'border-ok-border bg-ok-bg text-ok-text',
   info: 'border-info-border bg-info-bg text-info',
   warn: 'border-warn-border bg-warn-bg text-warn',
@@ -199,7 +220,7 @@ export function Badge({
 }) {
   return (
     <span
-      className={`inline-flex items-center whitespace-nowrap rounded-sm border px-2 py-0.5 text-xs ${mono ? 'font-mono' : ''} ${BADGE_TONES[tone]}`}
+      className={`inline-flex items-center whitespace-nowrap rounded-sm border px-1.5 text-xs leading-[18px] ${mono ? 'font-mono' : ''} ${BADGE_TONES[tone]}`}
     >
       {children}
     </span>
@@ -236,13 +257,13 @@ export function Switch({
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-        checked ? 'border-accent bg-accent' : 'border-border-strong bg-panel-2'
+      className={`relative inline-flex h-[18px] w-8 shrink-0 items-center rounded-full align-middle transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+        checked ? 'bg-accent' : 'bg-border-strong'
       }`}
     >
       <span
-        className={`h-3.5 w-3.5 rounded-full transition-transform ${
-          checked ? 'translate-x-[18px] bg-accent-ink' : 'translate-x-[2px] bg-muted'
+        className={`h-3.5 w-3.5 rounded-full bg-white transition-transform ${
+          checked ? 'translate-x-4' : 'translate-x-0.5'
         }`}
       />
     </button>
@@ -264,7 +285,7 @@ export function Segmented<T extends string>({
     <div
       role="group"
       aria-label={label}
-      className="inline-flex rounded-btn border border-border bg-sidebar p-0.5"
+      className="inline-flex h-8 items-stretch rounded-btn border border-border-strong p-0.5"
     >
       {options.map((o) => (
         <button
@@ -272,7 +293,7 @@ export function Segmented<T extends string>({
           type="button"
           aria-pressed={o.value === value}
           onClick={() => onChange(o.value)}
-          className={`rounded-sm px-3 py-1 text-[13px] font-medium transition-colors ${
+          className={`rounded-[3px] px-2.5 text-[13px] font-medium transition-colors ${
             o.value === value ? 'bg-nav-active text-text' : 'text-muted hover:text-text'
           }`}
         >
@@ -285,7 +306,7 @@ export function Segmented<T extends string>({
 
 export function Table({ children }: { children: ReactNode }) {
   return (
-    <div className="overflow-x-auto rounded-btn border border-border-soft">
+    <div className="overflow-x-auto">
       <table className="w-full text-sm">{children}</table>
     </div>
   )
@@ -299,7 +320,7 @@ export function Th({
 }: ThHTMLAttributes<HTMLTableCellElement> & { plain?: boolean }) {
   return (
     <th
-      className={`border-b border-border-soft bg-sidebar px-3 py-2 text-left text-xs font-medium text-muted ${plain ? 'font-mono' : 'uppercase tracking-wide'} ${className}`}
+      className={`border-b border-border-soft px-2 py-1.5 text-left text-[13px] font-medium text-muted ${plain ? 'font-mono' : ''} ${className}`}
       {...props}
     />
   )
@@ -307,16 +328,16 @@ export function Th({
 
 export function Td({ className = '', ...props }: TdHTMLAttributes<HTMLTableCellElement>) {
   return (
-    <td className={`border-b border-border-soft px-3 py-2.5 text-text-2 ${className}`} {...props} />
+    <td className={`border-b border-border-soft px-2 py-2 text-text-2 ${className}`} {...props} />
   )
 }
 
 /** Row class: hover tint and no border under the last row. */
-export const trClass = 'transition-colors hover:bg-panel-2/60 [&:last-child>td]:border-b-0'
+export const trClass = 'transition-colors hover:bg-panel [&:last-child>td]:border-b-0'
 
 /** The floating panel shared by Menu and Select popups. */
 const POPUP_PANEL =
-  'fixed z-50 rounded-btn border border-border-strong bg-panel p-1 shadow-xl shadow-black/40'
+  'fixed z-50 rounded-btn border border-border bg-panel p-1 shadow-xl shadow-black/40'
 
 export type MenuEntry =
   | 'divider'
@@ -424,7 +445,7 @@ export function Menu({
                     setOpen(false)
                     item.onSelect()
                   }}
-                  className={`flex w-full items-center gap-2.5 rounded-sm px-2.5 py-2 text-left text-sm transition-colors hover:bg-panel-2 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent ${
+                  className={`flex w-full items-center gap-2.5 rounded-sm px-2 py-1.5 text-left text-sm transition-colors hover:bg-panel-2 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent ${
                     item.danger ? 'text-danger' : item.selected ? 'text-text' : 'text-text-2'
                   }`}
                 >
@@ -456,7 +477,7 @@ export interface SelectOption<T extends string> {
   disabled?: boolean
 }
 
-const SELECT_SIZES = { sm: 'h-8 px-3 text-[13px]', md: 'h-9 px-3 py-2 text-sm' } as const
+const SELECT_SIZES = { sm: 'h-7 px-2.5 text-[13px]', md: 'h-8 px-2.5 text-sm' } as const
 const TYPE_AHEAD_MS = 500
 
 /** Plain text of an option for type-ahead: its label when that's text, else its value. */
@@ -671,7 +692,7 @@ export function Select<T extends string>({
         disabled={disabled}
         onClick={() => (open ? close() : show())}
         onKeyDown={onTriggerKeyDown}
-        className={`inline-flex max-w-full items-center justify-between gap-2 rounded-btn border bg-sidebar text-left text-text outline-none transition-colors focus:border-accent disabled:cursor-not-allowed disabled:opacity-50 ${open ? 'border-accent' : 'border-border-strong'} ${SELECT_SIZES[size]} ${className}`}
+        className={`inline-flex max-w-full items-center justify-between gap-2 rounded-btn border bg-sidebar text-left text-text outline-none transition-colors focus:border-mark disabled:cursor-not-allowed disabled:opacity-50 ${open ? 'border-mark' : 'border-border-strong'} ${SELECT_SIZES[size]} ${className}`}
       >
         <span className={`min-w-0 truncate ${mono ? 'font-mono' : ''}`}>
           {selectedIndex >= 0 ? (
@@ -712,7 +733,7 @@ export function Select<T extends string>({
                   aria-disabled={option.disabled || undefined}
                   onMouseMove={() => !option.disabled && i !== active && setActive(i)}
                   onClick={() => choose(i)}
-                  className={`flex items-center gap-2.5 rounded-sm px-2.5 py-2 text-sm transition-colors ${
+                  className={`flex items-center gap-2.5 rounded-sm px-2 py-1.5 text-sm transition-colors ${
                     option.disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
                   } ${i === active ? 'bg-panel-2' : ''} ${
                     isSelected ? 'font-medium text-text' : 'text-text-2'
@@ -727,7 +748,7 @@ export function Select<T extends string>({
                     )}
                   </span>
                   <span className="flex h-4 w-4 shrink-0 items-center justify-center">
-                    {isSelected && <CheckIcon className="h-4 w-4 text-accent" />}
+                    {isSelected && <CheckIcon className="h-4 w-4 text-link" />}
                   </span>
                 </div>
               )
@@ -736,19 +757,6 @@ export function Select<T extends string>({
           document.body
         )}
     </>
-  )
-}
-
-/** A letter avatar for a player (no skin images, so no CSP change). */
-export function Avatar({ name, size = 28 }: { name: string; size?: number }) {
-  return (
-    <span
-      aria-hidden="true"
-      className="inline-flex shrink-0 items-center justify-center rounded-sm font-mono text-xs font-semibold text-[#0c0e11]"
-      style={{ width: size, height: size, backgroundColor: avatarColor(name) }}
-    >
-      {name.slice(0, 1).toUpperCase()}
-    </span>
   )
 }
 

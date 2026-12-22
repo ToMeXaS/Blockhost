@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BackupKind } from '../../../shared/types'
 import {
-  AVATAR_COLORS,
-  avatarColor,
   backupHint,
   fillLevel,
   formatAgo,
@@ -29,14 +27,6 @@ describe('formatUptime', () => {
     [90_000_000, '1d 1h']
   ])('%i ms → %s', (ms, expected) => {
     expect(formatUptime(ms)).toBe(expected)
-  })
-})
-
-describe('avatarColor', () => {
-  it('is stable and from the palette', () => {
-    expect(avatarColor('Steve')).toBe(avatarColor('Steve'))
-    expect(AVATAR_COLORS).toContain(avatarColor('Steve'))
-    expect(AVATAR_COLORS).toContain(avatarColor(''))
   })
 })
 
@@ -165,13 +155,13 @@ describe('backupHint', () => {
 describe('upLabel', () => {
   const MIN = 60_000
   it.each([
-    [0, 'Up less than a minute'],
-    [59_000, 'Up less than a minute'],
-    [12 * MIN, 'Up 12 m'],
-    [60 * MIN, 'Up 1 h 0 m'],
-    [(3 * 60 + 12) * MIN, 'Up 3 h 12 m'],
-    [(24 * 60 + 5) * MIN, 'Up 1 d 0 h'],
-    [(2 * 24 * 60 + 4 * 60 + 30) * MIN, 'Up 2 d 4 h']
+    [0, 'up less than a minute'],
+    [59_000, 'up less than a minute'],
+    [12 * MIN, 'up 12 min'],
+    [60 * MIN, 'up 1 h 0 min'],
+    [(3 * 60 + 12) * MIN, 'up 3 h 12 min'],
+    [(24 * 60 + 5) * MIN, 'up 1 d 0 h'],
+    [(2 * 24 * 60 + 4 * 60 + 30) * MIN, 'up 2 d 4 h']
   ])('%i ms -> %s', (ms, expected) => {
     expect(upLabel(ms)).toBe(expected)
   })
@@ -194,13 +184,13 @@ describe('nextRestart', () => {
 describe('restartLabel', () => {
   const now = new Date(2026, 11, 15, 3, 0, 0)
   it('shows the clock time when more than 5 minutes away', () => {
-    expect(restartLabel(new Date(2026, 11, 15, 4, 0), now)).toBe('Restarts at 04:00')
-    expect(restartLabel(new Date(2026, 11, 15, 3, 5, 1), now)).toBe('Restarts at 03:05')
+    expect(restartLabel(new Date(2026, 11, 15, 4, 0), now)).toBe('restarts at 04:00')
+    expect(restartLabel(new Date(2026, 11, 15, 3, 5, 1), now)).toBe('restarts at 03:05')
   })
   it('counts down within 5 minutes', () => {
-    expect(restartLabel(new Date(2026, 11, 15, 3, 3, 12), now)).toBe('Restarting in 3:12')
-    expect(restartLabel(new Date(2026, 11, 15, 3, 5, 0), now)).toBe('Restarting in 5:00')
-    expect(restartLabel(new Date(2026, 11, 15, 3, 0, 4), now)).toBe('Restarting in 0:04')
+    expect(restartLabel(new Date(2026, 11, 15, 3, 3, 12), now)).toBe('restarting in 3:12')
+    expect(restartLabel(new Date(2026, 11, 15, 3, 5, 0), now)).toBe('restarting in 5:00')
+    expect(restartLabel(new Date(2026, 11, 15, 3, 0, 4), now)).toBe('restarting in 0:04')
   })
 })
 

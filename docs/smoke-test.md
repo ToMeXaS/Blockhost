@@ -33,7 +33,7 @@ Run on a clean Windows 10/11 machine (no Java installed) using `dist/Blockhost-<
 - [ ] Restyle: switching servers while on Settings or Config shows the new server's values, and an open delete confirmation or Java-install prompt does not carry over
 - [ ] Restyle: Console filters (All / Warnings / Chat) work, ↑/↓ recall earlier commands, and "Jump to latest" appears after scrolling up
 - [ ] Restyle: the address copy button copies the playit address when shared and `localhost:<port>` otherwise
-- [ ] Restyle: with the network disconnected, the Geist and JetBrains Mono fonts still render (no fallback fonts)
+- [ ] Restyle: with the network disconnected, the IBM Plex Sans and IBM Plex Mono fonts still render (no fallback fonts)
 - [ ] Restyle: at the 860px minimum width the layout has no horizontal scroll and the sidebar is an icon rail; at 1000px and wider it shows labels
 - [ ] Restyle: below 1000px, a ready update still shows "Restart to update"
 - [ ] Restyle: Force kill appears in the "⋯" menu only after the server has been stopping for 30 seconds

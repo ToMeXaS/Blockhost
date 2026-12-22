@@ -3,7 +3,7 @@ import { useBackupHint } from '../hooks/useBackupHint'
 import { useDiskUsage } from '../hooks/useDiskUsage'
 import { fillLevel, formatBytes } from '../lib/format'
 
-const BAR_COLOR = { ok: 'bg-accent', warn: 'bg-warn', over: 'bg-danger' } as const
+const BAR_COLOR = { ok: 'bg-mark', warn: 'bg-warn', over: 'bg-danger' } as const
 
 function Bar({ label, ratio }: { label: string; ratio: number }) {
   return (
@@ -13,7 +13,7 @@ function Bar({ label, ratio }: { label: string; ratio: number }) {
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(Math.min(1, ratio) * 100)}
-      className="h-1.5 overflow-hidden rounded-full bg-panel-2"
+      className="h-1 overflow-hidden rounded-full bg-border"
     >
       <span
         className={`block h-full rounded-full ${BAR_COLOR[fillLevel(ratio)]}`}
@@ -23,38 +23,46 @@ function Bar({ label, ratio }: { label: string; ratio: number }) {
   )
 }
 
-export function DiskUsagePanel({ server }: { server: ServerView }) {
+/** Only what needs attention: how close the server is to its disk limit, and failed backups. */
+export function DiskWarnings({ server }: { server: ServerView }) {
   const usage = useDiskUsage(server.id)
   const backup = useBackupHint(server)
-  if (!usage || usage.totalBytes <= 0) return null
   const limitBytes = server.diskLimitMb === undefined ? null : server.diskLimitMb * 1024 ** 2
-  const limitRatio = limitBytes === null ? 0 : usage.serverBytes / limitBytes
+  const ratio = limitBytes === null || !usage ? null : usage.serverBytes / limitBytes
+  if (ratio === null && !backup?.warn) return null
   return (
-    <div className="space-y-2 rounded-card bg-panel px-4 py-3 text-[12px]">
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="text-muted">Disk</span>
-        <span className="font-mono text-text">
-          {formatBytes(usage.serverBytes)}
-          {limitBytes !== null && <span className="text-faint"> / {formatBytes(limitBytes)}</span>}
-        </span>
-      </div>
-      {limitBytes !== null ? (
-        <Bar label="Disk limit used" ratio={limitRatio} />
-      ) : (
-        <Bar label={`Drive ${usage.drive} used`} ratio={1 - usage.freeBytes / usage.totalBytes} />
+    <div className="space-y-1.5 border-t border-border-soft pt-2.5">
+      {ratio !== null && usage && limitBytes !== null && (
+        <>
+          <div className="flex justify-between gap-2 text-muted">
+            <span>Disk limit</span>
+            <span>
+              <span className="text-text">{formatBytes(usage.serverBytes)}</span> of{' '}
+              {formatBytes(limitBytes)}
+            </span>
+          </div>
+          <Bar label="Disk limit used" ratio={ratio} />
+          {ratio >= 1 && <p className="text-danger">Over the limit, so the server can’t start.</p>}
+        </>
       )}
-      {limitRatio >= 1 && (
-        <div className="text-[11px] text-danger">Over limit. The server can't start.</div>
-      )}
-      <div className="flex flex-wrap gap-x-2 font-mono text-[11px] text-faint">
-        <span className="whitespace-nowrap">
-          {usage.drive} {formatBytes(usage.freeBytes)} free
-        </span>
-        {usage.backupsBytes !== undefined && usage.backupsBytes > 0 && (
-          <span className="whitespace-nowrap">· Backups {formatBytes(usage.backupsBytes)}</span>
-        )}
-      </div>
-      {backup?.warn && <div className="text-warn">{backup.text}</div>}
+      {backup?.warn && <p className="text-warn">{backup.text}</p>}
     </div>
+  )
+}
+
+/** "58 GB free" on the server's drive, amber once the drive is nearly full. */
+export function DiskFree({ server }: { server: ServerView }) {
+  const usage = useDiskUsage(server.id)
+  if (!usage || usage.totalBytes <= 0) return null
+  const nearlyFull = fillLevel(1 - usage.freeBytes / usage.totalBytes) !== 'ok'
+  const sizes = [
+    `Drive ${usage.drive}`,
+    `this server uses ${formatBytes(usage.serverBytes)}`,
+    ...(usage.backupsBytes ? [`its backups use ${formatBytes(usage.backupsBytes)}`] : [])
+  ]
+  return (
+    <span title={sizes.join(', ')} className={nearlyFull ? 'text-warn' : ''}>
+      {formatBytes(usage.freeBytes)} free
+    </span>
   )
 }

@@ -9,7 +9,6 @@ import {
 } from '../../../../shared/types'
 import { MoreIcon } from '../../components/icons'
 import {
-  Badge,
   Button,
   Card,
   EmptyState,
@@ -19,6 +18,7 @@ import {
   Menu,
   Notice,
   PageTitle,
+  readableClass,
   Select,
   Table,
   Td,
@@ -36,7 +36,6 @@ const KIND_LABEL: Record<BackupKind, string> = {
   auto: 'Automatic',
   'pre-restore': 'Before restore'
 }
-const KIND_TONE = { manual: 'neutral', auto: 'accent', 'pre-restore': 'warn' } as const
 
 const formatDate = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
@@ -163,7 +162,7 @@ export function BackupsSection({ server, onChanged }: Props) {
         : 'Backing up…'
 
   return (
-    <div className="space-y-4 pb-6">
+    <div className={`${readableClass} space-y-4 pb-6`}>
       <PageTitle
         title="Backups"
         description="Each backup is a zip of the whole server folder, except logs and caches."
@@ -188,7 +187,7 @@ export function BackupsSection({ server, onChanged }: Props) {
             <div className="space-y-1.5">
               <div className="flex justify-between text-[13px]">
                 <span className="text-text-2">{progressLabel}</span>
-                <span className="font-mono text-muted">{progress.percent}%</span>
+                <span className="text-muted">{progress.percent}%</span>
               </div>
               <div
                 role="progressbar"
@@ -199,7 +198,7 @@ export function BackupsSection({ server, onChanged }: Props) {
                 className="h-1.5 overflow-hidden rounded-full bg-panel-2"
               >
                 <span
-                  className="block h-full rounded-full bg-accent transition-[width]"
+                  className="block h-full rounded-full bg-mark transition-[width]"
                   style={{ width: `${progress.percent}%` }}
                 />
               </div>
@@ -214,7 +213,7 @@ export function BackupsSection({ server, onChanged }: Props) {
           {loadError && <ErrorText>{loadError}</ErrorText>}
 
           {pending && (
-            <div className="space-y-3 rounded-btn border border-border-strong bg-panel-2 p-4">
+            <div className="space-y-3 rounded-card border border-border bg-panel p-4">
               {pending.action === 'delete' && (
                 <p className="text-sm text-text-2">
                   Delete the backup from {formatDate(pending.backup.createdAt)}? This can't be
@@ -253,7 +252,7 @@ export function BackupsSection({ server, onChanged }: Props) {
                   <Field label="Port">
                     <input
                       type="number"
-                      className={`${inputClass} font-mono`}
+                      className={inputClass}
                       value={pending.port}
                       onChange={(e) => setPending({ ...pending, port: e.target.value })}
                     />
@@ -262,7 +261,7 @@ export function BackupsSection({ server, onChanged }: Props) {
               )}
               <div className="flex gap-2">
                 <Button
-                  variant={pending.action === 'delete' ? 'danger' : 'primary'}
+                  variant={pending.action === 'delete' ? 'danger-solid' : 'primary'}
                   disabled={working}
                   onClick={() => void confirm()}
                 >
@@ -304,15 +303,13 @@ export function BackupsSection({ server, onChanged }: Props) {
                         {formatAgo(now - Date.parse(backup.createdAt))}
                       </span>
                     </Td>
-                    <Td>
-                      <Badge tone={KIND_TONE[backup.kind]}>{KIND_LABEL[backup.kind]}</Badge>
-                    </Td>
-                    <Td className="text-right font-mono">{formatBytes(backup.bytes)}</Td>
+                    <Td>{KIND_LABEL[backup.kind]}</Td>
+                    <Td className="text-right">{formatBytes(backup.bytes)}</Td>
                     <Td>
                       <Menu
                         label="Backup actions"
                         align="right"
-                        buttonClassName="inline-flex h-8 w-8 items-center justify-center rounded-btn text-text-2 transition-colors hover:bg-panel-2"
+                        buttonClassName="-my-1 inline-flex h-7 w-7 items-center justify-center rounded-btn text-text-2 transition-colors hover:bg-panel-2"
                         button={<MoreIcon className="h-4 w-4" />}
                         items={[
                           {
@@ -355,7 +352,7 @@ export function BackupsSection({ server, onChanged }: Props) {
         title="Automatic backups"
         description="Made only while the server is running. Manual backups are never deleted automatically."
       >
-        <div className="flex flex-wrap items-end gap-4">
+        <div className="flex flex-wrap items-end gap-5">
           <Field label="Back up every">
             <Select
               className="w-40"
@@ -377,7 +374,7 @@ export function BackupsSection({ server, onChanged }: Props) {
                 <input
                   type="number"
                   aria-label="Automatic backups to keep"
-                  className={`${inputClass} h-9 font-mono`}
+                  className={inputClass}
                   min={1}
                   max={100}
                   value={keep}
@@ -426,10 +423,7 @@ export function BackupsSection({ server, onChanged }: Props) {
             </>
           }
         >
-          <p
-            title={location.dir}
-            className="truncate rounded-btn border border-border-soft bg-sidebar px-3 py-2 font-mono text-[13px] text-text-2"
-          >
+          <p title={location.dir} className="truncate font-mono text-[13px] text-text-2">
             {location.dir}
           </p>
         </Card>

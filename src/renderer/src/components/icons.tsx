@@ -108,13 +108,6 @@ export const CopyIcon = (p: IconProps) => (
   </Icon>
 )
 
-export const PowerIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M12 3v9" />
-    <path d="M6.3 7.3a8 8 0 1 0 11.4 0" />
-  </Icon>
-)
-
 export const RestartIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M20 12a8 8 0 1 1-2.3-5.7" />
@@ -245,8 +238,8 @@ export function Logo(props: IconProps) {
           y={1 + Math.floor(i / 3) * 8}
           width="6"
           height="6"
-          rx="1.5"
-          className="fill-accent"
+          rx="0.5"
+          className="fill-mark"
           opacity={opacity}
         />
       ))}

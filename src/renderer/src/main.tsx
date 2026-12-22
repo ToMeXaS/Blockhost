@@ -1,5 +1,7 @@
-import '@fontsource-variable/geist'
-import '@fontsource-variable/jetbrains-mono'
+import '@fontsource-variable/ibm-plex-sans'
+import '@fontsource/ibm-plex-mono/400.css'
+import '@fontsource/ibm-plex-mono/500.css'
+import '@fontsource/ibm-plex-mono/600.css'
 import './assets/main.css'
 
 import { StrictMode } from 'react'

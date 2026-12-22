@@ -1,11 +1,10 @@
 import { CONTENT_SOURCE_LABELS, type ContentSource } from '../../../../../shared/types'
 import { Badge } from '../../../components/ui'
 
+/** Where a plugin came from, in words. */
+export const sourceLabel = (source: ContentSource | 'manual'): string =>
+  source === 'manual' ? 'Added manually' : CONTENT_SOURCE_LABELS[source]
+
 export function SourceBadge({ source }: { source: ContentSource | 'manual' }) {
-  if (source === 'manual') return <Badge>added manually</Badge>
-  return (
-    <Badge tone={source === 'modrinth' ? 'accent' : 'neutral'}>
-      {CONTENT_SOURCE_LABELS[source]}
-    </Badge>
-  )
+  return <Badge>{sourceLabel(source)}</Badge>
 }
