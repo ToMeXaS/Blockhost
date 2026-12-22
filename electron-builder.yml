@@ -28,6 +28,14 @@ nsis:
   shortcutName: Blockhost
   uninstallDisplayName: Blockhost
   createDesktopShortcut: always
+# Stops the installed app being started as plain Node or loading swapped-out code.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: false
 npmRebuild: false
 publish:
   provider: github

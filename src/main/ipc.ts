@@ -40,16 +40,23 @@ import {
   versionSchema
 } from './schemas'
 import { readIcon, writeIcon } from './servers/icon'
+import { isAppFrame } from './appProtocol'
 import type { Services } from './services'
 import { scanWorlds } from './worlds/scan'
+
+/** Where the app's own page is loaded from; set once by `registerIpc`. */
+let appOrigin = ''
 
 function handle<A extends unknown[]>(
   channel: InvokeChannel,
   schema: z.ZodType<A>,
   fn: (...args: A) => unknown
 ): void {
-  ipcMain.handle(channel, async (_event, ...raw: unknown[]): Promise<Result<unknown>> => {
+  ipcMain.handle(channel, async (event, ...raw: unknown[]): Promise<Result<unknown>> => {
     try {
+      if (!isAppFrame(event.senderFrame, appOrigin)) {
+        throw new AppError('FORBIDDEN', 'This request did not come from Blockhost')
+      }
       const args = schema.parse(raw)
       return { ok: true, data: await fn(...args) }
     } catch (err) {
@@ -70,8 +77,10 @@ export interface UpdateControls {
 export function registerIpc(
   services: Services,
   getWindow: () => BrowserWindow | null,
-  updates: UpdateControls
+  updates: UpdateControls,
+  origin: string
 ): void {
+  appOrigin = origin
   const {
     servers,
     crashWatcher,

@@ -4,7 +4,9 @@ import {
   dialog,
   Notification,
   powerMonitor,
+  protocol,
   safeStorage,
+  session,
   shell,
   type MessageBoxOptions
 } from 'electron'
@@ -12,6 +14,7 @@ import { autoUpdater } from 'electron-updater'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import type { EventChannel, EventPayloads } from '../shared/api'
+import { APP_ORIGIN, APP_SCHEME, isAppFrame, sameOrigin, serveApp } from './appProtocol'
 import { AppError } from './errors'
 import { registerIpc } from './ipc'
 import { quitBlocker, type QuitBlocker } from './quitGuard'
@@ -22,6 +25,13 @@ import { UpdateService } from './updater'
 const QUIT_STOP_TIMEOUT_MS = 60_000
 const UPNP_CLOSE_TIMEOUT_MS = 3_000
 const DB_SHUTDOWN_TIMEOUT_MS = 12_000
+
+const devUrl = is.dev ? process.env['ELECTRON_RENDERER_URL'] : undefined
+const appOrigin = devUrl ? new URL(devUrl).origin : APP_ORIGIN
+
+protocol.registerSchemesAsPrivileged([
+  { scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }
+])
 
 let mainWindow: BrowserWindow | null = null
 let services: Services | null = null
@@ -214,12 +224,13 @@ function createWindow(): void {
     show: false,
     autoHideMenuBar: true,
     title: 'Blockhost',
-    backgroundColor: '#09090b',
+    backgroundColor: '#1b1e22',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: true,
       contextIsolation: true,
-      nodeIntegration: false
+      nodeIntegration: false,
+      webviewTag: false
     }
   })
   mainWindow = win
@@ -229,20 +240,34 @@ function createWindow(): void {
   win.on('closed', () => {
     mainWindow = null
   })
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('https://')) void shell.openExternal(url)
+
+  void win.loadURL(devUrl ?? `${APP_ORIGIN}/index.html`)
+}
+
+/** The page may copy text; camera, location, notifications and the rest are always refused. */
+function lockDownSession(): void {
+  const ses = session.defaultSession
+  const allowed = (permission: string): boolean => permission === 'clipboard-sanitized-write'
+  ses.setPermissionRequestHandler((contents, permission, callback) =>
+    callback(allowed(permission) && !!contents && isAppFrame(contents.mainFrame, appOrigin))
+  )
+  ses.setPermissionCheckHandler(
+    (_contents, permission, origin) => allowed(permission) && sameOrigin(origin, appOrigin)
+  )
+  ses.setDevicePermissionHandler(() => false)
+}
+
+// Applies to every page the app could ever open, not just the main window.
+app.on('web-contents-created', (_event, contents) => {
+  contents.setWindowOpenHandler(({ url }) => {
+    if (URL.canParse(url) && new URL(url).protocol === 'https:') void shell.openExternal(url)
     return { action: 'deny' }
   })
-  win.webContents.on('will-navigate', (event, url) => {
-    if (url !== win.webContents.getURL()) event.preventDefault()
+  contents.on('will-navigate', (event) => {
+    if (!sameOrigin(event.url, appOrigin)) event.preventDefault()
   })
-
-  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
-    void win.loadURL(process.env['ELECTRON_RENDERER_URL'])
-  } else {
-    void win.loadFile(join(__dirname, '../renderer/index.html'))
-  }
-}
+  contents.on('will-attach-webview', (event) => event.preventDefault())
+})
 
 app.on('before-quit', holdQuit)
 
@@ -281,6 +306,9 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(async () => {
     electronApp.setAppUserModelId('com.blockhost.app')
+    lockDownSession()
+    const rendererDir = join(__dirname, '../renderer')
+    protocol.handle(APP_SCHEME, (request) => serveApp(rendererDir, request.url))
     app.on('browser-window-created', (_, window) => optimizer.watchWindowShortcuts(window))
     try {
       services = await createServices({
@@ -319,16 +347,21 @@ if (!app.requestSingleInstanceLock()) {
       currentVersion: app.getVersion(),
       emit: (status) => send('update:status', status)
     })
-    registerIpc(services, () => mainWindow, {
-      status: () => updates!.status(),
-      requestInstall: requestUpdateInstall,
-      check: () => updates!.check({ manual: true }),
-      download: () => updates!.download(),
-      setAuto: async (on) => {
-        await services!.settings.setAutoUpdate(on)
-        updates!.setAuto(on)
-      }
-    })
+    registerIpc(
+      services,
+      () => mainWindow,
+      {
+        status: () => updates!.status(),
+        requestInstall: requestUpdateInstall,
+        check: () => updates!.check({ manual: true }),
+        download: () => updates!.download(),
+        setAuto: async (on) => {
+          await services!.settings.setAutoUpdate(on)
+          updates!.setAuto(on)
+        }
+      },
+      appOrigin
+    )
     createWindow()
     updates.start()
     services.backupScheduler.start()
