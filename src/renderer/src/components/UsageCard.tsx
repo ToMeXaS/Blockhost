@@ -11,6 +11,7 @@ import {
 } from '../lib/dashboard'
 import { downsample } from '../lib/stats'
 import { PerformanceChart, PerformanceLegend } from './PerformanceChart'
+import { TextLink } from './ui'
 
 const WIDTH = 600
 const HEIGHT = 220
@@ -146,61 +147,42 @@ function MetricChart({
   )
 }
 
+/** The last hour as a chart: one metric, chosen in the tiles above, or all of them. */
 export function UsageCard({
   server,
-  stats
+  stats,
+  metric,
+  showAll,
+  onShowAll
 }: {
   server: ServerView
   stats: ReturnType<typeof useServerStats>
+  metric: UsageMetric
+  showAll: boolean
+  onShowAll: (all: boolean) => void
 }) {
-  const [metric, setMetric] = useState<UsageMetric>('cpu')
-  const [all, setAll] = useState(false)
-  const running = server.status === 'running'
-  const metrics: UsageMetric[] = stats.tpsSupported ? ['cpu', 'ram', 'tps'] : ['cpu', 'ram']
   const end = stats.points.at(-1)?.at ?? 0
   const data = useMemo(
     () => downsample(stats.points, server.ramMb, end),
     [stats.points, server.ramMb, end]
   )
-  const shown = metrics.includes(metric) ? metric : 'cpu'
 
   return (
     <section className="flex min-h-[300px] flex-col rounded-card bg-panel p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <h2 className="mr-2 text-[15px] font-semibold text-text">Usage</h2>
-          {!all &&
-            metrics.map((m) => (
-              <button
-                key={m}
-                type="button"
-                aria-pressed={shown === m}
-                onClick={() => setMetric(m)}
-                className={`rounded-btn px-3 py-1.5 text-[13px] font-medium transition-colors ${
-                  shown === m ? 'bg-nav-active text-accent' : 'text-muted hover:text-text'
-                }`}
-              >
-                {METRIC_LABELS[m]}
-              </button>
-            ))}
-          {all && <PerformanceLegend showTps={stats.tpsSupported} />}
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="text-[15px] font-semibold text-text">
+            {showAll ? 'Usage' : METRIC_LABELS[metric]}{' '}
+            <span className="font-normal text-muted">· last hour</span>
+          </h2>
+          {showAll && <PerformanceLegend showTps={stats.tpsSupported} />}
         </div>
-        <button
-          type="button"
-          onClick={() => setAll((v) => !v)}
-          className="text-[13px] font-medium text-link hover:underline"
-        >
-          {all ? 'Show one' : 'Show all'}
-        </button>
+        <TextLink onClick={() => onShowAll(!showAll)}>{showAll ? 'Show one' : 'Show all'}</TextLink>
       </div>
       <div className="min-h-0 flex-1">
-        {!running ? (
-          <p className="text-sm text-faint">
-            {server.status === 'starting' ? 'Starting…' : 'Start the server to see usage'}
-          </p>
-        ) : stats.points.length < 2 ? (
+        {stats.points.length < 2 ? (
           <p className="text-sm text-faint">Collecting data…</p>
-        ) : all ? (
+        ) : showAll ? (
           <PerformanceChart
             points={stats.points}
             allocatedMb={server.ramMb}
@@ -208,8 +190,8 @@ export function UsageCard({
           />
         ) : (
           <MetricChart
-            values={usageValues(data, shown)}
-            metric={shown}
+            values={usageValues(data, metric)}
+            metric={metric}
             allocatedMb={server.ramMb}
           />
         )}

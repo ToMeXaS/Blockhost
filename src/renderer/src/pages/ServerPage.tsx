@@ -240,8 +240,6 @@ export function ServerPage(props: Props) {
                   online={online}
                   maxPlayers={maxPlayers}
                   onSection={onSection}
-                  onChanged={changed}
-                  onMaxPlayersChanged={reloadMaxPlayers}
                 />
               )}
               {section === 'console' && <ConsolePanel server={server} className="h-full" />}

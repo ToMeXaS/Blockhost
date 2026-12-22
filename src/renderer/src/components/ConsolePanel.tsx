@@ -4,7 +4,7 @@ import { api, errorMessage } from '../lib/api'
 import { countIssues } from '../lib/dashboard'
 import { matchesFilter, parseLogLevel, type LogFilter, type ParsedLine } from '../lib/logLevel'
 import { LogLine } from './LogLine'
-import { Button } from './ui'
+import { Button, Card } from './ui'
 
 interface Line extends ParsedLine {
   id: number
@@ -36,11 +36,14 @@ const FILTERS: { value: LogFilter; label: string }[] = [
 export function ConsolePanel({
   server,
   className = '',
-  onOpenFull
+  onOpenFull,
+  compactWhenEmpty = false
 }: {
   server: ServerView
   className?: string
   onOpenFull?: () => void
+  /** Shrinks to a short note while the server is off and has no output to show. */
+  compactWhenEmpty?: boolean
 }) {
   const [lines, setLines] = useState<Line[]>([])
   const [filter, setFilter] = useState<LogFilter>('all')
@@ -145,6 +148,13 @@ export function ConsolePanel({
   const shown = filter === 'all' ? lines : lines.filter((l) => matchesFilter(l.level, filter))
 
   const issues = countIssues(lines)
+
+  if (compactWhenEmpty && !canSend && lines.length === 0)
+    return (
+      <Card title="Console">
+        <p className="text-sm text-faint">Start the server to see its console here.</p>
+      </Card>
+    )
 
   return (
     <section className={`flex min-h-0 flex-col overflow-hidden rounded-card bg-panel ${className}`}>
