@@ -113,6 +113,7 @@ async function setup(
   let settings: { backupsDir?: string } = {}
   const progress: BackupProgress[] = []
   const changed: string[] = []
+  const autoFailures: { id: string; message: string }[] = []
   let clock = new Date('2026-10-23T10:00:00.000Z')
   const service = new BackupService({
     store,
@@ -127,6 +128,7 @@ async function setup(
     isPortFree: async () => true,
     emitProgress: (e) => progress.push(e),
     emitChanged: (e) => changed.push(e.serverId),
+    onAutoFailure: (id, message) => autoFailures.push({ id, message }),
     now: () => clock,
     newId: () => 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
     saveTimeoutMs: 1000,
@@ -142,6 +144,7 @@ async function setup(
     logs,
     progress,
     changed,
+    autoFailures,
     setStatus: (s: ServerStatus) => {
       status = s
     },
@@ -246,6 +249,53 @@ describe('BackupService.create', () => {
     setStatus('stopped')
     await service.create(ID, 'auto')
     expect((await service.list(ID)).lastAutoFailure).toBeNull()
+  })
+})
+
+describe('BackupService failure reports', () => {
+  it('reports a failed automatic backup but not a failed manual one', async () => {
+    const { service, setStatus, autoFailures } = await setup()
+    setStatus('starting')
+    await expect(service.create(ID, 'manual')).rejects.toThrow()
+    expect(autoFailures).toEqual([])
+    await expect(service.create(ID, 'auto')).rejects.toThrow()
+    expect(autoFailures).toEqual([
+      { id: ID, message: 'Wait for the server to finish starting or stopping before backing up' }
+    ])
+  })
+})
+
+describe('BackupService running restores', () => {
+  it('knows a restore is running until its databases are back', async () => {
+    const { fake } = fakeDatabases([{ id: 'd1', serverId: ID, name: 'survival_main' }])
+    const { service } = await setup({}, fake)
+    const backup = await service.create(ID, 'manual')
+    expect(service.isRestoring()).toBe(false)
+
+    let finishImport = (): void => {}
+    const importing = new Promise<void>((started) => {
+      fake.import.mockImplementationOnce(() => {
+        started()
+        return new Promise<void>((resolve) => (finishImport = resolve))
+      })
+    })
+    const restoring = service.restore(ID, backup.file)
+    await importing
+    expect(service.isRestoring()).toBe(true)
+    let done = false
+    const waited = service.restoresDone().then(() => (done = true))
+    await new Promise((r) => setImmediate(r))
+    expect(done).toBe(false)
+
+    finishImport()
+    await Promise.all([restoring, waited])
+    expect(service.isRestoring()).toBe(false)
+  })
+
+  it('stops counting a restore that failed', async () => {
+    const { service } = await setup()
+    await expect(service.restore(ID, 'missing.zip')).rejects.toThrow()
+    expect(service.isRestoring()).toBe(false)
   })
 })
 

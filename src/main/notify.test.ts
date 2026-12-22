@@ -90,4 +90,20 @@ describe('createCrashNotifier', () => {
     shown[0]!.onClick()
     expect(focusServer).toHaveBeenCalledWith('s1')
   })
+
+  it('announces a failed automatic backup even while the window is focused', () => {
+    const { shown, focusServer, notifier } = setup({ focused: true })
+    notifier.onBackupFailed('s1', 'The disk is full')
+    expect(shown).toMatchObject([
+      { title: "Survival couldn't be backed up", body: 'The disk is full' }
+    ])
+    shown[0].onClick()
+    expect(focusServer).toHaveBeenCalledWith('s1')
+  })
+
+  it('says nothing about a backup of a deleted server', () => {
+    const { shown, notifier } = setup({ name: undefined })
+    notifier.onBackupFailed('s1', 'The disk is full')
+    expect(shown).toEqual([])
+  })
 })

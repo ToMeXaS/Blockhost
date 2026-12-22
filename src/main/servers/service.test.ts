@@ -219,8 +219,34 @@ describe('ServerService', () => {
     processes.isActive.mockReturnValueOnce(true).mockReturnValue(false)
     await service.restart(ID)
     expect(processes.stop).toHaveBeenCalledWith(ID)
-    expect(processes.waitForExit).toHaveBeenCalledWith(ID, 30_000)
+    expect(processes.waitForExit).toHaveBeenCalledWith(ID, 120_000)
     expect(processes.start).toHaveBeenCalled()
+  })
+
+  it('restart still starts a server that stops late, and says it is waiting', async () => {
+    const onRestartSlow = vi.fn()
+    const { processes, service } = await setup({ onRestartSlow })
+    processes.isActive.mockReturnValueOnce(true).mockReturnValue(false)
+    processes.waitForExit.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    await service.restart(ID)
+    expect(onRestartSlow).toHaveBeenCalledWith(ID)
+    expect(processes.start).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['stopped', (s: ServerService) => s.stop(ID)],
+    ['killed', (s: ServerService) => s.kill(ID)],
+    ['shut down by quitting', (s: ServerService) => s.cancelRestarts()]
+  ])('a waiting restart does not start a server that is %s meanwhile', async (_, act) => {
+    const { processes, service } = await setup()
+    let exited = (_stopped: boolean): void => {}
+    processes.isActive.mockReturnValueOnce(true).mockReturnValue(false)
+    processes.waitForExit.mockReturnValueOnce(new Promise((resolve) => (exited = resolve)))
+    const restarting = service.restart(ID)
+    await act(service)
+    exited(true)
+    await restarting
+    expect(processes.start).not.toHaveBeenCalled()
   })
 
   it('restart fails with STOP_TIMEOUT if the server will not stop', async () => {

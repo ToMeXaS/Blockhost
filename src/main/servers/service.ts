@@ -19,7 +19,10 @@ import type { ProcessManager } from './process'
 import { readPropertiesFile, updateProperties, writePropertiesFile } from './properties'
 import type { ServerStore } from './store'
 
-export const RESTART_STOP_TIMEOUT_MS = 30_000
+/** How long a restart waits before saying in the console that it is still waiting. */
+export const RESTART_STOP_TIMEOUT_MS = 120_000
+/** How much longer it then waits for a server that is slow to stop before giving up. */
+export const RESTART_LATE_STOP_MS = 60 * 60_000
 
 export interface ServerServiceDeps {
   store: ServerStore
@@ -47,6 +50,8 @@ export interface ServerServiceDeps {
   onRemoved?: (rec: ServerRecord) => void
   /** Drops a pending automatic restart; called on user stop, kill and delete. */
   cancelAutoRestart?: (id: string) => void
+  /** A restart is still waiting for the server to stop after the first timeout. */
+  onRestartSlow?: (id: string) => void
   /** True while a backup or restore holds the server. */
   isBackupBusy?: (id: string) => boolean
   /** Deletes the server's backups; used when the user ticks the box on delete. */
@@ -72,6 +77,9 @@ export class ServerService {
   private readonly dbReleases = new Map<string, () => void>()
   /** Servers whose hold for a newly created database is still being taken. */
   private readonly pendingHolds = new Set<string>()
+
+  /** Restarts waiting for their server to stop; removed when something else takes over. */
+  private readonly restarts = new Map<string, symbol>()
 
   constructor(deps: ServerServiceDeps) {
     this.deps = deps
@@ -255,6 +263,7 @@ export class ServerService {
 
   stop(id: string): void {
     this.deps.cancelAutoRestart?.(id)
+    this.restarts.delete(id)
     this.assertNotBackingUp(id)
     this.deps.processes.stop(id)
   }
@@ -263,15 +272,34 @@ export class ServerService {
     this.deps.cancelAutoRestart?.(id)
     this.assertNotBackingUp(id)
     if (this.deps.processes.isActive(id)) {
+      const restart = Symbol(id)
+      this.restarts.set(id, restart)
       this.deps.processes.stop(id)
-      const stopped = await this.deps.processes.waitForExit(id, RESTART_STOP_TIMEOUT_MS)
-      if (!stopped) throw new AppError('STOP_TIMEOUT', 'The server did not stop within 30 seconds')
+      const stopped = await this.waitForStop(id)
+      // A stop, kill, quit or newer restart took over while this one waited.
+      if (this.restarts.get(id) !== restart) return
+      this.restarts.delete(id)
+      if (!stopped) throw new AppError('STOP_TIMEOUT', 'The server did not stop within an hour')
     }
     await this.start(id)
   }
 
+  /** Drops every waiting restart, so quitting doesn't start servers it has just stopped. */
+  cancelRestarts(): void {
+    this.restarts.clear()
+  }
+
+  /** Large worlds can take minutes to save, so a slow stop is reported, not given up on. */
+  private async waitForStop(id: string): Promise<boolean> {
+    const { processes } = this.deps
+    if (await processes.waitForExit(id, RESTART_STOP_TIMEOUT_MS)) return true
+    this.deps.onRestartSlow?.(id)
+    return processes.waitForExit(id, RESTART_LATE_STOP_MS)
+  }
+
   kill(id: string): Promise<void> {
     this.deps.cancelAutoRestart?.(id)
+    this.restarts.delete(id)
     return this.deps.processes.kill(id)
   }
 

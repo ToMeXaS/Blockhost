@@ -69,6 +69,8 @@ export interface BackupServiceDeps {
   newId?: () => string
   saveTimeoutMs?: number
   databases?: BackupDatabases
+  /** Called with the reason each time an automatic backup fails. */
+  onAutoFailure?: (serverId: string, message: string) => void
 }
 
 /** The part of a database name after the server's slug, e.g. `main` in `survival_main`. */
@@ -85,6 +87,7 @@ interface SaveWaiter {
 export class BackupService {
   private readonly deps: BackupServiceDeps
   private readonly busy = new Set<string>()
+  private readonly restores = new Set<Promise<unknown>>()
   private readonly waiters = new Set<SaveWaiter>()
   private readonly failures = new Map<string, BackupFailure>()
 
@@ -94,6 +97,16 @@ export class BackupService {
 
   isBusy(id: string): boolean {
     return this.busy.has(id)
+  }
+
+  /** True while any server is being restored; quitting now could leave it half-restored. */
+  isRestoring(): boolean {
+    return this.restores.size > 0
+  }
+
+  /** Resolves once the restores running now have finished or failed. */
+  async restoresDone(): Promise<void> {
+    await Promise.allSettled([...this.restores])
   }
 
   location(): BackupLocation {
@@ -168,8 +181,10 @@ export class BackupService {
       return info
     } catch (err) {
       if (kind === 'auto' && !(err instanceof AppError && err.code === 'BUSY')) {
-        this.failures.set(id, { at: this.now().toISOString(), message: (err as Error).message })
+        const { message } = err as Error
+        this.failures.set(id, { at: this.now().toISOString(), message })
         this.deps.emitChanged({ serverId: id })
+        this.deps.onAutoFailure?.(id, message)
       }
       throw err
     }
@@ -181,7 +196,7 @@ export class BackupService {
 
   /** Replaces the server folder with the backup. The server must be stopped. */
   restore(id: string, file: string): Promise<void> {
-    return this.withLock(id, async () => {
+    return this.restoring(id, async () => {
       const rec = this.deps.store.get(id)
       if (this.deps.processes.isActive(id)) {
         throw new AppError('SERVER_RUNNING', 'Stop the server before restoring a backup')
@@ -272,7 +287,7 @@ export class BackupService {
 
   /** Unpacks a Blockhost-made backup into a new folder and registers it as a new server. */
   restoreAsNew(id: string, file: string, input: RestoreAsNewInput): Promise<ServerRecord> {
-    return this.withLock(id, async () => {
+    return this.restoring(id, async () => {
       const zip = await this.filePath(id, file)
       const meta = await readMeta(zip)
       if (!meta) {
@@ -522,6 +537,17 @@ export class BackupService {
       return await fn()
     } finally {
       this.busy.delete(id)
+    }
+  }
+
+  /** `withLock` for restores, which also hold off quitting. */
+  private async restoring<T>(id: string, fn: () => Promise<T>): Promise<T> {
+    const job = this.withLock(id, fn)
+    this.restores.add(job)
+    try {
+      return await job
+    } finally {
+      this.restores.delete(job)
     }
   }
 

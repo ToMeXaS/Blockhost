@@ -14,6 +14,7 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import type { EventChannel, EventPayloads } from '../shared/api'
 import { AppError } from './errors'
 import { registerIpc } from './ipc'
+import { quitBlocker, type QuitBlocker } from './quitGuard'
 import { AUTO_START_DELAY_MS, startOnLaunch } from './servers/autoStart'
 import { createServices, type Services } from './services'
 import { UpdateService } from './updater'
@@ -89,8 +90,40 @@ function reopenDatabases(): void {
   services?.dbEngine.reopen()
 }
 
-function shouldConfirmQuit(): boolean {
-  return !quitting && !!services && services.processes.activeIds().length > 0
+function currentQuitBlocker(): QuitBlocker | null {
+  if (!services) return null
+  return quitBlocker({
+    quitting,
+    restoring: services.backups.isRestoring(),
+    activeServers: services.processes.activeIds().length
+  })
+}
+
+/** Stops a close or quit that has to wait for a restore, or for the user to confirm it. */
+function holdQuit(event: { preventDefault(): void }): void {
+  const blocker = currentQuitBlocker()
+  if (!blocker) return
+  event.preventDefault()
+  if (blocker === 'restore') void explainRestore()
+  else void confirmQuit()
+}
+
+async function explainRestore(): Promise<void> {
+  if (confirming) return
+  confirming = true
+  try {
+    const options: MessageBoxOptions = {
+      type: 'info',
+      buttons: ['OK'],
+      title: 'Blockhost',
+      message: 'A backup is being restored.',
+      detail:
+        'Quitting now could leave the server or its databases incomplete. Close Blockhost again once the restore has finished.'
+    }
+    await (mainWindow ? dialog.showMessageBox(mainWindow, options) : dialog.showMessageBox(options))
+  } finally {
+    confirming = false
+  }
 }
 
 function quitNow(): void {
@@ -125,12 +158,15 @@ async function confirmQuit(finish: () => void = quitNow): Promise<void> {
     quitting = true
     services.crashWatcher.dispose()
     services.restartScheduler.dispose()
+    services.servers.cancelRestarts()
     const upnpClosed = closeUpnp()
     for (const id of ids) processes.stop(id)
     const stopped = await Promise.all(
       ids.map((id) => processes.waitForExit(id, QUIT_STOP_TIMEOUT_MS))
     )
     await Promise.all(ids.filter((_, i) => !stopped[i]).map((id) => processes.kill(id)))
+    // One may have been started while the servers were stopping.
+    await services.backups.restoresDone()
     // After the servers, so plugins can save to their databases on the way down.
     await Promise.all([upnpClosed, stopDatabases()])
     try {
@@ -149,7 +185,10 @@ async function requestUpdateInstall(): Promise<void> {
   if (!updates) return
   if (updates.status().state !== 'ready')
     throw new AppError('NO_UPDATE', 'No update is ready to install')
-  if (shouldConfirmQuit()) {
+  const blocker = currentQuitBlocker()
+  if (blocker === 'restore')
+    throw new AppError('RESTORE_RUNNING', 'Wait for the restore to finish before updating')
+  if (blocker === 'servers') {
     void confirmQuit(() => updates!.install())
   } else {
     quitting = true
@@ -186,12 +225,7 @@ function createWindow(): void {
   mainWindow = win
 
   win.on('ready-to-show', () => win.show())
-  win.on('close', (event) => {
-    if (shouldConfirmQuit()) {
-      event.preventDefault()
-      void confirmQuit()
-    }
-  })
+  win.on('close', holdQuit)
   win.on('closed', () => {
     mainWindow = null
   })
@@ -210,12 +244,7 @@ function createWindow(): void {
   }
 }
 
-app.on('before-quit', (event) => {
-  if (shouldConfirmQuit()) {
-    event.preventDefault()
-    void confirmQuit()
-  }
-})
+app.on('before-quit', holdQuit)
 
 app.on('window-all-closed', () => app.quit())
 app.on('will-quit', (event) => {

@@ -229,6 +229,7 @@ export async function createServices(opts: {
     isPortFree: (port) => isPortFree(port),
     emitProgress: (event) => send('backup:progress', event),
     emitChanged: (event) => send('backups:changed', event),
+    onAutoFailure: (serverId, message) => crashNotifier.onBackupFailed(serverId, message),
     // The engine and service below are only used once backups run, after construction.
     databases: {
       list: (serverId) => databases.list(serverId),
@@ -297,6 +298,11 @@ export async function createServices(opts: {
       crashWatcher.forget(rec.id)
     },
     cancelAutoRestart: (id) => crashWatcher.cancel(id),
+    onRestartSlow: (id) =>
+      processes.appendLog(
+        id,
+        '[Blockhost] The server is taking a while to stop. It will start again once it has.'
+      ),
     isBackupBusy: (id) => backups.isBusy(id),
     removeBackups: (id) => backups.deleteAll(id),
     dbHold: dbHoldFor(
