@@ -14,7 +14,12 @@ const promos = {
   '1.21.11-recommended': '61.2.0',
   '26.3-latest': '66.0.13'
 }
-const routes = { [FORGE_PROMOS]: { promos } }
+const FORGE = 'https://maven.minecraftforge.net/net/minecraftforge/forge'
+const routes = {
+  [FORGE_PROMOS]: { promos },
+  [`${FORGE}/26.3-66.0.13/forge-26.3-66.0.13-installer.jar.sha256`]: 'a'.repeat(64),
+  [`${FORGE}/1.21.11-61.2.0/forge-1.21.11-61.2.0-installer.jar.sha256`]: 'b'.repeat(64)
+}
 const writesRunBat: RunJava = async (_java, _args, cwd) => {
   await writeFile(join(cwd, 'run.bat'), FORGE_RUN_BAT)
   return 0

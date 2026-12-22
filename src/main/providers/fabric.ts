@@ -33,6 +33,7 @@ export function createFabricProvider({ http, download }: ProviderDeps): ServerPr
       await download({
         url,
         dest: join(opts.dir, 'fabric-server-launch.jar'),
+        expectZip: true,
         onProgress: percentReporter(opts.onProgress)
       })
       return { args: ['-jar', 'fabric-server-launch.jar'] }

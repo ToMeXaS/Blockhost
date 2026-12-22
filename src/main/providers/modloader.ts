@@ -40,16 +40,29 @@ export async function resolveLaunchSpec(dir: string): Promise<LaunchSpec> {
   )
 }
 
+/** The SHA-256 the maven repository publishes next to the file. */
+async function publishedSha256(deps: ProviderDeps, url: string): Promise<string> {
+  const text = (await deps.http.getText(`${url}.sha256`)).trim()
+  if (!/^[a-f0-9]{64}$/i.test(text)) {
+    throw new AppError('CHECKSUM_UNAVAILABLE', 'The installer has no valid published checksum')
+  }
+  return text
+}
+
 export async function runModLoaderInstaller(
   deps: ProviderDeps,
   opts: ProviderInstallOptions,
   installerUrl: string
 ): Promise<LaunchSpec> {
   const installer = join(opts.dir, 'installer.jar')
+  // The installer is a program that gets run, so it is never used without its checksum.
+  const sha256 = await publishedSha256(deps, installerUrl)
   opts.onLog(`Downloading installer: ${installerUrl}`)
   await deps.download({
     url: installerUrl,
     dest: installer,
+    hash: { algo: 'sha256', value: sha256 },
+    expectZip: true,
     onProgress: percentReporter(opts.onProgress)
   })
 

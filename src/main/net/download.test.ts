@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { pathExists } from '../util/fs'
 import { tempDir } from '../test-utils'
 import { downloadFile } from './download'
@@ -97,6 +97,37 @@ describe('downloadFile', () => {
     ).rejects.toMatchObject({ code: 'DOWNLOAD_BLOCKED' })
     expect(calls).toBe(1)
   })
+
+  it('refuses plain http before sending anything', async () => {
+    const fetchImpl = vi.fn() as unknown as typeof fetch
+    await expect(
+      downloadFile({
+        url: 'http://example.com/x.jar',
+        dest: join(await tempDir(), 'x.jar'),
+        fetchImpl
+      })
+    ).rejects.toMatchObject({ code: 'DOWNLOAD_BLOCKED' })
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
+
+  it.each(['http://example.com/x.jar', 'http://127.0.0.1/x.jar'])(
+    'refuses a redirect from https to %s',
+    async (target) => {
+      const fetchImpl = (async () => {
+        const res = new Response('jar')
+        Object.defineProperty(res, 'url', { value: target })
+        return res
+      }) as unknown as typeof fetch
+      await expect(
+        downloadFile({
+          url: 'https://example.com/x.jar',
+          dest: join(await tempDir(), 'x.jar'),
+          fetchImpl,
+          retryDelayMs: 1
+        })
+      ).rejects.toMatchObject({ code: 'DOWNLOAD_BLOCKED' })
+    }
+  )
 
   it('accepts a redirect to an allowed host', async () => {
     const dir = await tempDir()

@@ -28,6 +28,24 @@ export interface DownloadOptions {
 
 export type DownloadFn = (opts: DownloadOptions) => Promise<void>
 
+const isLoopback = (url: URL): boolean =>
+  url.protocol === 'http:' && ['127.0.0.1', '[::1]', 'localhost'].includes(url.hostname)
+
+/** Only https, before and after redirects. A server on this PC may be asked over http directly. */
+function isSecure(requested: string, final: string): boolean {
+  try {
+    const from = new URL(requested)
+    const to = new URL(final)
+    if (isLoopback(from)) return isLoopback(to) || to.protocol === 'https:'
+    return from.protocol === 'https:' && to.protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
+const blocked = (dest: string, url: string): AppError =>
+  new AppError('DOWNLOAD_BLOCKED', `Refusing to download ${basename(dest)} from ${url}`)
+
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
 export const downloadFile: DownloadFn = async (opts) => {
@@ -50,6 +68,7 @@ export const downloadFile: DownloadFn = async (opts) => {
 }
 
 async function attemptDownload(opts: DownloadOptions): Promise<void> {
+  if (!isSecure(opts.url, opts.url)) throw blocked(opts.dest, opts.url)
   const fetchImpl = opts.fetchImpl ?? fetch
   let res: Response
   try {
@@ -61,8 +80,9 @@ async function attemptDownload(opts: DownloadOptions): Promise<void> {
     throw new AppError('HTTP', `Download of ${opts.url} failed with HTTP ${res.status}`)
   }
 
+  const finalUrl = res.url || opts.url
+  if (!isSecure(opts.url, finalUrl)) throw blocked(opts.dest, finalUrl)
   if (opts.allowedHosts) {
-    const finalUrl = res.url || opts.url
     let ok = false
     try {
       const u = new URL(finalUrl)
@@ -70,12 +90,7 @@ async function attemptDownload(opts: DownloadOptions): Promise<void> {
     } catch {
       ok = false
     }
-    if (!ok) {
-      throw new AppError(
-        'DOWNLOAD_BLOCKED',
-        `Refusing to download ${basename(opts.dest)} from ${finalUrl}`
-      )
-    }
+    if (!ok) throw blocked(opts.dest, finalUrl)
   }
 
   const total = Number(res.headers.get('content-length')) || undefined

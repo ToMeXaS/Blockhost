@@ -41,6 +41,8 @@ describe('resolveLaunchSpec', () => {
   })
 })
 
+const SHA = 'a'.repeat(64)
+
 describe('runModLoaderInstaller', () => {
   it('downloads and runs the installer, cleans up, and returns the launch spec', async () => {
     const dir = await tempDir()
@@ -49,7 +51,10 @@ describe('runModLoaderInstaller', () => {
       await writeFile(join(cwd, 'installer.jar.log'), 'log')
       return 0
     })
-    const { deps, dl } = fakeProviderDeps({}, runJava)
+    const { deps, dl } = fakeProviderDeps(
+      { 'https://maven.test/installer.jar.sha256': `${SHA}\n` },
+      runJava
+    )
     const spec = await runModLoaderInstaller(
       deps,
       installOpts(dir, '26.3'),
@@ -57,7 +62,9 @@ describe('runModLoaderInstaller', () => {
     )
     expect(dl.calls[0]).toMatchObject({
       url: 'https://maven.test/installer.jar',
-      dest: join(dir, 'installer.jar')
+      dest: join(dir, 'installer.jar'),
+      hash: { algo: 'sha256', value: SHA },
+      expectZip: true
     })
     expect(runJava).toHaveBeenCalledWith(
       'C:/java/bin/java.exe',
@@ -72,9 +79,22 @@ describe('runModLoaderInstaller', () => {
   })
 
   it('throws INSTALLER_FAILED on a non-zero exit code', async () => {
-    const { deps } = fakeProviderDeps({}, async () => 1)
+    const { deps } = fakeProviderDeps({ 'https://maven.test/i.jar.sha256': SHA }, async () => 1)
     await expect(
       runModLoaderInstaller(deps, installOpts(await tempDir(), '26.3'), 'https://maven.test/i.jar')
     ).rejects.toMatchObject({ code: 'INSTALLER_FAILED' })
+  })
+
+  it.each([
+    ['is missing', {}],
+    ['is not a checksum', { 'https://maven.test/i.jar.sha256': '<html>Not found</html>' }]
+  ])('never downloads or runs the installer when its checksum %s', async (_why, routes) => {
+    const runJava = vi.fn(async () => 0)
+    const { deps, dl } = fakeProviderDeps(routes, runJava)
+    await expect(
+      runModLoaderInstaller(deps, installOpts(await tempDir(), '26.3'), 'https://maven.test/i.jar')
+    ).rejects.toThrow()
+    expect(dl.calls).toEqual([])
+    expect(runJava).not.toHaveBeenCalled()
   })
 })

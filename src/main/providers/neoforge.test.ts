@@ -46,7 +46,11 @@ describe('neoforge provider', () => {
 
   it('downloads and runs the matching installer', async () => {
     const { deps, dl } = fakeProviderDeps(
-      { [NEOFORGE_VERSIONS]: { versions: all } },
+      {
+        [NEOFORGE_VERSIONS]: { versions: all },
+        'https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.262/neoforge-21.1.262-installer.jar.sha256':
+          'a'.repeat(64)
+      },
       async (_j, _a, cwd) => {
         await writeFile(join(cwd, 'run.bat'), NEO_RUN_BAT)
         return 0
