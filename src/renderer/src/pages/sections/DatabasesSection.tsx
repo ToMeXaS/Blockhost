@@ -4,7 +4,16 @@ import { DatabaseCard } from '../../components/DatabaseCard'
 import { DbBrowser } from '../../components/db/DbBrowser'
 import { PlusIcon } from '../../components/icons'
 import { useToast } from '../../components/Toaster'
-import { Button, Card, ErrorText, Field, inputClass, Notice } from '../../components/ui'
+import {
+  Button,
+  Card,
+  EmptyState,
+  ErrorText,
+  Field,
+  inputClass,
+  Notice,
+  PageTitle
+} from '../../components/ui'
 import { api, errorMessage } from '../../lib/api'
 import { dropIndex, moveItem } from '../../lib/reorder'
 
@@ -250,6 +259,18 @@ export function DatabasesSection({
 
   return (
     <div className="space-y-4 pb-6">
+      <PageTitle
+        title="Databases"
+        description="Plugins like LuckPerms and CoreProtect can keep their data in a database."
+        actions={
+          items.length > 0 && !creating ? (
+            <Button variant="primary" onClick={() => setCreating(true)}>
+              <PlusIcon className="h-4 w-4" />
+              New database
+            </Button>
+          ) : undefined
+        }
+      />
       {status?.state === 'error' && (
         <Notice tone="danger">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -277,10 +298,7 @@ export function DatabasesSection({
       {list === null ? (
         !error && <p className="text-sm text-faint">Loading…</p>
       ) : items.length === 0 ? (
-        <Card
-          title="Databases"
-          description="Plugins like LuckPerms and CoreProtect can keep their data in a database."
-        >
+        <Card title={creating ? 'New database' : undefined}>
           <div className="space-y-4">
             {status?.state === 'installing' && <SetupProgress status={status} />}
             {creating ? (
@@ -291,15 +309,21 @@ export function DatabasesSection({
                 onCancel={() => setCreating(false)}
               />
             ) : (
-              <Button variant="primary" onClick={() => setCreating(true)}>
-                Create database
-              </Button>
+              <EmptyState
+                action={
+                  <Button variant="primary" onClick={() => setCreating(true)}>
+                    Create database
+                  </Button>
+                }
+              >
+                No databases yet. Create one when a plugin asks for MySQL or MariaDB.
+              </EmptyState>
             )}
           </div>
         </Card>
       ) : (
         <>
-          {creating ? (
+          {creating && (
             <Card title="New database">
               <CreateForm
                 serverId={server.id}
@@ -308,13 +332,6 @@ export function DatabasesSection({
                 onCancel={() => setCreating(false)}
               />
             </Card>
-          ) : (
-            <div className="flex justify-end">
-              <Button onClick={() => setCreating(true)}>
-                <PlusIcon className="h-4 w-4" />
-                New database
-              </Button>
-            </div>
           )}
           {status?.state === 'installing' && (
             <Card>

@@ -6,7 +6,7 @@ import {
   type ContentSource,
   type ServerView
 } from '../../../../shared/types'
-import { Notice } from '../../components/ui'
+import { Notice, PageTitle } from '../../components/ui'
 import { api } from '../../lib/api'
 import { BrowsePanel } from './content/BrowsePanel'
 import { InstalledList } from './content/InstalledList'
@@ -81,6 +81,7 @@ export function ContentSection({ server }: { server: ServerView }) {
         />
       )}
       <div className={open ? 'hidden' : 'space-y-4'}>
+        <PageTitle title={label} description={`Add, update and switch off ${noun}.`} />
         {available.length > 0 && (
           <div role="tablist" aria-label={label} className="flex gap-1 border-b border-border">
             {(['installed', 'browse'] as const).map((t) => (

@@ -12,11 +12,13 @@ import {
   Badge,
   Button,
   Card,
+  EmptyState,
   ErrorText,
   Field,
   inputClass,
   Menu,
   Notice,
+  PageTitle,
   Select,
   Table,
   Td,
@@ -25,6 +27,7 @@ import {
 } from '../../components/ui'
 import { useToast } from '../../components/Toaster'
 import { useBackups } from '../../hooks/useBackups'
+import { useUnsavedChanges } from '../../hooks/useUnsavedChanges'
 import { api, errorMessage } from '../../lib/api'
 import { formatAgo, formatBytes } from '../../lib/format'
 
@@ -72,6 +75,7 @@ export function BackupsSection({ server, onChanged }: Props) {
   const keepValue = Number(keep)
   const keepValid = Number.isInteger(keepValue) && keepValue >= 1 && keepValue <= 100
   const scheduleDirty = interval !== settings.intervalHours || keepValue !== settings.keep
+  useUnsavedChanges(scheduleDirty ? 1 : 0)
 
   async function run(action: () => Promise<void>) {
     setBusy(true)
@@ -159,8 +163,8 @@ export function BackupsSection({ server, onChanged }: Props) {
         : 'Backing up…'
 
   return (
-    <div className="space-y-4">
-      <Card
+    <div className="space-y-4 pb-6">
+      <PageTitle
         title="Backups"
         description="Each backup is a zip of the whole server folder, except logs and caches."
         actions={
@@ -177,7 +181,8 @@ export function BackupsSection({ server, onChanged }: Props) {
             </Button>
           </>
         }
-      >
+      />
+      <Card>
         <div className="space-y-3">
           {progress && (
             <div className="space-y-1.5">
@@ -277,7 +282,9 @@ export function BackupsSection({ server, onChanged }: Props) {
           {list === null && !loadError ? (
             <p className="text-sm text-faint">Loading…</p>
           ) : items.length === 0 ? (
-            <p className="text-sm text-faint">No backups yet.</p>
+            <EmptyState>
+              No backups yet. Back up now, or turn on automatic backups below.
+            </EmptyState>
           ) : (
             <Table>
               <thead>
@@ -366,25 +373,39 @@ export function BackupsSection({ server, onChanged }: Props) {
           </Field>
           <Field label="Keep the last" hint={keepValid ? undefined : 'Enter 1 to 100.'}>
             <div className="flex items-center gap-2">
-              <input
-                type="number"
-                aria-label="Automatic backups to keep"
-                className={`${inputClass} w-24 font-mono`}
-                min={1}
-                max={100}
-                value={keep}
-                onChange={(e) => setKeep(e.target.value)}
-              />
+              <div className="w-24">
+                <input
+                  type="number"
+                  aria-label="Automatic backups to keep"
+                  className={`${inputClass} h-9 font-mono`}
+                  min={1}
+                  max={100}
+                  value={keep}
+                  onChange={(e) => setKeep(e.target.value)}
+                />
+              </div>
               <span className="whitespace-nowrap text-sm text-text-2">automatic backups</span>
             </div>
           </Field>
-          <Button
-            variant="primary"
-            disabled={!scheduleDirty || !keepValid || busy}
-            onClick={() => void saveSchedule()}
-          >
-            Save schedule
-          </Button>
+          <div className="ml-auto flex gap-2">
+            <Button
+              variant="ghost"
+              disabled={!scheduleDirty || busy}
+              onClick={() => {
+                setIntervalHours(settings.intervalHours)
+                setKeep(String(settings.keep))
+              }}
+            >
+              Discard
+            </Button>
+            <Button
+              variant="primary"
+              disabled={!scheduleDirty || !keepValid || busy}
+              onClick={() => void saveSchedule()}
+            >
+              Save changes
+            </Button>
+          </div>
         </div>
       </Card>
 

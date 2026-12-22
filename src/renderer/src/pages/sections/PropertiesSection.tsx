@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ConfigFileInfo, ServerView } from '../../../../shared/types'
 import { useToast } from '../../components/Toaster'
+import { PageTitle } from '../../components/ui'
 import { useUnsavedChanges } from '../../hooks/useUnsavedChanges'
 import { api, errorMessage } from '../../lib/api'
 import { PropertiesEditor } from './config/PropertiesEditor'
@@ -50,6 +51,7 @@ export function PropertiesSection({
 
   return (
     <div className="space-y-4 pb-6">
+      <PageTitle title="Config" description="The files that control how the server plays." />
       <div role="tablist" aria-label="Config files" className="flex flex-wrap gap-1.5">
         {chips.map((chip) => (
           <button

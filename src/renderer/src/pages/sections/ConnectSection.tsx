@@ -6,13 +6,23 @@ import type {
   TunnelState,
   TunnelStatus
 } from '../../../../shared/types'
-import { Badge, Button, Card, ErrorText, Notice, Switch, TextLink } from '../../components/ui'
+import {
+  Badge,
+  Button,
+  Card,
+  ErrorText,
+  Notice,
+  PageTitle,
+  Switch,
+  TextLink
+} from '../../components/ui'
 import { UpnpCard } from '../../components/UpnpCard'
 import { useUpnpStatus } from '../../hooks/useUpnpStatus'
 import { CheckIcon, ChevronDownIcon, CopyIcon } from '../../components/icons'
 import { CopyRow, type CopyProps } from '../../components/CopyRow'
 import { useToast } from '../../components/Toaster'
 import { api, ApiCallError, errorMessage } from '../../lib/api'
+import { orderLanIps } from '../../lib/lanAddresses'
 
 const TUNNEL_BADGE: Record<
   TunnelState,
@@ -314,7 +324,7 @@ export function ConnectSection({
   useEffect(() => {
     api
       .netInfo(server.port)
-      .then(setInfo)
+      .then((net) => setInfo({ ...net, lanIps: orderLanIps(net.lanIps) }))
       .catch((err) => setError(errorMessage(err)))
   }, [server.port])
 
@@ -338,6 +348,7 @@ export function ConnectSection({
 
   return (
     <div className="space-y-4 pb-6">
+      <PageTitle title="Connect" description="How you and your friends join this server." />
       {error && <ErrorText>{error}</ErrorText>}
 
       <UpnpCard
@@ -362,7 +373,7 @@ export function ConnectSection({
         />
       </div>
 
-      <div className="grid gap-4 min-[800px]:grid-cols-2">
+      <div className="grid items-start gap-4 min-[800px]:grid-cols-2">
         <Card title="This PC" description="Join from Minecraft on this computer.">
           {row(`localhost:${server.port}`)}
         </Card>
@@ -371,7 +382,20 @@ export function ConnectSection({
           <div className="space-y-2">
             {info ? (
               info.lanIps.length ? (
-                info.lanIps.map((ip) => row(`${ip}:${server.port}`))
+                <>
+                  {row(`${info.lanIps[0]}:${server.port}`)}
+                  {info.lanIps.length > 1 && (
+                    <details>
+                      <summary className="cursor-pointer py-1 text-[13px] text-muted hover:text-text">
+                        Show {info.lanIps.length - 1} other{' '}
+                        {info.lanIps.length === 2 ? 'address' : 'addresses'}
+                      </summary>
+                      <div className="mt-2 space-y-2">
+                        {info.lanIps.slice(1).map((ip) => row(`${ip}:${server.port}`))}
+                      </div>
+                    </details>
+                  )}
+                </>
               ) : (
                 <p className="text-sm text-faint">No network connection found.</p>
               )
@@ -382,7 +406,7 @@ export function ConnectSection({
         </Card>
       </div>
 
-      <details className="group rounded-card border border-border bg-panel">
+      <details className="group rounded-card bg-panel">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-5 [&::-webkit-details-marker]:hidden">
           <div>
             <h2 className="text-[15px] font-semibold text-text">Port forwarding</h2>

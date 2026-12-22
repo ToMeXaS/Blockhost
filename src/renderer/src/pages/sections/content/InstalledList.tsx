@@ -10,6 +10,7 @@ import {
   Badge,
   Button,
   Card,
+  EmptyState,
   ErrorText,
   inputClass,
   Menu,
@@ -213,14 +214,17 @@ export function InstalledList({
           items.length ? (
             <p className="text-sm text-faint">No {noun} match.</p>
           ) : (
-            <div className="flex flex-col items-center gap-3 py-8 text-sm text-faint">
+            <EmptyState
+              action={
+                onBrowse && (
+                  <Button variant="primary" onClick={onBrowse}>
+                    Browse {noun}
+                  </Button>
+                )
+              }
+            >
               No {noun} installed yet.
-              {onBrowse && (
-                <Button variant="primary" onClick={onBrowse}>
-                  Browse {noun}
-                </Button>
-              )}
-            </div>
+            </EmptyState>
           )
         ) : (
           <ul className="divide-y divide-border-soft">
