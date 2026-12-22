@@ -9,7 +9,7 @@
   <a href="https://github.com/ToMeXaS/Blockhost/releases/latest"><strong>Download the latest release</strong></a>
 </p>
 
-![The Blockhost dashboard for a running Paper server: the server list in the sidebar, the server's details, worlds and the live console](docs/images/dashboard.png)
+![The Blockhost dashboard for a running Paper server: the sidebar with every server and page, live usage tiles, the console, online players and worlds](docs/images/dashboard.png)
 
 ## Features
 
@@ -20,10 +20,10 @@ detects the type and version.
 
 ![The new server wizard with the six server types and a version picker](docs/images/new-server.png)
 
-**Watch it run.** The dashboard shows the server's details (rename it or change the player limit in
-place), its worlds, quick tasks, who's online, the live console with a count of warnings and errors,
-and CPU, RAM and TPS charts for the last hour. The header shows how long the server has been up and
-when its next daily restart is. The console colors warnings, filters chat and takes commands.
+**Watch it run.** The dashboard opens with players, CPU, RAM and TPS at a glance; click CPU,
+RAM or TPS to chart its last hour. Below are the live console with a count of warnings and errors,
+who's online, the last backup, the worlds and the server's details. The header shows how long the
+server has been up and when its next daily restart is. The console colors warnings, filters chat and takes commands.
 
 **Make it yours.** Settings → Server listing sets the server icon and a colored MOTD with a live
 preview of the multiplayer list. The icon also shows next to the server in the sidebar.
@@ -31,8 +31,8 @@ preview of the multiplayer list. The icon also shows next to the server in the s
 ![Settings → Server listing with a live multiplayer-list preview, the icon picker and the MOTD editor](docs/images/server-listing.png)
 
 **Every server in the sidebar.** Your servers are listed down the left with their icon and a
-status dot; each keeps the page you were on, Ctrl+Tab cycles through them, and Blockhost opens on
-the server you used last.
+status dot, and the selected server's pages are right below. Each server keeps the page
+you were on, Ctrl+Tab cycles through them, and Blockhost opens on the server you used last.
 
 ![The live console with timestamped, color-coded log lines and a command box](docs/images/console.png)
 
