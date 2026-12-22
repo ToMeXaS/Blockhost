@@ -10,6 +10,7 @@ import {
 import { ServerListingCard } from '../../components/ServerListingCard'
 import { useToast } from '../../components/Toaster'
 import { Button, Card, Field, inputClass, Switch } from '../../components/ui'
+import { useUnsavedChanges } from '../../hooks/useUnsavedChanges'
 import { api, errorMessage } from '../../lib/api'
 import { withProperty } from '../../lib/dashboard'
 import { formatBytes, formatRam, maxRamMb } from '../../lib/format'
@@ -123,8 +124,9 @@ export function SettingsSection({ server, online, maxPlayers, onChanged, onDelet
   const dirty =
     ramMb !== server.ramMb ||
     diskLimitMb !== server.diskLimitMb ||
-    jvmArgs.trim() !== server.jvmArgs.join(' ') ||
+    jvmArgs.split(/\s+/).filter(Boolean).join(' ') !== server.jvmArgs.join(' ') ||
     javaPath !== server.javaPath
+  useUnsavedChanges(dirty ? 1 : 0)
   const stopped = server.status === 'stopped' || server.status === 'crashed'
   const up = server.status === 'running' || server.status === 'starting'
   const ramMax = Math.max(sys ? maxRamMb(sys.totalRamMb) : 16384, server.ramMb)

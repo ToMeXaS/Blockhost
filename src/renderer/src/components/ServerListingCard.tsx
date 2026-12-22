@@ -8,6 +8,7 @@ import {
 } from 'react'
 import type { ServerView } from '../../../shared/types'
 import { refreshServerIcon, useServerIcon } from '../hooks/useServerIcon'
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges'
 import { api, errorMessage } from '../lib/api'
 import { withProperty } from '../lib/dashboard'
 import { toIconPng } from '../lib/iconCrop'
@@ -99,6 +100,7 @@ export function ServerListingCard({ server, online, maxPlayers, onChanged }: Pro
   }, [server.id])
 
   const dirty = saved !== null && (lines[0] !== saved[0] || lines[1] !== saved[1])
+  useUnsavedChanges((dirty ? 1 : 0) + (iconDraft === null ? 0 : 1))
 
   async function chooseIcon(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]

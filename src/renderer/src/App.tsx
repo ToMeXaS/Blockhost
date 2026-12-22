@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { AppShell } from './components/AppShell'
+import { ConfirmDialog } from './components/ConfirmDialog'
 import { useToast } from './components/Toaster'
 import { ErrorText, pageClass } from './components/ui'
 import { useContentUpdates } from './hooks/useContentUpdates'
@@ -13,6 +14,7 @@ import {
   landingServer,
   serverAfterRemoval
 } from './lib/serverNav'
+import { leavesPage, unsavedChanges } from './lib/unsaved'
 import { NewServerWizard } from './pages/NewServerWizard'
 import { ServerPage } from './pages/ServerPage'
 
@@ -41,6 +43,10 @@ export default function App() {
   const [route, setRoute] = useState<Route>({ name: 'start' })
   const [offline, setOffline] = useState(false)
   const lastSection = useRef(new Map<string, Section>())
+  const routeRef = useRef(route)
+  routeRef.current = route
+  /** A page change waiting for "Discard unsaved changes?" to be confirmed. */
+  const [leaving, setLeaving] = useState<{ count: number; go: () => void } | null>(null)
 
   useEffect(() => {
     try {
@@ -80,28 +86,39 @@ export default function App() {
   const contentUpdates = useContentUpdates(current?.id ?? null)
   const activeId = route.name === 'server' ? route.id : null
 
-  const goNew = () => setRoute({ name: 'new' })
-  const openServer = (id: string) => {
-    const server = servers.find((s) => s.id === id)
+  /** Goes to `next`, once the user agrees to drop any unsaved changes that would close. */
+  const navigate = (next: Route) => {
+    const go = () => {
+      if (next.name === 'server') lastSection.current.set(next.id, next.section)
+      setRoute(next)
+    }
+    const count = leavesPage(routeRef.current, next) ? unsavedChanges.total() : 0
+    if (count > 0) setLeaving({ count, go })
+    else go()
+  }
+  const serverRoute = (id: string): Route => {
+    const server = serversRef.current.find((s) => s.id === id)
     const remembered = lastSection.current.get(id)
     const section = server ? resolveSection(server.type, remembered) : 'overview'
-    setRoute({ name: 'server', id, section })
+    return { name: 'server', id, section }
   }
+  /** The page for `id`, or the New server wizard when there is no server to open. */
+  const serverOrNew = (id: string | null): Route =>
+    id === null ? { name: 'new' } : serverRoute(id)
+  const goNew = () => navigate({ name: 'new' })
+  const openServer = (id: string) => navigate(serverRoute(id))
   openServerRef.current = openServer
-  /** Opens `id`, or the New server wizard when there is no server to open. */
-  const openOrNew = (id: string | null) => (id === null ? goNew() : openServerRef.current(id))
   /** Opens the last used server; asks for a fresh list so a server just deleted is skipped. */
   const goLanding = async () => {
     const ids = await api
       .listServers()
       .then((list) => list.map((s) => s.id))
       .catch(() => serversRef.current.map((s) => s.id))
-    openOrNew(landingServer(ids, readLastServer()))
+    navigate(serverOrNew(landingServer(ids, readLastServer())))
   }
   const setSection = (section: Section) => {
     if (route.name !== 'server') return
-    lastSection.current.set(route.id, section)
-    setRoute({ ...route, section })
+    navigate({ ...route, section })
   }
 
   useEffect(() => {
@@ -114,8 +131,6 @@ export default function App() {
   }, [activeId])
 
   // Land on a server once the list arrives, and move on when the open one disappears.
-  const routeRef = useRef(route)
-  routeRef.current = route
   const previousIds = useRef<string[]>([])
   useEffect(() => {
     if (!loaded || error) return
@@ -123,9 +138,9 @@ export default function App() {
     const before = previousIds.current
     previousIds.current = ids
     const r = routeRef.current
-    if (r.name === 'start') openOrNew(landingServer(ids, readLastServer()))
+    if (r.name === 'start') setRoute(serverOrNew(landingServer(ids, readLastServer())))
     else if (r.name === 'server' && before.includes(r.id) && !ids.includes(r.id))
-      openOrNew(serverAfterRemoval(before, ids, r.id))
+      setRoute(serverOrNew(serverAfterRemoval(before, ids, r.id)))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on list changes only
   }, [loaded, error, servers])
 
@@ -187,6 +202,19 @@ export default function App() {
         ) : (
           <p className={`${pageClass} text-muted`}>This server no longer exists.</p>
         ))}
+      {leaving && (
+        <ConfirmDialog
+          title={`Discard ${leaving.count} unsaved ${leaving.count === 1 ? 'change' : 'changes'}?`}
+          body="Your edits on this page haven't been saved."
+          confirmLabel="Discard"
+          danger
+          onConfirm={() => {
+            setLeaving(null)
+            leaving.go()
+          }}
+          onCancel={() => setLeaving(null)}
+        />
+      )}
     </AppShell>
   )
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { DatabaseInfo, DbTableInfo } from '../../../../shared/types'
+import { useUnsavedChanges } from '../../hooks/useUnsavedChanges'
 import { api, errorMessage } from '../../lib/api'
 import { formatBytes, formatCount } from '../../lib/format'
 import { ConfirmDialog } from '../ConfirmDialog'
@@ -39,6 +40,7 @@ export function DbBrowser({
   const [filter, setFilter] = useState('')
   const [view, setView] = useState<View>(null)
   const [dirty, setDirty] = useState(0)
+  useUnsavedChanges(dirty)
   /** An action waiting for "Discard unsaved changes?" to be confirmed. */
   const [pending, setPending] = useState<(() => void) | null>(null)
 

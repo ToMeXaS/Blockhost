@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ConfigFileInfo, ServerView } from '../../../../shared/types'
 import { useToast } from '../../components/Toaster'
+import { useUnsavedChanges } from '../../hooks/useUnsavedChanges'
 import { api, errorMessage } from '../../lib/api'
 import { PropertiesEditor } from './config/PropertiesEditor'
 import { YamlConfigEditor } from './config/YamlConfigEditor'
@@ -19,6 +20,7 @@ export function PropertiesSection({
   const [active, setActive] = useState<string>(PROPERTIES)
   const [opened, setOpened] = useState<Set<string>>(() => new Set([PROPERTIES]))
   const [dirty, setDirty] = useState<Record<string, number>>({})
+  useUnsavedChanges(Object.values(dirty).reduce((sum, n) => sum + n, 0))
 
   useEffect(() => {
     api
