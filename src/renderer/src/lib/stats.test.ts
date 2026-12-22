@@ -4,6 +4,7 @@ import {
   appendPoint,
   downsample,
   formatGb,
+  hasLine,
   MAX_POINTS,
   memPercent,
   mergePoints,
@@ -90,5 +91,24 @@ describe('appendPoint / mergePoints', () => {
   it('adds live points newer than the snapshot', () => {
     expect(mergePoints([p(1), p(2)], [p(2), p(3)]).map((x) => x.at)).toEqual([1, 2, 3])
     expect(mergePoints([], [p(3)]).map((x) => x.at)).toEqual([3])
+  })
+})
+
+describe('hasLine', () => {
+  const slot = (cpu: number | null) => ({ at: 0, cpu, mem: null, tps: null })
+
+  it('needs two neighbouring slots with data', () => {
+    expect(hasLine([slot(null), slot(5), slot(6)])).toBe(true)
+    expect(hasLine([slot(null), slot(null), slot(5)])).toBe(false)
+    expect(hasLine([slot(5), slot(null), slot(6)])).toBe(false)
+    expect(hasLine([])).toBe(false)
+  })
+
+  it('counts a slot that only has memory or TPS', () => {
+    const slots = [
+      { at: 0, cpu: null, mem: 40, tps: null },
+      { at: 0, cpu: null, mem: 41, tps: 20 }
+    ]
+    expect(hasLine(slots)).toBe(true)
   })
 })

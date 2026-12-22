@@ -68,6 +68,13 @@ export function downsample(
   }))
 }
 
+/** Whether there is a line to draw: some metric with values in two neighbouring slots. */
+export function hasLine(data: ChartPoint[]): boolean {
+  return (['cpu', 'mem', 'tps'] as const).some((key) =>
+    data.some((slot, i) => i > 0 && slot[key] !== null && data[i - 1]![key] !== null)
+  )
+}
+
 const coord = (n: number): number => Math.round(n * 10) / 10
 
 /** SVG polyline `points` strings, one per unbroken run of values. */

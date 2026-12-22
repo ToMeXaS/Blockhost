@@ -9,7 +9,7 @@ import {
   usageValues,
   type UsageMetric
 } from '../lib/dashboard'
-import { downsample } from '../lib/stats'
+import { downsample, hasLine } from '../lib/stats'
 import { PerformanceChart, PerformanceLegend } from './PerformanceChart'
 import { TextLink } from './ui'
 
@@ -47,7 +47,7 @@ function MetricChart({
   const tip = usageTooltip(metric, value, allocatedMb)
 
   return (
-    <div className="flex h-full min-h-[180px] gap-3">
+    <div className="flex h-full gap-3">
       <div className="relative w-8 shrink-0 font-mono text-[11px] text-faint">
         {ticks.map((t) => (
           <span
@@ -168,7 +168,7 @@ export function UsageCard({
   )
 
   return (
-    <section className="flex min-h-[300px] flex-col rounded-card bg-panel p-5">
+    <section className="rounded-card bg-panel p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <h2 className="text-[15px] font-semibold text-text">
@@ -179,8 +179,8 @@ export function UsageCard({
         </div>
         <TextLink onClick={() => onShowAll(!showAll)}>{showAll ? 'Show one' : 'Show all'}</TextLink>
       </div>
-      <div className="min-h-0 flex-1">
-        {stats.points.length < 2 ? (
+      <div className="h-[230px]">
+        {!hasLine(data) ? (
           <p className="text-sm text-faint">Collecting data…</p>
         ) : showAll ? (
           <PerformanceChart
