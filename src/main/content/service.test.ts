@@ -1387,3 +1387,79 @@ describe('ContentService bulk actions', () => {
     await expect(service.updateAll(ID)).rejects.toMatchObject({ code: 'SERVER_RUNNING' })
   })
 })
+
+describe('ContentService.fits', () => {
+  async function installed(
+    versionId = 's1',
+    extra: Partial<ReturnType<typeof manifestEntry>> = {}
+  ) {
+    const s = await setup()
+    await mkdir(s.mods, { recursive: true })
+    await writeFile(join(s.mods, 'sodium-1.jar'), 'jar')
+    s.hashes['sodium-1.jar'] = 'sha1-s1'
+    await writeManifest(
+      s.dir,
+      manifestOf([
+        manifestEntry({
+          fileName: 'sodium-1.jar',
+          projectId: SODIUM.id,
+          title: 'Sodium',
+          sha1: 'sha1-s1',
+          versionId,
+          ...extra
+        })
+      ])
+    )
+    return s
+  }
+  const forVersion = (v: ModrinthVersion, ...mc: string[]) => ({ ...v, game_versions: mc })
+
+  it('says ready when the installed version already supports the new one', async () => {
+    const { service, versions } = await installed()
+    versions[0] = forVersion(versions[0]!, '1.21.4', '26.4')
+    expect(await service.fits(ID, '26.4')).toEqual([
+      { fileName: 'sodium-1.jar', title: 'Sodium', fit: 'ready' }
+    ])
+  })
+
+  it('says update when only a newer version supports it', async () => {
+    const { service, versions } = await installed()
+    versions.push(forVersion(ver('s2', SODIUM.id, 'sodium-2.jar'), '26.4'))
+    expect((await service.fits(ID, '26.4'))[0]!.fit).toBe('update')
+  })
+
+  it('says beta when only a beta supports it and betas are off', async () => {
+    const { service, versions } = await installed()
+    versions.push({
+      ...forVersion(ver('s2', SODIUM.id, 'sodium-2.jar'), '26.4'),
+      version_type: 'beta'
+    })
+    expect((await service.fits(ID, '26.4'))[0]!.fit).toBe('beta')
+    await service.setIncludeBeta(ID, true)
+    expect((await service.fits(ID, '26.4'))[0]!.fit).toBe('update')
+  })
+
+  it('says none when nothing supports it, or the project is gone', async () => {
+    const { service, client } = await installed()
+    expect((await service.fits(ID, '26.4'))[0]!.fit).toBe('none')
+    client.versions.mockRejectedValueOnce(
+      new AppError('CONTENT_SOURCE_API', 'not found', { status: 404 })
+    )
+    expect((await service.fits(ID, '26.4'))[0]!.fit).toBe('none')
+  })
+
+  it("can't tell for jars added by hand, and skips ones that are turned off", async () => {
+    const { service, mods } = await setup()
+    await mkdir(mods, { recursive: true })
+    await writeFile(join(mods, 'mine.jar'), 'jar')
+    await writeFile(join(mods, 'off.jar.disabled'), 'jar')
+    expect(await service.fits(ID, '26.4')).toEqual([
+      { fileName: 'mine.jar', title: 'mine.jar', fit: 'unknown' }
+    ])
+  })
+
+  it('has nothing to say about a vanilla server', async () => {
+    const { service } = await setup({ type: 'vanilla' })
+    expect(await service.fits(ID, '26.4')).toEqual([])
+  })
+})

@@ -11,6 +11,7 @@ import type {
   StatsSampleEvent,
   TunnelStatus,
   UpdateStatus,
+  UpgradeProgress,
   UpnpStatus
 } from './types'
 
@@ -22,6 +23,8 @@ export const INVOKE_CHANNELS = [
   'servers:pickImportDir',
   'servers:import',
   'servers:retryInstall',
+  'servers:upgradeOptions',
+  'servers:upgrade',
   'servers:update',
   'servers:remove',
   'servers:start',
@@ -67,6 +70,7 @@ export const INVOKE_CHANNELS = [
   'upnp:status',
   'upnp:setEnabled',
   'upnp:retry',
+  'content:fits',
   'content:sources',
   'content:search',
   'content:project',
@@ -120,6 +124,7 @@ export const EVENT_CHANNELS = [
   'server:autoStartFailed',
   'players:changed',
   'stats:sample',
+  'upgrade:progress',
   'backup:progress',
   'backups:changed',
   'tunnel:status',
@@ -140,6 +145,7 @@ export interface EventPayloads {
   'server:autoStartFailed': { serverId: string; message: string }
   'players:changed': PlayersChangedEvent
   'stats:sample': StatsSampleEvent
+  'upgrade:progress': UpgradeProgress
   'backup:progress': BackupProgress
   'backups:changed': BackupsChangedEvent
   'tunnel:status': TunnelStatus

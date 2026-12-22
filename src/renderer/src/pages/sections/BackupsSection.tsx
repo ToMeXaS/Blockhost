@@ -34,7 +34,8 @@ import { formatAgo, formatBytes } from '../../lib/format'
 const KIND_LABEL: Record<BackupKind, string> = {
   manual: 'Manual',
   auto: 'Automatic',
-  'pre-restore': 'Before restore'
+  'pre-restore': 'Before restore',
+  'pre-update': 'Before version change'
 }
 
 const formatDate = (iso: string) =>

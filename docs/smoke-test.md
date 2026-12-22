@@ -14,7 +14,13 @@ Run on a clean Windows 10/11 machine (no Java installed) using `dist/Blockhost-<
 - [ ] Dashboard: a player opped from the Console shows as "Operator" in Online players
 - [ ] Online players on a Forge or NeoForge server fills after a player joins
 - [ ] A second server on the same port shows "Port … is already in use" when started while the first runs
-- [ ] Closing the app with a running server shows the stop-and-quit dialog, and no java.exe remains
+- [ ] Closing the window with a running server hides Blockhost to the tray (with a notification the first time) and the server keeps running; clicking the tray icon, or starting Blockhost again, brings the window back
+- [ ] The tray icon's menu lists running servers with Open and Stop; Stop asks first while players are online; Quit shows the stop-and-quit dialog, and no java.exe remains afterwards
+- [ ] Closing the window with nothing running quits; with "Keep servers running when closed" off, closing shows the stop-and-quit dialog
+- [ ] "Start with Windows" on: after signing in, Blockhost is in the tray without a window and servers set to start with it are running; uninstalling removes the startup entry
+- [ ] Settings → Minecraft version: a Paper, Fabric, Forge and NeoForge server on an older version each change to a newer one and start; Backups lists a "Before version change" backup
+- [ ] Restoring the "Before version change" backup brings back the old version, and the server starts
+- [ ] Changing version offline, or with a file in the server folder held open, shows an error and leaves the server on its old version
 - [ ] Disconnecting from the network still shows cached version lists with the offline banner
 - [ ] Connect tab: turning on "Open on your router (UPnP)" and starting the server shows "Open" and an address; the playit.gg card collapses to "Not needed while your router port is open."
 - [ ] Stopping the server closes the router port (check the router's page if possible) and the card goes back to "Start the server to open the port."

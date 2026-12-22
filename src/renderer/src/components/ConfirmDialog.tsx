@@ -3,20 +3,18 @@ import { createPortal } from 'react-dom'
 import { confirmStopEnabled, type ServerRecord } from '../../../shared/types'
 import { Button } from './ui'
 
-export function ConfirmDialog({
+/** The panel, focus handling and Escape/outside-click of every modal dialog. */
+export function Dialog({
   title,
-  body,
-  confirmLabel,
-  danger,
-  onConfirm,
-  onCancel
+  width = 400,
+  onCancel,
+  children
 }: {
   title: string
-  body: ReactNode
-  confirmLabel: string
-  danger?: boolean
-  onConfirm: () => void
-  onCancel: () => void
+  width?: number
+  /** Null while the dialog can't be dismissed. */
+  onCancel: (() => void) | null
+  children: ReactNode
 }) {
   const titleId = useId()
   const dialogRef = useRef<HTMLDivElement>(null)
@@ -30,14 +28,16 @@ export function ConfirmDialog({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault()
-        onCancelRef.current()
+        onCancelRef.current?.()
         return
       }
       if (e.key !== 'Tab') return
       // Keep Tab and Shift+Tab cycling between the dialog's buttons.
-      const buttons = Array.from(dialogRef.current?.querySelectorAll('button') ?? [])
-      if (buttons.length === 0) return
       e.preventDefault()
+      const buttons = Array.from(
+        dialogRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []
+      )
+      if (buttons.length === 0) return
       const i = buttons.indexOf(document.activeElement as HTMLButtonElement)
       const next = e.shiftKey ? (i <= 0 ? buttons.length - 1 : i - 1) : (i + 1) % buttons.length
       buttons[next].focus()
@@ -57,7 +57,7 @@ export function ConfirmDialog({
       }}
       onClick={(e) => {
         // Only a press that starts and ends on the overlay cancels (not a drag out of the card).
-        if (pressedOverlay.current && e.target === e.currentTarget) onCancel()
+        if (pressedOverlay.current && e.target === e.currentTarget) onCancel?.()
         pressedOverlay.current = false
       }}
     >
@@ -66,23 +66,46 @@ export function ConfirmDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="w-[400px] max-w-full rounded-card border border-border bg-panel p-5 shadow-xl shadow-black/40"
+        style={{ width }}
+        className="max-h-full max-w-full overflow-y-auto rounded-card border border-border bg-panel p-5 shadow-xl shadow-black/40"
       >
         <h2 id={titleId} className="text-[15px] font-semibold text-text">
           {title}
         </h2>
-        <div className="mt-2 text-sm text-text-2">{body}</div>
-        <div className="mt-5 flex justify-end gap-2">
-          <Button autoFocus onClick={onCancel}>
-            Cancel
-          </Button>
-          <Button variant={danger ? 'danger-solid' : 'primary'} onClick={onConfirm}>
-            {confirmLabel}
-          </Button>
-        </div>
+        {children}
       </div>
     </div>,
     document.body
+  )
+}
+
+export function ConfirmDialog({
+  title,
+  body,
+  confirmLabel,
+  danger,
+  onConfirm,
+  onCancel
+}: {
+  title: string
+  body: ReactNode
+  confirmLabel: string
+  danger?: boolean
+  onConfirm: () => void
+  onCancel: () => void
+}) {
+  return (
+    <Dialog title={title} onCancel={onCancel}>
+      <div className="mt-2 text-sm text-text-2">{body}</div>
+      <div className="mt-5 flex justify-end gap-2">
+        <Button autoFocus onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button variant={danger ? 'danger-solid' : 'primary'} onClick={onConfirm}>
+          {confirmLabel}
+        </Button>
+      </div>
+    </Dialog>
   )
 }
 

@@ -340,7 +340,7 @@ export class ServerService {
 
   private assertNotBackingUp(id: string): void {
     if (this.deps.isBackupBusy?.(id)) {
-      throw new AppError('BACKUP_BUSY', 'Wait for the backup or restore to finish')
+      throw new AppError('BACKUP_BUSY', 'Wait for the backup, restore or version change to finish')
     }
   }
 

@@ -1,10 +1,15 @@
 import { useEffect, useState } from 'react'
-import { confirmStopEnabled, type ServerView } from '../../../../../shared/types'
+import {
+  confirmStopEnabled,
+  SERVER_TYPE_LABELS,
+  type ServerView
+} from '../../../../../shared/types'
 import { useToast } from '../../../components/Toaster'
-import { Card, Switch } from '../../../components/ui'
+import { Button, Card, Switch } from '../../../components/ui'
 import { api, errorMessage } from '../../../lib/api'
 import { withProperty } from '../../../lib/dashboard'
 import { CommitInput, SettingRow, useSavePatch } from './parts'
+import { VersionDialog } from './VersionDialog'
 
 const IDLE_KEY = 'player-idle-timeout'
 const MAX_PLAYERS_KEY = 'max-players'
@@ -29,6 +34,8 @@ export function GeneralSettings({
   const [maxPlayers, setMaxPlayers] = useState<string | null>(null)
   const [idle, setIdle] = useState<string | null>(null)
   const [readFailed, setReadFailed] = useState(false)
+  const [changingVersion, setChangingVersion] = useState(false)
+  const stopped = server.status === 'stopped' || server.status === 'crashed'
   const up = server.status === 'running' || server.status === 'starting'
   const afterRestart = up ? ' Applies after a restart.' : ''
 
@@ -105,6 +112,16 @@ export function GeneralSettings({
           <CommitInput label="Server name" width="w-52" value={server.name} onCommit={rename} />
         </SettingRow>
         <SettingRow
+          title="Minecraft version"
+          helper={`${SERVER_TYPE_LABELS[server.type]} ${server.mcVersion}${
+            server.build ? `, build ${server.build}` : ''
+          }${stopped ? '' : '. Stop the server to change it.'}`}
+        >
+          <Button disabled={!stopped} onClick={() => setChangingVersion(true)}>
+            Change
+          </Button>
+        </SettingRow>
+        <SettingRow
           title="Player limit"
           helper={helper(`How many players can be on at once.${afterRestart}`)}
         >
@@ -141,6 +158,13 @@ export function GeneralSettings({
           />
         </SettingRow>
       </div>
+      {changingVersion && (
+        <VersionDialog
+          server={server}
+          onChanged={onChanged}
+          onClose={() => setChangingVersion(false)}
+        />
+      )}
     </Card>
   )
 }

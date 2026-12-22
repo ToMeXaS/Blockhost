@@ -46,6 +46,11 @@ disable, update one or all, and removal cleans up orphaned dependencies.
 | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
 | ![Plugin search results from Modrinth, Hangar and SpigotMC](docs/images/plugins.png) | ![A project page with gallery, dependencies and versions](docs/images/plugin-detail.png) |
 
+**Move to a newer Minecraft version.** Settings → Minecraft version lists the newer versions and
+shows which of your plugins or mods are ready for each. Blockhost backs the server up, swaps the
+files only once everything has downloaded, and can update the plugins too. Restoring that backup
+takes you back.
+
 **Databases for plugins.** One click creates a MariaDB database for plugins like LuckPerms and
 CoreProtect — no install, no account. Browse tables with sorting and search, edit, add and delete
 rows (saved together after a preview), see each table's structure, and run SQL in a console — all
@@ -67,6 +72,8 @@ grouped, searchable forms that keep their comments and layout, or you can edit t
 
 - RAM, JVM and disk-limit settings
 - Restarts a crashed server automatically (up to 3 times in 10 minutes)
+- Closing the window keeps running servers going in the system tray, and Blockhost can start with
+  Windows
 - Start servers with Blockhost, restart them daily with in-game warnings, kick idle players, and use
   optimized JVM flags
 - Asks before stopping a server while players are online

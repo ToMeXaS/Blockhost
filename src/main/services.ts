@@ -38,6 +38,7 @@ import { ServerInstaller } from './servers/installer'
 import { defaultSpawn, killTree, ProcessManager } from './servers/process'
 import { dbHoldFor, ServerService } from './servers/service'
 import { ServerStore } from './servers/store'
+import { ServerUpgrader } from './servers/upgrader'
 import { createCrashNotifier } from './notify'
 import { SettingsStore } from './settings'
 import { ProcessSampler } from './stats/sampler'
@@ -83,6 +84,7 @@ export interface Services {
   importer: ServerImporter
   processes: ProcessManager
   servers: ServerService
+  upgrader: ServerUpgrader
   crashWatcher: CrashWatcher
   restartScheduler: RestartScheduler
   players: PlayerService
@@ -247,7 +249,18 @@ export async function createServices(opts: {
         )
     }
   })
+  const upgrader = new ServerUpgrader({
+    store,
+    providers,
+    java,
+    probeJava,
+    isActive: (id) => processes.isActive(id),
+    exclusive: (id, fn) => backups.changingVersion(id, fn),
+    content,
+    emit: (event) => send('upgrade:progress', event)
+  })
   await backups.recover()
+  await upgrader.recover()
   const backupScheduler = new BackupScheduler({
     servers: () => store.list(),
     status: (id) => processes.status(id),
@@ -346,6 +359,7 @@ export async function createServices(opts: {
     importer,
     processes,
     servers,
+    upgrader,
     crashWatcher,
     restartScheduler,
     players,

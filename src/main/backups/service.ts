@@ -99,7 +99,7 @@ export class BackupService {
     return this.busy.has(id)
   }
 
-  /** True while any server is being restored; quitting now could leave it half-restored. */
+  /** True while a restore or version change runs; quitting now could leave it half-done. */
   isRestoring(): boolean {
     return this.restores.size > 0
   }
@@ -192,6 +192,17 @@ export class BackupService {
 
   meta(id: string, file: string): Promise<BackupMeta | null> {
     return this.filePath(id, file).then(readMeta)
+  }
+
+  /**
+   * Holds the server for a version change like a restore does: nothing can start, back up or
+   * quit until `fn` is done. `fn` gets a function that makes the safety backup.
+   */
+  changingVersion<T>(
+    id: string,
+    fn: (backup: () => Promise<BackupInfo>) => Promise<T>
+  ): Promise<T> {
+    return this.restoring(id, () => fn(() => this.backup(id, 'pre-update')))
   }
 
   /** Replaces the server folder with the backup. The server must be stopped. */
@@ -530,7 +541,10 @@ export class BackupService {
 
   private async withLock<T>(id: string, fn: () => Promise<T>): Promise<T> {
     if (this.busy.has(id)) {
-      throw new AppError('BUSY', 'A backup or restore is already running for this server')
+      throw new AppError(
+        'BUSY',
+        'A backup, restore or version change is already running for this server'
+      )
     }
     this.busy.add(id)
     try {

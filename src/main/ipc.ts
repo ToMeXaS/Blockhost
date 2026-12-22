@@ -36,6 +36,7 @@ import {
   restoreAsNewSchema,
   serverPatchSchema,
   serverTypeSchema,
+  upgradeSchema,
   versionIdSchema,
   versionSchema
 } from './schemas'
@@ -92,6 +93,7 @@ export function registerIpc(
   const {
     servers,
     crashWatcher,
+    upgrader,
     installer,
     importer,
     providers,
@@ -142,6 +144,10 @@ export function registerIpc(
     return servers.list().find((s) => s.id === rec.id)
   })
   handle('servers:retryInstall', z.tuple([idSchema]), (id) => servers.retryInstall(id))
+  handle('servers:upgradeOptions', z.tuple([idSchema]), (id) => upgrader.options(id))
+  handle('servers:upgrade', z.tuple([idSchema, upgradeSchema]), (id, input) =>
+    upgrader.upgrade(id, input)
+  )
   handle('servers:update', z.tuple([idSchema, serverPatchSchema]), (id, patch) =>
     servers.update(id, patch)
   )
@@ -243,6 +249,7 @@ export function registerIpc(
   handle('upnp:setEnabled', z.tuple([idSchema, z.boolean()]), (id, on) => upnp.setEnabled(id, on))
   handle('upnp:retry', z.tuple([idSchema]), (id) => upnp.retry(id))
 
+  handle('content:fits', z.tuple([idSchema, versionSchema]), (id, v) => content.fits(id, v))
   handle('content:sources', z.tuple([idSchema]), (id) => content.sources(id))
   handle('content:search', z.tuple([idSchema, contentSearchSchema]), (id, req) =>
     content.search(id, req)

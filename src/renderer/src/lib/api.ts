@@ -12,6 +12,7 @@ import type {
   ConfigFileContent,
   ConfigFileId,
   ConfigFileInfo,
+  ContentFit,
   ContentInstallResult,
   ContentOrphan,
   ContentPlanView,
@@ -50,6 +51,9 @@ import type {
   TunnelStatus,
   UpdateResult,
   UpdateStatus,
+  UpgradeInput,
+  UpgradeOptions,
+  UpgradeResult,
   UpnpStatus,
   VersionInfo,
   WorldInfo
@@ -86,6 +90,10 @@ export const api = {
   importServer: (input: ImportServerInput) => call<ServerView>('servers:import', input),
   retryInstall: (id: string) => call<ServerView>('servers:retryInstall', id),
   updateServer: (id: string, patch: ServerPatch) => call<UpdateResult>('servers:update', id, patch),
+  upgradeOptions: (id: string) => call<UpgradeOptions>('servers:upgradeOptions', id),
+  upgradeServer: (id: string, input: UpgradeInput) =>
+    call<UpgradeResult>('servers:upgrade', id, input),
+  contentFits: (id: string, mcVersion: string) => call<ContentFit[]>('content:fits', id, mcVersion),
   removeServer: (id: string, keepFiles: boolean, deleteBackups = false, deleteDatabases = false) =>
     call<void>('servers:remove', id, keepFiles, deleteBackups, deleteDatabases),
   start: (id: string) => call<void>('servers:start', id),

@@ -196,6 +196,12 @@ export const restoreAsNewSchema = z.strictObject({
   port: portSchema
 })
 
+export const upgradeSchema = z.strictObject({
+  mcVersion: versionSchema,
+  updatePlugins: z.boolean(),
+  disable: z.array(contentFileSchema).max(1000)
+})
+
 export const iconDataSchema = z
   .string()
   .max(400_000)

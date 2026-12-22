@@ -246,7 +246,7 @@ export async function extractDatabases(
 const metaSchema = z.object({
   version: z.literal(1),
   createdAt: z.string(),
-  kind: z.enum(['manual', 'auto', 'pre-restore']),
+  kind: z.enum(['manual', 'auto', 'pre-restore', 'pre-update']),
   server: z.object({
     name: nameSchema,
     type: serverTypeSchema,

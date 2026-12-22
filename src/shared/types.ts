@@ -126,6 +126,48 @@ export interface ServerPatch {
   backup?: BackupSettings
 }
 
+/** What a server's version can be changed to. */
+export interface UpgradeOptions {
+  /** Newer Minecraft versions, newest first. */
+  versions: VersionInfo[]
+  /** Set when the version it is on can be refreshed, naming the new build where known. */
+  refresh: { build?: string } | null
+}
+
+/**
+ * How an installed plugin or mod fits another version: works as it is, has an update that
+ * does, only has a beta that does (while betas are off), has nothing for it, or can't be checked.
+ */
+export type ContentFitness = 'ready' | 'update' | 'beta' | 'none' | 'unknown'
+
+export interface ContentFit {
+  fileName: string
+  title: string
+  fit: ContentFitness
+}
+
+export interface UpgradeInput {
+  mcVersion: string
+  updatePlugins: boolean
+  /** File names of plugins to turn off because they have nothing for the new version. */
+  disable: string[]
+}
+
+export type UpgradeStep = 'java' | 'download' | 'backup' | 'files' | 'plugins'
+
+export interface UpgradeProgress {
+  serverId: string
+  step: UpgradeStep
+  message: string
+  percent?: number
+}
+
+export interface UpgradeResult {
+  /** The backup made just before the change. */
+  backupFile: string
+  plugins: ContentUpdateAllResult
+}
+
 export interface UpdateResult {
   server: ServerView
   warning?: string
@@ -524,7 +566,7 @@ export interface StatsSampleEvent {
   samplerAvailable: boolean
 }
 
-export type BackupKind = 'manual' | 'auto' | 'pre-restore'
+export type BackupKind = 'manual' | 'auto' | 'pre-restore' | 'pre-update'
 
 /** Hours between automatic backups that the UI offers. */
 export const BACKUP_INTERVALS = [1, 3, 6, 12, 24] as const

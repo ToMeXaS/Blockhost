@@ -236,9 +236,9 @@ async function explainRestore(): Promise<void> {
       type: 'info',
       buttons: ['OK'],
       title: 'Blockhost',
-      message: 'A backup is being restored.',
+      message: 'A restore or version change is still running.',
       detail:
-        'Quitting now could leave the server or its databases incomplete. Close Blockhost again once the restore has finished.'
+        'Quitting now could leave the server or its databases incomplete. Close Blockhost again once it has finished.'
     }
     await showMessage(options)
   } finally {
@@ -305,7 +305,10 @@ async function requestUpdateInstall(): Promise<void> {
     throw new AppError('NO_UPDATE', 'No update is ready to install')
   const blocker = currentQuitBlocker()
   if (blocker === 'restore')
-    throw new AppError('RESTORE_RUNNING', 'Wait for the restore to finish before updating')
+    throw new AppError(
+      'RESTORE_RUNNING',
+      'Wait for the restore or version change to finish before updating'
+    )
   if (blocker === 'servers') {
     void confirmQuit(() => updates!.install())
   } else {

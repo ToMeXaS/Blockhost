@@ -6,6 +6,7 @@ import { pipeline } from 'node:stream/promises'
 import {
   CONTENT_SOURCE_LABELS,
   SERVER_TYPE_LABELS,
+  type ContentFit,
   type ContentInstallResult,
   type ContentOrphan,
   type ContentPlanView,
@@ -34,6 +35,7 @@ import {
   type Manifest,
   type ManifestEntry
 } from './manifest'
+import { isTestedOn } from './providers/spiget'
 import { pickVersion, planInstall, type Plan } from './resolver'
 import { searchAll } from './search'
 import type { ContentProvider, ProjectInfo, Version } from './types'
@@ -431,6 +433,47 @@ export class ContentService {
       }
       return result
     })
+  }
+
+  /**
+   * How each plugin or mod that is turned on fits `mcVersion`, for a version change. Uses the
+   * same version choice as `updateAll`, so "update" means that will find one.
+   */
+  async fits(serverId: string, mcVersion: string): Promise<ContentFit[]> {
+    if (!contentTarget(this.deps.store.get(serverId).type)) return []
+    // Also identifies jars added by hand.
+    const { items } = await this.listInstalled(serverId)
+    const { rec, target } = this.ctx(serverId)
+    const manifest = await readManifest(rec.dir)
+    const byName = new Map(manifest.entries.map((e) => [e.fileName, e]))
+    const fits = items
+      .filter((i) => !i.disabled)
+      .map((i): ContentFit => ({ fileName: i.fileName, title: i.title, fit: 'unknown' }))
+    await mapLimit(fits, 4, async (item) => {
+      const entry = byName.get(item.fileName)
+      if (!entry) return
+      try {
+        const provider = this.provider(entry.source)
+        const versions = await provider.versions(entry.projectId, target, mcVersion)
+        const allowBeta = manifest.includeBeta || isPrerelease(entry)
+        const best = pickVersion(versions, allowBeta)
+        const current = versions.find((v) => v.id === entry.versionId)
+        const match = best && isUpdateFor(entry, best) ? best : (current ?? null)
+        if (!match) item.fit = 'none'
+        // Spigot lists every version, so only its "tested on" list says anything.
+        else if (entry.source !== 'spigot' || isTestedOn(match.mcVersions, mcVersion)) {
+          if (match === current) item.fit = 'ready'
+          // `latest` never falls back to a beta, so updating would leave this one alone.
+          else if (!allowBeta && provider.latest && match.channel !== 'release')
+            item.fit = current ? 'ready' : 'beta'
+          else item.fit = 'update'
+        }
+      } catch (err) {
+        if (isNotFound(err)) item.fit = 'none'
+        else if (!isSourceDown(err)) throw err
+      }
+    })
+    return fits
   }
 
   orphansOf(serverId: string, fileName: string): Promise<ContentOrphan[]> {

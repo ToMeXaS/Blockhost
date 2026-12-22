@@ -2,7 +2,7 @@ import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { BackupInfo, BackupKind } from '../../shared/types'
 
-const NAME_PATTERN = /^(\d{8})-(\d{6})-(manual|auto|pre-restore)\.zip$/
+const NAME_PATTERN = /^(\d{8})-(\d{6})-(manual|auto|pre-restore|pre-update)\.zip$/
 const SAFE_NAME = /^[^\\/:*?"<>|\x00-\x1f]{1,200}\.zip$/i
 
 /** `20261023-090507-auto.zip`: UTC, second precision, sorts by time. */

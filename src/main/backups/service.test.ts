@@ -700,3 +700,22 @@ describe('BackupService with databases, edge cases', () => {
     expect(changed).toContain(ID)
   })
 })
+
+describe('BackupService.changingVersion', () => {
+  it('holds the server and quitting, and makes a backup that restores the old version', async () => {
+    const { service, store } = await setup()
+    await service.changingVersion(ID, async (backup) => {
+      await Promise.resolve()
+      expect(service.isBusy(ID)).toBe(true)
+      expect(service.isRestoring()).toBe(true)
+      await expect(service.create(ID, 'manual')).rejects.toMatchObject({ code: 'BUSY' })
+      expect((await backup()).kind).toBe('pre-update')
+      await store.update(ID, { mcVersion: '26.4', build: '1' })
+    })
+    expect(service.isBusy(ID)).toBe(false)
+    const { items } = await service.list(ID)
+    expect(items.map((i) => i.kind)).toEqual(['pre-update'])
+    await service.restore(ID, items[0]!.file)
+    expect(store.get(ID)).toMatchObject({ mcVersion: '1.21.4', build: '100' })
+  })
+})
