@@ -16,6 +16,7 @@ const MB = 1024 * 1024
 const p = (at: number, over: Partial<StatsPoint> = {}): StatsPoint => ({
   at,
   cpu: 10,
+  players: 0,
   memBytes: 512 * MB,
   tps: 20,
   ...over

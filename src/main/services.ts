@@ -178,6 +178,7 @@ export async function createServices(opts: {
   const stats = new StatsService({
     store,
     processes,
+    players,
     sampler,
     emit: (event) => send('stats:sample', event)
   })

@@ -5,6 +5,7 @@ import type {
   StatsSampleEvent,
   StatsSnapshot
 } from '../../shared/types'
+import type { PlayerService } from '../players/service'
 import type { ProcessManager } from '../servers/process'
 import type { ServerStore } from '../servers/store'
 import { StatsHistory } from './history'
@@ -17,6 +18,7 @@ export const TPS_INTERVAL_MS = 15000
 export interface StatsServiceDeps {
   store: Pick<ServerStore, 'get'>
   processes: Pick<ProcessManager, 'pid' | 'sendQuietCommand'>
+  players: Pick<PlayerService, 'online'>
   sampler: Pick<ProcessSampler, 'track' | 'untrack' | 'dispose' | 'available'>
   emit: (event: StatsSampleEvent) => void
   cores?: number
@@ -144,7 +146,8 @@ export class StatsService {
       at,
       cpu: fresh ? live.cpu : null,
       memBytes: fresh ? live.memBytes : null,
-      tps: at - live.tpsAt <= 2 * (this.deps.tpsIntervalMs ?? TPS_INTERVAL_MS) ? live.tps : null
+      tps: at - live.tpsAt <= 2 * (this.deps.tpsIntervalMs ?? TPS_INTERVAL_MS) ? live.tps : null,
+      players: this.deps.players.online(serverId).length
     }
     this.history.push(serverId, point)
     this.deps.emit({ serverId, point, samplerAvailable: this.deps.sampler.available })

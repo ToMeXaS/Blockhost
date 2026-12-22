@@ -486,6 +486,8 @@ export interface StatsPoint {
   /** Memory in use by the Java process (working set). */
   memBytes: number | null
   tps: number | null
+  /** Players online at that moment. */
+  players: number
 }
 
 export interface StatsSnapshot {

@@ -56,6 +56,11 @@ export class PlayerService {
     )
   }
 
+  /** Names of the players on a server right now, from what its log has said so far. */
+  online(serverId: string): string[] {
+    return this.tracker.online(serverId)
+  }
+
   async getPlayers(serverId: string): Promise<OnlinePlayers> {
     const { dir } = this.deps.store.get(serverId)
     if (this.deps.processes.status(serverId) === 'running') {

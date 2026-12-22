@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { StatsPoint } from '../../shared/types'
 import { HISTORY_CAPACITY, StatsHistory } from './history'
 
-const point = (at: number): StatsPoint => ({ at, cpu: 1, memBytes: 2, tps: 20 })
+const point = (at: number): StatsPoint => ({ at, cpu: 1, memBytes: 2, tps: 20, players: 0 })
 
 describe('StatsHistory', () => {
   it('holds an hour of 5 s points by default', () => {

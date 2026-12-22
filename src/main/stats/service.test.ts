@@ -16,8 +16,10 @@ function setup(rec: Partial<ServerRecord> = {}) {
   }
   const sampler = { track: vi.fn(), untrack: vi.fn(), dispose: vi.fn(), available: true }
   const events: StatsSampleEvent[] = []
+  const online: string[] = []
   const service = new StatsService({
     store: { get: () => record },
+    players: { online: () => online },
     processes,
     sampler,
     emit: (e) => events.push(e),
@@ -27,7 +29,7 @@ function setup(rec: Partial<ServerRecord> = {}) {
   const setClock = (t: number) => {
     clock = t
   }
-  return { processes, sampler, events, service, setClock }
+  return { processes, sampler, events, service, setClock, online }
 }
 
 beforeEach(() => {
@@ -59,7 +61,7 @@ describe('StatsService', () => {
       {
         serverId: ID,
         samplerAvailable: true,
-        point: { at: 5000, cpu: 50, memBytes: 3 * GB, tps: null }
+        point: { at: 5000, cpu: 50, memBytes: 3 * GB, tps: null, players: 0 }
       }
     ])
   })
@@ -70,7 +72,17 @@ describe('StatsService', () => {
     service.onSample({ pid: 4242, cpuMs: 1000, bytes: GB, at: 4000 })
     setClock(5000)
     vi.advanceTimersByTime(5000)
-    expect(events[0].point).toEqual({ at: 5000, cpu: null, memBytes: GB, tps: null })
+    expect(events[0].point).toEqual({ at: 5000, cpu: null, memBytes: GB, tps: null, players: 0 })
+  })
+
+  it('records how many players are online', () => {
+    const { service, events, online } = setup()
+    service.onStatus({ serverId: ID, status: 'running' })
+    online.push('Steve', 'Alex')
+    vi.advanceTimersByTime(5000)
+    online.pop()
+    vi.advanceTimersByTime(5000)
+    expect(events.map((e) => e.point.players)).toEqual([2, 1])
   })
 
   it('drops CPU and memory when the last sample is stale', () => {
@@ -79,7 +91,13 @@ describe('StatsService', () => {
     service.onSample({ pid: 4242, cpuMs: 1000, bytes: GB, at: 0 })
     setClock(15_000)
     vi.advanceTimersByTime(15_000)
-    expect(events.at(-1)!.point).toEqual({ at: 15_000, cpu: null, memBytes: null, tps: null })
+    expect(events.at(-1)!.point).toEqual({
+      at: 15_000,
+      cpu: null,
+      memBytes: null,
+      tps: null,
+      players: 0
+    })
   })
 
   it('ignores samples for processes it does not know', () => {
@@ -167,7 +185,7 @@ describe('StatsService', () => {
     setClock(5000)
     vi.advanceTimersByTime(5000)
     expect(service.snapshot(ID)).toEqual({
-      points: [{ at: 5000, cpu: null, memBytes: null, tps: null }],
+      points: [{ at: 5000, cpu: null, memBytes: null, tps: null, players: 0 }],
       allocatedMb: 4096,
       cores: 4,
       tpsSupported: true,
