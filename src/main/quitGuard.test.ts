@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { quitBlocker } from './quitGuard'
+import { hidesOnClose, quitBlocker } from './quitGuard'
 
 describe('quitBlocker', () => {
   it('lets an idle app quit', () => {
@@ -17,5 +17,17 @@ describe('quitBlocker', () => {
 
   it('does not get in the way of a quit already under way', () => {
     expect(quitBlocker({ quitting: true, restoring: false, activeServers: 1 })).toBeNull()
+  })
+})
+
+describe('hidesOnClose', () => {
+  it('hides the window while a server is up', () => {
+    expect(hidesOnClose({ quitting: false, keepRunning: true, activeServers: 1 })).toBe(true)
+  })
+
+  it('closes for real when nothing runs, the option is off, or the app is quitting', () => {
+    expect(hidesOnClose({ quitting: false, keepRunning: true, activeServers: 0 })).toBe(false)
+    expect(hidesOnClose({ quitting: false, keepRunning: false, activeServers: 1 })).toBe(false)
+    expect(hidesOnClose({ quitting: true, keepRunning: true, activeServers: 1 })).toBe(false)
   })
 })

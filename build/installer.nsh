@@ -99,6 +99,11 @@ Var pid
 
 ; Runs inside the uninstall section, before the files and shortcuts are removed.
 !macro customUnInstall
+  ; "Start with Windows", which Electron stores under the app's id. Updates keep it.
+  ${ifNot} ${isUpdated}
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "com.blockhost.app"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "com.blockhost.app"
+  ${endif}
   DetailPrint "Removing Blockhost ${VERSION} from $INSTDIR"
   DetailPrint "Removing the Start menu and desktop shortcuts..."
   DetailPrint "Removing Blockhost from Settings > Apps..."

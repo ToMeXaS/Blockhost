@@ -234,6 +234,15 @@ export interface ApiError {
 
 export type Result<T> = { ok: true; data: T } | { ok: false; error: ApiError }
 
+/** App-wide choices shown in the sidebar's options menu. */
+export interface AppPreferences {
+  /** Closing the window while a server is up hides Blockhost to the tray. */
+  keepRunning: boolean
+  openAtLogin: boolean
+  /** False in dev builds, which must not add themselves to Windows startup. */
+  canOpenAtLogin: boolean
+}
+
 export type UpdateState = 'idle' | 'checking' | 'available' | 'downloading' | 'ready' | 'error'
 
 export interface UpdateStatus {

@@ -6,6 +6,10 @@ export interface AppSettings {
   backupsDir?: string
   /** Check for, download and install updates in the background; absent means on. */
   autoUpdate?: boolean
+  /** Closing the window while a server is up hides it to the tray; absent means on. */
+  keepRunning?: boolean
+  /** The "still running" notification has been shown once. */
+  trayHintShown?: boolean
 }
 
 /** settings.json: app-wide preferences. Reads are from memory; writes are serialized. */
@@ -31,6 +35,8 @@ export class SettingsStore {
       const settings: AppSettings = {}
       if (typeof data.backupsDir === 'string') settings.backupsDir = data.backupsDir
       if (typeof data.autoUpdate === 'boolean') settings.autoUpdate = data.autoUpdate
+      if (typeof data.keepRunning === 'boolean') settings.keepRunning = data.keepRunning
+      if (data.trayHintShown === true) settings.trayHintShown = true
       this.settings = settings
     } catch {
       await rename(this.file, `${this.file}.corrupt-${Date.now()}`)
@@ -53,6 +59,16 @@ export class SettingsStore {
 
   setAutoUpdate(on: boolean): Promise<void> {
     this.settings = { ...this.settings, autoUpdate: on }
+    return this.save()
+  }
+
+  setKeepRunning(on: boolean): Promise<void> {
+    this.settings = { ...this.settings, keepRunning: on }
+    return this.save()
+  }
+
+  setTrayHintShown(): Promise<void> {
+    this.settings = { ...this.settings, trayHintShown: true }
     return this.save()
   }
 

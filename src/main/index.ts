@@ -2,29 +2,38 @@ import {
   app,
   BrowserWindow,
   dialog,
+  Menu,
+  nativeImage,
   Notification,
   powerMonitor,
   protocol,
   safeStorage,
   session,
   shell,
+  Tray,
   type MessageBoxOptions
 } from 'electron'
 import { autoUpdater } from 'electron-updater'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
+import iconPath from '../../resources/icon.png?asset'
 import type { EventChannel, EventPayloads } from '../shared/api'
+import { confirmStopEnabled } from '../shared/types'
 import { APP_ORIGIN, APP_SCHEME, isAppFrame, sameOrigin, serveApp } from './appProtocol'
 import { AppError } from './errors'
 import { registerIpc } from './ipc'
-import { quitBlocker, type QuitBlocker } from './quitGuard'
+import { hidesOnClose, quitBlocker, type QuitBlocker } from './quitGuard'
 import { AUTO_START_DELAY_MS, startOnLaunch } from './servers/autoStart'
 import { createServices, type Services } from './services'
+import { trayMenu, trayTooltip } from './tray'
 import { UpdateService } from './updater'
 
 const QUIT_STOP_TIMEOUT_MS = 60_000
 const UPNP_CLOSE_TIMEOUT_MS = 3_000
 const DB_SHUTDOWN_TIMEOUT_MS = 12_000
+/** Passed by the Windows sign-in entry: start in the tray, without a window. */
+const HIDDEN_ARG = '--hidden'
+const LOGIN_ITEM = { args: [HIDDEN_ARG] }
 
 const devUrl = is.dev ? process.env['ELECTRON_RENDERER_URL'] : undefined
 const appOrigin = devUrl ? new URL(devUrl).origin : APP_ORIGIN
@@ -35,6 +44,7 @@ protocol.registerSchemesAsPrivileged([
 
 let mainWindow: BrowserWindow | null = null
 let services: Services | null = null
+let tray: Tray | null = null
 let updates: UpdateService | null = null
 let quitting = false
 let confirming = false
@@ -42,10 +52,15 @@ let dbStopped: Promise<void> | null = null
 
 function send<C extends EventChannel>(channel: C, payload: EventPayloads[C]): void {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload)
+  if (channel === 'server:status') refreshTray()
 }
 
 function showWindow(): void {
-  if (!mainWindow || mainWindow.isDestroyed()) return
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    // Only once the app is set up; before that, start-up opens the window itself.
+    if (tray) createWindow(false)
+    return
+  }
   if (mainWindow.isMinimized()) mainWindow.restore()
   mainWindow.show()
   mainWindow.focus()
@@ -65,6 +80,101 @@ function showDesktopNotification(title: string, body: string, onClick: () => voi
   })
   note.on('close', release)
   note.show()
+}
+
+/** A dialog needs a visible parent; one attached to a hidden window would never be seen. */
+function showMessage(options: MessageBoxOptions): Promise<{ response: number }> {
+  return mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()
+    ? dialog.showMessageBox(mainWindow, options)
+    : dialog.showMessageBox(options)
+}
+
+function openServer(serverId: string): void {
+  showWindow()
+  send('app:openServer', { serverId })
+}
+
+function refreshTray(): void {
+  if (services) tray?.setToolTip(trayTooltip(services.servers.list()))
+}
+
+/** Stops a server from the tray, asking first when players are online, like the page does. */
+async function stopFromTray(id: string): Promise<void> {
+  if (!services) return
+  const { servers, players } = services
+  try {
+    const server = servers.list().find((s) => s.id === id)
+    if (!server) return
+    const online = await players.getPlayers(id).then((p) => p.online.length)
+    if (online > 0 && confirmStopEnabled(server)) {
+      const { response } = await showMessage({
+        type: 'question',
+        buttons: ['Stop server', 'Cancel'],
+        defaultId: 0,
+        cancelId: 1,
+        title: 'Blockhost',
+        message: `Stop ${server.name}?`,
+        detail: `${online} ${online === 1 ? 'player' : 'players'} online will be disconnected.`
+      })
+      if (response !== 0) return
+    }
+    servers.stop(id)
+  } catch (err) {
+    dialog.showErrorBox('Blockhost', err instanceof Error ? err.message : String(err))
+  }
+}
+
+function createTray(): void {
+  const source = nativeImage.createFromPath(iconPath)
+  const icon = nativeImage.createEmpty()
+  // One sharp size per Windows display scale.
+  for (const scaleFactor of [1, 1.25, 1.5, 2, 3]) {
+    const size = Math.round(16 * scaleFactor)
+    icon.addRepresentation({
+      scaleFactor,
+      buffer: source.resize({ width: size, height: size, quality: 'best' }).toPNG()
+    })
+  }
+  tray = new Tray(icon)
+  tray.on('click', showWindow)
+  // Built when opened, so names and states are always current.
+  tray.on('right-click', () => {
+    tray?.popUpContextMenu(
+      Menu.buildFromTemplate(
+        trayMenu(services?.servers.list() ?? [], {
+          open: showWindow,
+          openServer,
+          stopServer: (id) => void stopFromTray(id),
+          quit: () => app.quit()
+        })
+      )
+    )
+  })
+  refreshTray()
+}
+
+/** Closing the window: hide to the tray while servers are up, otherwise quit as asked. */
+function onWindowClose(event: { preventDefault(): void }): void {
+  const settings = services?.settings.get()
+  const hide =
+    tray !== null &&
+    hidesOnClose({
+      quitting,
+      keepRunning: settings?.keepRunning ?? true,
+      activeServers: services?.processes.activeIds().length ?? 0
+    })
+  if (!hide) return holdQuit(event)
+  event.preventDefault()
+  mainWindow?.hide()
+  if (settings?.trayHintShown) return
+  showDesktopNotification(
+    'Blockhost is still running',
+    'Your servers stay up. Use the tray icon to open Blockhost or quit.',
+    showWindow
+  )
+  services?.settings
+    .setTrayHintShown()
+    .catch((err) => console.warn('Blockhost: could not save settings', err))
 }
 
 /** Closes router ports opened with UPnP, giving up after a few seconds. */
@@ -130,7 +240,7 @@ async function explainRestore(): Promise<void> {
       detail:
         'Quitting now could leave the server or its databases incomplete. Close Blockhost again once the restore has finished.'
     }
-    await (mainWindow ? dialog.showMessageBox(mainWindow, options) : dialog.showMessageBox(options))
+    await showMessage(options)
   } finally {
     confirming = false
   }
@@ -161,9 +271,7 @@ async function confirmQuit(finish: () => void = quitNow): Promise<void> {
         ? 'Blockhost will send "stop" to each server so the worlds are saved, then restart to install the update.'
         : 'Blockhost will send "stop" to each server so the worlds are saved, then quit.'
     }
-    const { response } = mainWindow
-      ? await dialog.showMessageBox(mainWindow, options)
-      : await dialog.showMessageBox(options)
+    const { response } = await showMessage(options)
     if (response !== 0) return
     quitting = true
     services.crashWatcher.dispose()
@@ -215,7 +323,7 @@ async function requestUpdateInstall(): Promise<void> {
   }
 }
 
-function createWindow(): void {
+function createWindow(hidden: boolean): void {
   const win = new BrowserWindow({
     width: 1100,
     height: 760,
@@ -235,8 +343,10 @@ function createWindow(): void {
   })
   mainWindow = win
 
-  win.on('ready-to-show', () => win.show())
-  win.on('close', holdQuit)
+  win.on('ready-to-show', () => {
+    if (!hidden) win.show()
+  })
+  win.on('close', onWindowClose)
   win.on('closed', () => {
     mainWindow = null
   })
@@ -297,12 +407,7 @@ app.on('will-quit', (event) => {
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
-  app.on('second-instance', () => {
-    if (mainWindow) {
-      if (mainWindow.isMinimized()) mainWindow.restore()
-      mainWindow.focus()
-    }
-  })
+  app.on('second-instance', showWindow)
 
   app.whenReady().then(async () => {
     electronApp.setAppUserModelId('com.blockhost.app')
@@ -326,10 +431,7 @@ if (!app.requestSingleInstanceLock()) {
           show: showDesktopNotification,
           isWindowFocused: () =>
             !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused(),
-          focusServer: (serverId) => {
-            showWindow()
-            send('app:openServer', { serverId })
-          }
+          focusServer: openServer
         }
       })
     } catch (err) {
@@ -360,9 +462,23 @@ if (!app.requestSingleInstanceLock()) {
           updates!.setAuto(on)
         }
       },
+      {
+        get: () => ({
+          keepRunning: services!.settings.get().keepRunning ?? true,
+          openAtLogin: app.isPackaged && app.getLoginItemSettings(LOGIN_ITEM).openAtLogin,
+          canOpenAtLogin: app.isPackaged
+        }),
+        setKeepRunning: (on) => services!.settings.setKeepRunning(on),
+        setOpenAtLogin: (on) => {
+          if (!app.isPackaged)
+            throw new AppError('NOT_INSTALLED', 'Only the installed app can start with Windows')
+          app.setLoginItemSettings({ ...LOGIN_ITEM, openAtLogin: on })
+        }
+      },
       appOrigin
     )
-    createWindow()
+    createTray()
+    createWindow(process.argv.includes(HIDDEN_ARG))
     updates.start()
     services.backupScheduler.start()
     services.restartScheduler.start()

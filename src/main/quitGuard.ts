@@ -11,3 +11,12 @@ export function quitBlocker(state: {
   if (state.restoring) return 'restore'
   return state.activeServers > 0 ? 'servers' : null
 }
+
+/** Whether closing the window only hides it, leaving the servers up and Blockhost in the tray. */
+export function hidesOnClose(state: {
+  quitting: boolean
+  keepRunning: boolean
+  activeServers: number
+}): boolean {
+  return !state.quitting && state.keepRunning && state.activeServers > 0
+}

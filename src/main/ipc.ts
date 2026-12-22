@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises'
 import { totalmem } from 'node:os'
 import { z } from 'zod'
 import type { InvokeChannel } from '../shared/api'
-import type { Result, UpdateStatus } from '../shared/types'
+import type { AppPreferences, Result, UpdateStatus } from '../shared/types'
 import { diskUsage } from './disk/usage'
 import { AppError, toApiError } from './errors'
 import { lanIps, publicIp } from './net/ip'
@@ -74,10 +74,18 @@ export interface UpdateControls {
   setAuto(on: boolean): Promise<void>
 }
 
+/** App-wide preferences the renderer may read and change. */
+export interface PreferenceControls {
+  get(): AppPreferences
+  setKeepRunning(on: boolean): Promise<void>
+  setOpenAtLogin(on: boolean): void
+}
+
 export function registerIpc(
   services: Services,
   getWindow: () => BrowserWindow | null,
   updates: UpdateControls,
+  preferences: PreferenceControls,
   origin: string
 ): void {
   appOrigin = origin
@@ -344,6 +352,16 @@ export function registerIpc(
     return path
   })
   handle('system:openExternal', z.tuple([httpsUrlSchema]), (url) => shell.openExternal(url))
+
+  handle('app:getPreferences', z.tuple([]), () => preferences.get())
+  handle('app:setKeepRunning', z.tuple([z.boolean()]), async (on) => {
+    await preferences.setKeepRunning(on)
+    return preferences.get()
+  })
+  handle('app:setOpenAtLogin', z.tuple([z.boolean()]), (on) => {
+    preferences.setOpenAtLogin(on)
+    return preferences.get()
+  })
 
   handle('update:getStatus', z.tuple([]), () => updates.status())
   handle('update:install', z.tuple([]), () => updates.requestInstall())

@@ -2,6 +2,7 @@ import type { DbChange } from '../../../shared/dbChanges'
 import type { Bridge, EventChannel, EventPayloads, InvokeChannel } from '../../../shared/api'
 import type {
   ApiError,
+  AppPreferences,
   AutoRestartEvent,
   BackupInfo,
   BackupList,
@@ -190,6 +191,9 @@ export const api = {
   pickJava: () => call<string | null>('system:pickJava'),
   openExternal: (url: string) => call<void>('system:openExternal', url),
 
+  getPreferences: () => call<AppPreferences>('app:getPreferences'),
+  setKeepRunning: (on: boolean) => call<AppPreferences>('app:setKeepRunning', on),
+  setOpenAtLogin: (on: boolean) => call<AppPreferences>('app:setOpenAtLogin', on),
   getUpdateStatus: () => call<UpdateStatus>('update:getStatus'),
   installUpdate: () => call<void>('update:install'),
   checkForUpdates: () => call<UpdateStatus>('update:check'),

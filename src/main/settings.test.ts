@@ -62,6 +62,17 @@ describe('SettingsStore', () => {
     expect(again.get()).toEqual({ autoUpdate: false })
   })
 
+  it('saves and reloads the tray settings', async () => {
+    const file = join(tmp, 'settings.json')
+    const store = new SettingsStore(file)
+    await store.load()
+    await store.setKeepRunning(false)
+    await store.setTrayHintShown()
+    const again = new SettingsStore(file)
+    await again.load()
+    expect(again.get()).toEqual({ keepRunning: false, trayHintShown: true })
+  })
+
   it('ignores an autoUpdate that is not a boolean', async () => {
     const file = join(tmp, 'settings.json')
     await writeFile(file, JSON.stringify({ version: 1, autoUpdate: 'no' }))

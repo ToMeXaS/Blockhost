@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import type { UpdateStatus } from '../../../shared/types'
+import type { AppPreferences, UpdateStatus } from '../../../shared/types'
 import { api, errorMessage } from '../lib/api'
 import { CheckIcon, MoreIcon, RestartIcon } from './icons'
 import { useToast } from './Toaster'
@@ -61,6 +61,18 @@ export function UpdateCard({ aside }: { aside?: ReactNode }) {
   const [errorDismissed, setErrorDismissed] = useState(false)
   const [upToDate, setUpToDate] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [preferences, setPreferences] = useState<AppPreferences | null>(null)
+
+  useEffect(() => {
+    let mounted = true
+    api.getPreferences().then(
+      (p) => mounted && setPreferences(p),
+      () => {}
+    )
+    return () => {
+      mounted = false
+    }
+  }, [])
 
   useEffect(() => {
     if (!upToDate) return
@@ -90,6 +102,13 @@ export function UpdateCard({ aside }: { aside?: ReactNode }) {
     api.downloadUpdate().catch((err: unknown) => setActionError(firstLine(errorMessage(err))))
   }
 
+  const savePreference = (saving: Promise<AppPreferences>) => {
+    setActionError(null)
+    saving
+      .then(setPreferences)
+      .catch((err: unknown) => setActionError(firstLine(errorMessage(err))))
+  }
+
   const menu: MenuEntry[] = [
     {
       label: 'Check for updates',
@@ -106,6 +125,31 @@ export function UpdateCard({ aside }: { aside?: ReactNode }) {
       onSelect: toggleAuto
     }
   ]
+  if (preferences) {
+    const { keepRunning, openAtLogin, canOpenAtLogin } = preferences
+    menu.push(
+      'divider',
+      {
+        label: 'Keep servers running when closed',
+        icon: keepRunning ? <CheckIcon /> : <span />,
+        hint: keepRunning ? 'On, Blockhost stays in the tray' : 'Off, asks to stop them',
+        selected: keepRunning,
+        onSelect: () => savePreference(api.setKeepRunning(!keepRunning))
+      },
+      {
+        label: 'Start with Windows',
+        icon: openAtLogin ? <CheckIcon /> : <span />,
+        hint: !canOpenAtLogin
+          ? 'Only in the installed app'
+          : openAtLogin
+            ? 'On, starts in the tray'
+            : 'Off',
+        selected: openAtLogin,
+        disabled: !canOpenAtLogin,
+        onSelect: () => savePreference(api.setOpenAtLogin(!openAtLogin))
+      }
+    )
+  }
 
   const showError = state === 'error' && !errorDismissed
   const incoming = state === 'available' || state === 'downloading' || state === 'ready'
@@ -187,7 +231,7 @@ export function UpdateCard({ aside }: { aside?: ReactNode }) {
         <span className="min-w-0 flex-1 truncate">{aside}</span>
         <span title={`Blockhost ${status.currentVersion}`}>{status.currentVersion}</span>
         <Menu
-          label="Update options"
+          label="Blockhost options"
           align="right"
           items={menu}
           buttonClassName="-mr-1.5 inline-flex h-6 w-6 items-center justify-center rounded-sm transition-colors hover:bg-panel hover:text-text"
