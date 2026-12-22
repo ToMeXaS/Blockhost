@@ -4,7 +4,7 @@ import { inputClass } from '../../../components/ui'
 export interface RailItem {
   id: string
   label: string
-  count: number
+  count?: number
 }
 
 export function scrollToSection(id: string): void {
@@ -40,44 +40,66 @@ export function useScrollSpy(ids: string[]): string | undefined {
 }
 
 export function ConfigRail({
-  query,
+  query = '',
   onQuery,
   placeholder,
   items,
   active,
   onSelect
 }: {
-  query: string
-  onQuery: (query: string) => void
-  placeholder: string
+  query?: string
+  /** Shows a search field above the list. */
+  onQuery?: (query: string) => void
+  placeholder?: string
   items: RailItem[]
   active: string | undefined
   onSelect: (id: string) => void
 }) {
+  // The last sections can't scroll to the top, so a clicked one stays marked until the next scroll.
+  const [picked, setPicked] = useState<string | null>(null)
+  useEffect(() => {
+    if (picked === null) return
+    const clear = () => setPicked(null)
+    window.addEventListener('wheel', clear, { passive: true })
+    window.addEventListener('keydown', clear)
+    return () => {
+      window.removeEventListener('wheel', clear)
+      window.removeEventListener('keydown', clear)
+    }
+  }, [picked])
+  const current = picked ?? active
+
   return (
-    <nav className="sticky top-4 space-y-3 self-start" aria-label="Sections">
-      <input
-        type="search"
-        className={inputClass}
-        placeholder={placeholder}
-        value={query}
-        onChange={(e) => onQuery(e.target.value)}
-      />
+    <nav className="sticky top-2 space-y-3 self-start" aria-label="Sections">
+      {onQuery && (
+        <input
+          type="search"
+          className={inputClass}
+          placeholder={placeholder}
+          value={query}
+          onChange={(e) => onQuery(e.target.value)}
+        />
+      )}
       <ul className="space-y-0.5">
         {items.map((item) => (
           <li key={item.id}>
             <button
               type="button"
-              onClick={() => onSelect(item.id)}
-              aria-current={item.id === active ? 'true' : undefined}
+              onClick={() => {
+                setPicked(item.id)
+                onSelect(item.id)
+              }}
+              aria-current={item.id === current ? 'true' : undefined}
               className={`flex w-full items-center justify-between gap-2 rounded-btn px-2.5 py-1.5 text-left text-[13px] transition-colors ${
-                item.id === active
+                item.id === current
                   ? 'bg-nav-active text-text'
                   : 'text-muted hover:bg-panel-2/60 hover:text-text'
               }`}
             >
               <span className="truncate">{item.label}</span>
-              <span className="shrink-0 text-xs text-faint">{item.count}</span>
+              {item.count !== undefined && (
+                <span className="shrink-0 text-xs text-faint">{item.count}</span>
+              )}
             </button>
           </li>
         ))}

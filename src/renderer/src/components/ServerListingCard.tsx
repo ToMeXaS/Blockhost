@@ -339,14 +339,14 @@ export function ServerListingCard({ server, online, maxPlayers, onChanged }: Pro
                       caret.current = null
                     }}
                   >
-                    Reset
+                    Discard
                   </Button>
                   <Button
                     variant="primary"
                     disabled={!dirty || motdBusy}
                     onClick={() => void saveMotd()}
                   >
-                    {motdBusy ? 'Saving…' : 'Save'}
+                    {motdBusy ? 'Saving…' : 'Save changes'}
                   </Button>
                 </div>
               </div>

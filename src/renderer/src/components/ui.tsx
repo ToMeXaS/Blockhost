@@ -128,6 +128,37 @@ export function Card({
   )
 }
 
+/** The title row a page starts with; its main action sits on the right. */
+export function PageTitle({
+  title,
+  description,
+  actions
+}: {
+  title: string
+  description: ReactNode
+  actions?: ReactNode
+}) {
+  return (
+    <div className="flex min-h-11 items-center justify-between gap-4">
+      <div className="min-w-0">
+        <h2 className="text-lg font-semibold leading-6 text-text">{title}</h2>
+        <p className="mt-0.5 text-[13px] text-muted">{description}</p>
+      </div>
+      {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+    </div>
+  )
+}
+
+/** What a list says when it has nothing in it, and what to do about it. */
+export function EmptyState({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center gap-4 py-6 text-center">
+      <p className="max-w-[46ch] text-balance text-sm text-muted">{children}</p>
+      {action}
+    </div>
+  )
+}
+
 const PILL_TONES: Record<ServerStatus, string> = {
   running: 'border-ok-border bg-ok-bg text-ok-text',
   starting: 'border-warn-border bg-warn-bg text-warn',
