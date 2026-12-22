@@ -18,7 +18,7 @@ import { clampIndex, edgeIndex, moveIndex, typeAheadIndex } from '../lib/listbox
 import { DROPDOWN_MAX_HEIGHT, placeDropdown } from '../lib/placement'
 import { CheckIcon, ChevronDownIcon } from './icons'
 
-/** Padding and max width shared by every page. */
+/** Width and side padding shared by the server header and every page. */
 export const pageClass = 'mx-auto w-full max-w-[1200px] px-8 py-7'
 
 type Variant = 'primary' | 'secondary' | 'danger' | 'ghost'

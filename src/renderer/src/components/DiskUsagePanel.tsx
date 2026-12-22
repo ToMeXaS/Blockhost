@@ -1,12 +1,9 @@
-import { useEffect, useState } from 'react'
 import type { ServerView } from '../../../shared/types'
-import { useBackups } from '../hooks/useBackups'
+import { useBackupHint } from '../hooks/useBackupHint'
 import { useDiskUsage } from '../hooks/useDiskUsage'
-import { backupHint, fillLevel, formatBytes } from '../lib/format'
+import { fillLevel, formatBytes } from '../lib/format'
 
 const BAR_COLOR = { ok: 'bg-accent', warn: 'bg-warn', over: 'bg-danger' } as const
-/** Keeps the "Next backup in…" countdown current. */
-const HINT_REFRESH_MS = 30_000
 
 function Bar({ label, ratio }: { label: string; ratio: number }) {
   return (
@@ -26,32 +23,14 @@ function Bar({ label, ratio }: { label: string; ratio: number }) {
   )
 }
 
-function BackupLine({ server }: { server: ServerView }) {
-  const { list } = useBackups(server.id)
-  const [now, setNow] = useState(() => Date.now())
-
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), HINT_REFRESH_MS)
-    return () => clearInterval(timer)
-  }, [])
-
-  if (!list) return null
-  const hint = backupHint(
-    list,
-    server.backup?.intervalHours ?? null,
-    server.status === 'running',
-    now
-  )
-  return <div className={hint.warn ? 'text-warn' : 'text-muted'}>{hint.text}</div>
-}
-
 export function DiskUsagePanel({ server }: { server: ServerView }) {
   const usage = useDiskUsage(server.id)
+  const backup = useBackupHint(server)
   if (!usage || usage.totalBytes <= 0) return null
   const limitBytes = server.diskLimitMb === undefined ? null : server.diskLimitMb * 1024 ** 2
   const limitRatio = limitBytes === null ? 0 : usage.serverBytes / limitBytes
   return (
-    <div className="space-y-2.5 rounded-card bg-panel px-4 py-3.5 text-[12px]">
+    <div className="space-y-2 rounded-card bg-panel px-4 py-3 text-[12px]">
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-muted">Disk</span>
         <span className="font-mono text-text">
@@ -75,7 +54,7 @@ export function DiskUsagePanel({ server }: { server: ServerView }) {
           <span className="whitespace-nowrap">· Backups {formatBytes(usage.backupsBytes)}</span>
         )}
       </div>
-      <BackupLine server={server} />
+      {backup?.warn && <div className="text-warn">{backup.text}</div>}
     </div>
   )
 }

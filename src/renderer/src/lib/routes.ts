@@ -45,18 +45,6 @@ export function sectionsFor(type: ServerType): SectionInfo[] {
   })
 }
 
-const TAB_SECTIONS = new Set<Section>(['overview', 'console', 'content', 'properties'])
-
-/** The server's primary views, shown in the tab bar under its title. */
-export function tabSectionsFor(type: ServerType): SectionInfo[] {
-  return sectionsFor(type).filter((s) => TAB_SECTIONS.has(s.id))
-}
-
-/** The server's admin areas, listed in the sidebar's Server group. */
-export function sidebarSectionsFor(type: ServerType): SectionInfo[] {
-  return sectionsFor(type).filter((s) => !TAB_SECTIONS.has(s.id))
-}
-
 /** The remembered section if this server type has it, otherwise Dashboard. */
 export function resolveSection(type: ServerType, remembered?: Section): Section {
   if (!remembered) return 'overview'

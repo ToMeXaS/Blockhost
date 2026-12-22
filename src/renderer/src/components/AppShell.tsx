@@ -1,13 +1,28 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import type { ServerView } from '../../../shared/types'
 import { serverDot, serverStatusText } from '../lib/format'
-import { sidebarSectionsFor, type Section } from '../lib/routes'
+import { sectionsFor, type Section } from '../lib/routes'
 import { DiskUsagePanel } from './DiskUsagePanel'
-import { BackupsIcon, ConnectIcon, DatabaseIcon, Logo, PlusIcon, SettingsIcon } from './icons'
+import {
+  BackupsIcon,
+  ConnectIcon,
+  ConsoleIcon,
+  CubeIcon,
+  DashboardIcon,
+  DatabaseIcon,
+  Logo,
+  PlusIcon,
+  PropertiesIcon,
+  SettingsIcon
+} from './icons'
 import { ServerIcon } from './ServerIcon'
 import { UpdateCard, UpdateReadyButton } from './UpdateCard'
 
-const SECTION_ICONS: Partial<Record<Section, ReactNode>> = {
+const SECTION_ICONS: Record<Section, ReactNode> = {
+  overview: <DashboardIcon />,
+  console: <ConsoleIcon />,
+  content: <CubeIcon />,
+  properties: <PropertiesIcon />,
   backups: <BackupsIcon />,
   databases: <DatabaseIcon />,
   connect: <ConnectIcon />,
@@ -19,6 +34,8 @@ interface Props {
   servers: ServerView[]
   current?: ServerView
   section?: Section
+  /** Plugin or mod updates available for the open server. */
+  contentUpdates: number
   offline: boolean
   onSection: (section: Section) => void
   onOpenServer: (id: string) => void
@@ -31,25 +48,40 @@ function NavItem({
   icon,
   label,
   active,
+  updates = 0,
   onClick
 }: {
   icon: ReactNode
   label: string
   active: boolean
+  updates?: number
   onClick: () => void
 }) {
   return (
     <button
       type="button"
       title={label}
+      aria-label={
+        updates > 0 ? `${label}, ${updates} ${updates === 1 ? 'update' : 'updates'}` : label
+      }
       aria-current={active ? 'page' : undefined}
       onClick={onClick}
-      className={`flex min-h-10 w-full items-center gap-3 rounded-btn px-3 text-sm font-medium transition-colors ${
+      className={`flex min-h-9 w-full items-center gap-3 rounded-btn px-3 text-sm font-medium transition-colors ${
         active ? 'bg-nav-active text-accent' : 'text-nav hover:bg-panel hover:text-text'
       }`}
     >
-      <span className="h-[18px] w-[18px] shrink-0 [&>svg]:h-full [&>svg]:w-full">{icon}</span>
+      <span className="relative h-[18px] w-[18px] shrink-0 [&>svg]:h-full [&>svg]:w-full">
+        {icon}
+        {updates > 0 && (
+          <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-accent ring-2 ring-sidebar min-[1000px]:hidden" />
+        )}
+      </span>
       <span className="hidden flex-1 truncate text-left min-[1000px]:inline">{label}</span>
+      {updates > 0 && (
+        <span className="hidden rounded-sm bg-accent px-1.5 font-mono text-[11px] text-accent-ink min-[1000px]:inline">
+          {updates}
+        </span>
+      )}
     </button>
   )
 }
@@ -77,7 +109,7 @@ function ServerNavItem({
       aria-label={label}
       aria-current={active ? 'true' : undefined}
       onClick={onClick}
-      className={`flex min-h-10 w-full items-center gap-3 rounded-btn px-3 text-sm font-medium transition-colors ${
+      className={`flex min-h-9 w-full items-center gap-3 rounded-btn px-3 text-sm font-medium transition-colors ${
         active ? 'bg-nav-active text-accent' : 'text-nav hover:bg-panel hover:text-text'
       }`}
     >
@@ -95,7 +127,7 @@ function ServerNavItem({
 
 function NavGroup({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="space-y-1">
+    <div className="space-y-0.5">
       <p className="hidden truncate px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-faint min-[1000px]:block">
         {title}
       </p>
@@ -109,6 +141,7 @@ export function AppShell({
   servers,
   current,
   section,
+  contentUpdates,
   offline,
   onSection,
   onOpenServer,
@@ -122,7 +155,7 @@ export function AppShell({
         <button
           type="button"
           onClick={onHome}
-          className="flex h-[72px] shrink-0 items-center gap-3 px-3 min-[1000px]:px-5"
+          className="flex h-16 shrink-0 items-center gap-3 px-3 min-[1000px]:px-5"
           title="Blockhost"
         >
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-btn bg-panel">
@@ -136,10 +169,10 @@ export function AppShell({
 
         <nav
           aria-label="Navigation"
-          className="mt-2 flex flex-1 flex-col gap-6 overflow-y-auto px-3"
+          className="mt-1 flex flex-1 flex-col gap-4 overflow-y-auto px-3"
         >
           <NavGroup title="Servers">
-            <div className="max-h-[45vh] space-y-1 overflow-y-auto">
+            <div className="max-h-[35vh] space-y-0.5 overflow-y-auto">
               {servers.map((s) => (
                 <ServerNavItem
                   key={s.id}
@@ -158,12 +191,13 @@ export function AppShell({
           </NavGroup>
           {current && section && (
             <NavGroup title={current.name}>
-              {sidebarSectionsFor(current.type).map((s) => (
+              {sectionsFor(current.type).map((s) => (
                 <NavItem
                   key={s.id}
                   icon={SECTION_ICONS[s.id]}
                   label={s.label}
                   active={section === s.id}
+                  updates={s.id === 'content' ? contentUpdates : 0}
                   onClick={() => onSection(s.id)}
                 />
               ))}
@@ -171,7 +205,7 @@ export function AppShell({
           )}
         </nav>
 
-        <div className="hidden space-y-3 p-3 min-[1000px]:block">
+        <div className="hidden space-y-2 p-3 min-[1000px]:block">
           {current && <DiskUsagePanel server={current} />}
           <UpdateCard />
         </div>

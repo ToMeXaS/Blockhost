@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { resolveSection, sectionsFor, sidebarSectionsFor, tabSectionsFor } from './routes'
+import { resolveSection, sectionsFor } from './routes'
 
 describe('sectionsFor', () => {
   it('hides the content section for Vanilla', () => {
@@ -45,31 +45,5 @@ describe('resolveSection', () => {
 
   it('falls back to overview when the server has no such section', () => {
     expect(resolveSection('vanilla', 'content')).toBe('overview')
-  })
-})
-
-describe('section placement', () => {
-  it('puts the primary views in the tab bar, in sidebar order', () => {
-    expect(tabSectionsFor('paper').map((s) => s.label)).toEqual([
-      'Dashboard',
-      'Console',
-      'Plugins',
-      'Config'
-    ])
-    expect(tabSectionsFor('paper').at(-1)).toEqual({ id: 'properties', label: 'Config' })
-    expect(tabSectionsFor('vanilla').map((s) => s.id)).toEqual([
-      'overview',
-      'console',
-      'properties'
-    ])
-  })
-
-  it('puts the rest in the sidebar', () => {
-    expect(sidebarSectionsFor('fabric').map((s) => s.label)).toEqual([
-      'Backups',
-      'Databases',
-      'Connect',
-      'Settings'
-    ])
   })
 })

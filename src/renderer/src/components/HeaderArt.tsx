@@ -15,7 +15,7 @@ export function HeaderArt() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute inset-x-0 top-0 h-[240px] overflow-hidden"
+      className="pointer-events-none absolute inset-x-0 top-0 h-[150px] overflow-hidden"
       style={{
         maskImage: 'linear-gradient(to bottom, black 35%, transparent)',
         WebkitMaskImage: 'linear-gradient(to bottom, black 35%, transparent)'
@@ -24,7 +24,7 @@ export function HeaderArt() {
       <svg
         viewBox="0 0 1200 240"
         preserveAspectRatio="xMidYMax slice"
-        className="h-full w-full opacity-[0.22] blur-[1.5px]"
+        className="h-full w-full opacity-[0.16] blur-[1.5px]"
         shapeRendering="crispEdges"
       >
         <defs>
@@ -34,7 +34,6 @@ export function HeaderArt() {
           </linearGradient>
         </defs>
         <rect width="1200" height="240" fill="url(#ha-sky)" />
-        <rect x="760" y="40" width="48" height="48" fill="#f2d16b" />
         {hills.map((h) => (
           <g key={h.x}>
             <rect x={h.x} y={240 - h.h} width={h.w} height={h.h} fill="#3c6b3a" />

@@ -1,36 +1,18 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { SERVER_TYPE_LABELS, type ServerView } from '../../../shared/types'
+import { useCallback, useEffect, useState } from 'react'
+import type { ServerView } from '../../../shared/types'
 import { useStopConfirm } from '../components/ConfirmDialog'
 import { ConsolePanel } from '../components/ConsolePanel'
 import { HeaderArt } from '../components/HeaderArt'
-import {
-  ChipIcon,
-  ClockIcon,
-  CubeIcon,
-  MoreIcon,
-  PlayersIcon,
-  PowerIcon,
-  RestartIcon,
-  TagIcon
-} from '../components/icons'
 import { InstallPanel } from '../components/InstallPanel'
-import { ServerIcon } from '../components/ServerIcon'
-import { TabBar } from '../components/TabBar'
+import { ServerHeader } from '../components/ServerHeader'
 import { useToast } from '../components/Toaster'
-import { Badge, Button, ErrorText, Menu, Notice, pageClass, StatusPill } from '../components/ui'
+import { Button, ErrorText, Notice, pageClass } from '../components/ui'
 import { useAutoRestart } from '../hooks/useAutoRestart'
 import { useDbStatus } from '../hooks/useDbStatus'
 import { useMaxPlayers } from '../hooks/useMaxPlayers'
 import { api, ApiCallError, errorMessage } from '../lib/api'
-import {
-  formatRam,
-  nextRestart,
-  RESTART_COUNTDOWN_MS,
-  restartLabel,
-  serverAddress,
-  upLabel
-} from '../lib/format'
-import { tabSectionsFor, type Section } from '../lib/routes'
+import { nextRestart, RESTART_COUNTDOWN_MS } from '../lib/format'
+import type { Section } from '../lib/routes'
 import { BackupsSection } from './sections/BackupsSection'
 import { ConnectSection } from './sections/ConnectSection'
 import { ContentSection } from './sections/ContentSection'
@@ -45,19 +27,9 @@ interface Props {
   server: ServerView
   section: Section
   online: string[]
-  contentUpdates: number
   onSection: (section: Section) => void
   onChanged: () => void
   onDeleted: () => void
-}
-
-function Fact({ icon, children }: { icon: ReactNode; children: ReactNode }) {
-  return (
-    <span className="flex items-center gap-1.5">
-      <span className="h-4 w-4 text-faint [&>svg]:h-full [&>svg]:w-full">{icon}</span>
-      {children}
-    </span>
-  )
 }
 
 /** The current time, refreshed every `intervalMs` while `active`. */
@@ -73,7 +45,7 @@ function useNow(active: boolean, intervalMs: number): number {
 }
 
 export function ServerPage(props: Props) {
-  const { server, section, online, contentUpdates, onSection, onChanged, onDeleted } = props
+  const { server, section, online, onSection, onChanged, onDeleted } = props
   const toast = useToast()
   const autoRestart = useAutoRestart(server.id)
   const stopConfirm = useStopConfirm()
@@ -141,17 +113,7 @@ export function ServerPage(props: Props) {
     }
   }
 
-  async function openFolder() {
-    try {
-      await api.openFolder(server.id)
-    } catch (err) {
-      toast.error(errorMessage(err))
-    }
-  }
-
   const ready = server.installState === 'ready'
-  const up = server.status === 'starting' || server.status === 'running'
-  const address = serverAddress(server)
   // Any start (button, auto-restart, start on launch) waits for the database engine first.
   const waitingForDb =
     hasDatabases &&
@@ -168,174 +130,72 @@ export function ServerPage(props: Props) {
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <HeaderArt />
-      <div className={`${pageClass} relative space-y-4 pb-0`}>
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex min-w-0 items-center gap-4">
-            <ServerIcon serverId={server.id} size={56} />
-            <div className="min-w-0">
-              <div className="flex items-center gap-3">
-                <h1 className="truncate text-[30px] font-bold leading-tight tracking-tight">
-                  {server.name}
-                </h1>
-                {ready ? (
-                  <>
-                    <StatusPill status={server.status} />
-                    {server.status === 'crashed' && autoRestart.restartAt !== null && (
-                      <Badge tone="warn">Restarting in {autoRestart.secondsLeft}s…</Badge>
-                    )}
-                  </>
-                ) : (
-                  <Badge tone={server.installState === 'failed' ? 'danger' : 'warn'}>
-                    {server.installState === 'failed' ? 'Install failed' : 'Installing…'}
-                  </Badge>
-                )}
-              </div>
-              <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-[13px] text-text-2">
-                <Fact icon={<CubeIcon />}>{SERVER_TYPE_LABELS[server.type]}</Fact>
-                <Fact icon={<PlayersIcon />}>
-                  {online.length}/{maxPlayers ?? '—'} players
-                </Fact>
-                <Fact icon={<TagIcon />}>{server.mcVersion}</Fact>
-                <Fact icon={<ChipIcon />}>{formatRam(server.ramMb)}</Fact>
-                {isRunning && server.runningSince !== undefined && (
-                  <Fact icon={<ClockIcon />}>{upLabel(now - server.runningSince)}</Fact>
-                )}
-                {restartTime !== undefined && (
-                  <button
-                    type="button"
-                    title="Change in Settings"
-                    onClick={() => onSection('settings')}
-                    className="transition-colors hover:text-text"
-                  >
-                    <Fact icon={<RestartIcon />}>
-                      {restartLabel(nextRestart(restartTime, new Date(now)), new Date(now))}
-                    </Fact>
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
+      {/* The extra 6px matches the scrollbar space the page area below reserves. */}
+      <div className="relative pr-1.5">
+        <div className={`${pageClass} space-y-4 !py-4`}>
+          <ServerHeader
+            server={server}
+            now={now}
+            busy={busy}
+            canForceKill={server.status === 'stopping' && showKill}
+            autoRestart={autoRestart}
+            onStart={() => void run(() => api.start(server.id))}
+            onStop={() =>
+              stopConfirm.confirm(
+                server,
+                online.length,
+                'stop',
+                () => void run(() => api.stop(server.id))
+              )
+            }
+            onRestart={() =>
+              stopConfirm.confirm(
+                server,
+                online.length,
+                'restart',
+                () => void run(() => api.restart(server.id))
+              )
+            }
+            onForceKill={() => void run(() => api.kill(server.id))}
+            onOpenSettings={() => onSection('settings')}
+          />
 
-          {ready && (
-            <div className="flex items-center gap-2">
-              {server.status === 'crashed' && autoRestart.restartAt !== null && (
-                <Button
-                  onClick={() =>
-                    void autoRestart.cancel().catch((err) => toast.error(errorMessage(err)))
-                  }
-                >
-                  Cancel restart
-                </Button>
-              )}
-              {!up && server.status !== 'stopping' && (
+          {waitingForDb && (
+            <Notice tone="info">
+              {dbStatus?.state === 'installing'
+                ? `Setting up MariaDB… ${dbStatus.progress ?? 0}%`
+                : 'Starting database…'}
+            </Notice>
+          )}
+
+          {error && (
+            <div className="space-y-2">
+              <ErrorText>{error}</ErrorText>
+              {missingJava !== null && (
                 <Button
                   variant="primary"
                   disabled={busy}
-                  onClick={() => void run(() => api.start(server.id))}
-                >
-                  <PowerIcon className="h-4 w-4" />
-                  Start server
-                </Button>
-              )}
-              {up && (
-                <>
-                  <Button
-                    disabled={busy || server.status !== 'running'}
-                    onClick={() =>
-                      stopConfirm.confirm(
-                        server,
-                        online.length,
-                        'restart',
-                        () => void run(() => api.restart(server.id))
-                      )
-                    }
-                  >
-                    <RestartIcon className="h-4 w-4" />
-                    Restart
-                  </Button>
-                  <Button
-                    variant="danger"
-                    disabled={busy}
-                    onClick={() =>
-                      stopConfirm.confirm(
-                        server,
-                        online.length,
-                        'stop',
-                        () => void run(() => api.stop(server.id))
-                      )
-                    }
-                  >
-                    <PowerIcon className="h-4 w-4" />
-                    Stop server
-                  </Button>
-                </>
-              )}
-              {server.status === 'stopping' && (
-                <Button variant="danger" disabled>
-                  Stopping…
-                </Button>
-              )}
-              <Menu
-                label="More actions"
-                align="right"
-                buttonClassName="inline-flex h-9 w-9 items-center justify-center rounded-btn border border-border-strong bg-panel-2 text-text-2 transition-colors hover:bg-nav-active"
-                button={<MoreIcon className="h-4 w-4" />}
-                items={[
-                  {
-                    label: 'Force kill',
-                    hint: 'Available after 30 s of stopping',
-                    danger: true,
-                    disabled: !(server.status === 'stopping' && showKill),
-                    onSelect: () => void run(() => api.kill(server.id))
+                  onClick={() =>
+                    void run(async () => {
+                      await api.installJava(missingJava)
+                      await api.start(server.id)
+                    })
                   }
-                ]}
-              />
+                >
+                  {busy
+                    ? `Installing Java ${missingJava}…`
+                    : `Install Java ${missingJava} and start`}
+                </Button>
+              )}
             </div>
           )}
         </div>
-
-        {waitingForDb && (
-          <Notice tone="info">
-            {dbStatus?.state === 'installing'
-              ? `Setting up MariaDB… ${dbStatus.progress ?? 0}%`
-              : 'Starting database…'}
-          </Notice>
-        )}
-
-        {error && (
-          <div className="space-y-2">
-            <ErrorText>{error}</ErrorText>
-            {missingJava !== null && (
-              <Button
-                variant="primary"
-                disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    await api.installJava(missingJava)
-                    await api.start(server.id)
-                  })
-                }
-              >
-                {busy ? `Installing Java ${missingJava}…` : `Install Java ${missingJava} and start`}
-              </Button>
-            )}
-          </div>
-        )}
-
-        {ready && (
-          <TabBar
-            tabs={tabSectionsFor(server.type)}
-            active={section}
-            contentUpdates={contentUpdates}
-            address={address}
-            onSelect={onSection}
-            onOpenFolder={() => void openFolder()}
-          />
-        )}
       </div>
 
-      <div className={`relative min-h-0 flex-1 ${fills ? 'overflow-hidden' : 'overflow-auto'}`}>
-        <div className={`${pageClass} pt-6 ${fills ? 'h-full pb-5' : ''}`}>
+      <div
+        className={`relative min-h-0 flex-1 [scrollbar-gutter:stable] ${fills ? 'overflow-hidden' : 'overflow-auto'}`}
+      >
+        <div className={`${pageClass} !pt-2 ${fills ? 'h-full pb-5' : ''}`}>
           {!ready ? (
             <InstallPanel
               key={server.installState}

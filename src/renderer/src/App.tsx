@@ -166,6 +166,7 @@ export default function App() {
       servers={servers}
       current={current}
       section={route.name === 'server' ? route.section : undefined}
+      contentUpdates={contentUpdates}
       offline={offline}
       onSection={setSection}
       onOpenServer={openServer}
@@ -194,7 +195,6 @@ export default function App() {
             server={current}
             section={route.section}
             online={online}
-            contentUpdates={contentUpdates}
             onSection={setSection}
             onChanged={() => void refresh()}
             onDeleted={() => void refresh()}
