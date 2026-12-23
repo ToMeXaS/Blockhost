@@ -9,68 +9,76 @@
   <a href="https://github.com/ToMeXaS/Blockhost/releases/latest"><strong>Download the latest release</strong></a>
 </p>
 
-![The Blockhost dashboard for a running Paper server: the sidebar with every server and page, players, CPU, RAM and TPS with their last hour, the console, online players and worlds](docs/images/dashboard.png)
+![The Blockhost dashboard for a running Paper server: the servers on the left, a row of tabs, processor, memory and game speed for the last hour, the console, how to join, online players and worlds](docs/images/dashboard.png)
 
 ## Features
 
-**Create a server in three steps.** Pick Vanilla, Paper, Purpur, Fabric, Forge or NeoForge and a
-Minecraft version. Blockhost downloads the server and the right Java (Eclipse Temurin) for it, or
-uses your own Java. Already have one? Point New server at a folder you already have and Blockhost
-detects the type and version.
+**Create a server in two steps.** Say whether you want plugins, mods or plain Minecraft, pick a
+version, then choose how much memory it gets. Blockhost downloads the server (Paper, Purpur, Fabric,
+NeoForge, Forge or Vanilla) and the right Java (Eclipse Temurin) for it, or uses your own Java.
+Already have a server? Pick its folder and Blockhost detects the type and version.
 
-![The new server wizard with the six server types and a version picker](docs/images/new-server.png)
+![The New server page: types grouped by plugins, mods and plain Minecraft, with a name and a version](docs/images/new-server.png)
 
-**Watch it run.** The dashboard opens with players, CPU, RAM and TPS, each with bars for its last
-hour; click CPU, RAM or TPS for the full chart. Below are the live console with a count of warnings
-and errors, who's online, the last backup, the worlds and the server's details. The header shows how
-long the server has been up and when its next daily restart is. The console highlights warnings and
-errors, filters chat and takes commands.
-
-**Make it yours.** Settings → Server listing sets the server icon and a colored MOTD with a live
-preview of the multiplayer list. The icon also shows in the sidebar when the window is narrow.
-
-![Settings → Server listing with a live multiplayer-list preview, the icon picker and the MOTD editor](docs/images/server-listing.png)
-
-**Every server in the sidebar.** Your servers are listed down the left with a
-square that shows whether each is running, and the selected server's pages are right below. Each
-server keeps the page you were on, Ctrl+Tab cycles through them, and Blockhost opens on the server you used last.
+**See how it's doing at a glance.** The dashboard says whether the server is running smoothly, with
+processor, memory and game speed over the last hour; click one for the full chart. Next to it are
+the addresses to join with, who's online, the last backup and the worlds, and the live console sits
+in the middle. The console highlights warnings and errors, filters chat and takes commands.
 
 ![The live console with timestamps, highlighted warnings and a command box](docs/images/console.png)
 
+**Every server one click away.** Your servers are listed on the left, each with its own block and
+color, how it's doing and how many players are on. Everything about the open one is in a single row
+of tabs. Each server keeps the tab you were on, Ctrl+Tab cycles through them, and Blockhost opens on
+the server you used last.
+
+**Make it yours.** Settings, Server listing sets the server icon and a colored message with a live
+preview of the multiplayer list. The icon also replaces the block in the app, and the app takes on
+its color.
+
+![Server listing settings with a live multiplayer-list preview, the icon and the message colors](docs/images/server-listing.png)
+
 **Add mods and plugins.** Modrinth, Hangar and SpigotMC are searched together, with categories and
-sorting, and a project listed on several sources shows up once. Each project has a page with its
-gallery, versions and a dependency preview. Dependencies are installed automatically; enable,
-disable, update one or all, and removal cleans up orphaned dependencies.
+sorting, and a project listed on several sites shows up once. Each project has a page with its
+gallery, versions and what else it needs. Whatever it needs is installed with it; turn plugins on and
+off, update one or all, and removing one offers to remove what nothing else needs.
 
-| Browse three sources at once                                                         | See a project before installing it                                                       |
-| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| ![Plugin search results from Modrinth, Hangar and SpigotMC](docs/images/plugins.png) | ![A project page with gallery, dependencies and versions](docs/images/plugin-detail.png) |
+| Browse three sites at once                                                           | See a project before installing it                                                        |
+| ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| ![Plugin search results from Modrinth, Hangar and SpigotMC](docs/images/plugins.png) | ![A project page with gallery, what it needs and versions](docs/images/plugin-detail.png) |
 
-**Move to a newer Minecraft version.** Settings → Minecraft version lists the newer versions and
-shows which of your plugins or mods are ready for each. Blockhost backs the server up, swaps the
+**Move to a newer Minecraft version.** Settings, Name and version lists the newer versions and shows
+which of your plugins or mods are ready for each. Blockhost backs the server up, swaps the
 files only once everything has downloaded, and can update the plugins too. Restoring that backup
 takes you back.
 
 **Databases for plugins.** One click creates a MariaDB database for plugins like LuckPerms and
-CoreProtect — no install, no account. Browse tables with sorting and search, edit, add and delete
-rows (saved together after a preview), see each table's structure, and run SQL in a console — all
-as the database's own account, so nothing outside that database can be touched. Connection details
-are one click to copy, and databases are included in backups. If the database engine can't start,
+CoreProtect, with nothing to install and no account. Browse tables with sorting and search, edit, add
+and delete rows (saved together after a preview), see each table's columns, and run SQL, all as the
+database's own account, so nothing outside that database can be touched. Connection details are one
+click to copy, ready to paste into a plugin, and databases are included in backups. If the database engine can't start,
 backups of servers with databases fail until it's fixed.
 
-![The Databases page with a database's connection details, JDBC URL and plugin setup help](docs/images/databases.png)
+![The Databases page with a database's connection details and the settings to paste into LuckPerms](docs/images/databases.png)
 
-**Edit the config without hunting through files.** A searchable, categorised `server.properties`
-editor explains each setting. `bukkit.yml`, `spigot.yml`, Paper's configs and other YAML files get
-grouped, searchable forms that keep their comments and layout, or you can edit the raw text.
+**One place for every setting.** Blockhost's own settings, the game rules in `server.properties` and
+`bukkit.yml`, `spigot.yml`, Paper's configs and other YAML files are all under Settings, with one
+search over everything and one button that saves it all. Each setting says what it does. YAML files
+keep their comments and layout, and you can edit them as text.
 
-| `server.properties`                                                                             | YAML configs                                                                                        |
-| ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| ![The server.properties editor with categories and plain-language help](docs/images/config.png) | ![The paper-global.yml editor with grouped keys and a Form/Raw toggle](docs/images/config-yaml.png) |
+| Game rules                                                                                 | Config files                                                                                 |
+| ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| ![The Gameplay settings from server.properties, in plain language](docs/images/config.png) | ![paper-global.yml as grouped settings with their explanations](docs/images/config-yaml.png) |
+
+**Play with friends.** Invite sorts the ways in by who is joining: friends over the internet, friends
+on your Wi-Fi, or you on this PC. For the internet, Blockhost opens the port on your router (UPnP), or
+uses a free playit.gg tunnel when that isn't possible. There's a guide for doing it by hand too.
+
+![The Invite page: opening the router or a playit.gg tunnel for friends over the internet, and the addresses for Wi-Fi and this PC](docs/images/invite.png)
 
 **And the rest**
 
-- RAM, JVM and disk-limit settings
+- Memory, Java and disk-limit settings
 - Restarts a crashed server automatically (up to 3 times in 10 minutes)
 - Closing the window keeps running servers going in the system tray, and Blockhost can start with
   Windows
@@ -78,13 +86,10 @@ grouped, searchable forms that keep their comments and layout, or you can edit t
   optimized JVM flags
 - Asks before stopping a server while players are online
 - Who's online, for how long and in which dimension, with a quick kick, on the dashboard
-- Backups on demand or every 1–24 hours, with retention; restore in place or as a new server
-- Opens the port on your router automatically (UPnP), or shares the server through a free
-  playit.gg tunnel when that isn't possible, plus LAN addresses and a port-forwarding guide
+- Backups on demand or every 1 to 24 hours, keeping as many as you like; restore in place or as a new
+  server
 - Desktop notifications when a server crashes
 - Updates itself from GitHub Releases
-
-![The Connect page with router port opening (UPnP), a playit.gg tunnel and the addresses to join from](docs/images/connect.png)
 
 ## Develop
 
