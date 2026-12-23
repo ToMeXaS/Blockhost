@@ -2,9 +2,16 @@ import { useEffect, useState } from 'react'
 import type { ServerView, WorldDimension, WorldInfo } from '../../../shared/types'
 import { api } from '../lib/api'
 import { DIMENSION_LABEL, dimensionOf, formatBytes, formatCount } from '../lib/format'
+import type { BlockId } from '../lib/blocks'
+import { BlockTile } from './BlockTile'
 import { Card } from './ui'
 
 const SCAN_INTERVAL_MS = 60_000
+const DIMENSION_BLOCK: Record<WorldDimension, BlockId> = {
+  overworld: 'grass',
+  nether: 'crimson',
+  end: 'end'
+}
 /** Re-asks where players are; the main process throttles the actual commands. */
 const DIMENSION_POLL_MS = 15_000
 
@@ -71,17 +78,22 @@ export function WorldsCard({ server }: { server: ServerView }) {
       ) : worlds.length === 0 ? (
         <p className="text-[13px] text-muted">Start the server once to generate the world.</p>
       ) : (
-        <ul className="-my-1">
+        <ul className="-my-1.5">
           {worlds.map((world) => (
-            <li key={world.dimension} title={world.folder} className="py-1 text-[13px]">
-              <span className="flex justify-between gap-2">
-                <span className="truncate text-text">{DIMENSION_LABEL[world.dimension]}</span>
-                <span className="shrink-0 text-muted">{formatBytes(world.bytes)}</span>
+            <li
+              key={world.dimension}
+              title={world.folder}
+              className="flex items-center gap-2.5 py-1.5"
+            >
+              <BlockTile block={DIMENSION_BLOCK[world.dimension]} size={24} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-text">{DIMENSION_LABEL[world.dimension]}</span>
+                <span className="block truncate text-xs text-muted">
+                  {formatCount(world.chunks)} chunks
+                  {onlineIn(world.dimension) > 0 && `, ${onlineIn(world.dimension)} online`}
+                </span>
               </span>
-              <span className="block truncate text-xs text-muted">
-                {formatCount(world.chunks)} chunks
-                {running && `, ${onlineIn(world.dimension)} online`}
-              </span>
+              <span className="shrink-0 text-[13px] text-muted">{formatBytes(world.bytes)}</span>
             </li>
           ))}
         </ul>

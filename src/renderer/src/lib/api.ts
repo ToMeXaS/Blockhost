@@ -194,6 +194,7 @@ export const api = {
   installJava: (major: number) => call<void>('java:install', major),
   systemInfo: () => call<SystemInfo>('system:info'),
   netInfo: (port: number) => call<NetInfo>('system:netInfo', port),
+  lanIps: () => call<string[]>('system:lanIps'),
   checkPort: (port: number) => call<boolean>('system:checkPort', port),
   pickFolder: () => call<string | null>('system:pickFolder'),
   pickJava: () => call<string | null>('system:pickJava'),

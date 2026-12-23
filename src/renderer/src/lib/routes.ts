@@ -1,14 +1,7 @@
 import { CONTENT_LABELS, type ServerType } from '../../../shared/types'
 
 export type Section =
-  | 'overview'
-  | 'console'
-  | 'content'
-  | 'properties'
-  | 'backups'
-  | 'databases'
-  | 'connect'
-  | 'settings'
+  'overview' | 'console' | 'content' | 'backups' | 'databases' | 'connect' | 'settings'
 
 export interface SectionInfo {
   id: Section
@@ -19,7 +12,6 @@ const ORDER: Section[] = [
   'overview',
   'console',
   'content',
-  'properties',
   'backups',
   'databases',
   'connect',
@@ -29,14 +21,13 @@ const ORDER: Section[] = [
 const LABELS: Record<Exclude<Section, 'content'>, string> = {
   overview: 'Dashboard',
   console: 'Console',
-  properties: 'Config',
   backups: 'Backups',
   databases: 'Databases',
-  connect: 'Connect',
+  connect: 'Invite',
   settings: 'Settings'
 }
 
-/** The sidebar sections a server of this type has, in order. */
+/** The tabs a server of this type has, in order. */
 export function sectionsFor(type: ServerType): SectionInfo[] {
   const contentLabel = CONTENT_LABELS[type]
   return ORDER.flatMap((id): SectionInfo[] => {

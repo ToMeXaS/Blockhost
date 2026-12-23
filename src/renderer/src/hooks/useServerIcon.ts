@@ -36,16 +36,17 @@ export function refreshServerIcon(id: string): void {
   else load(id)
 }
 
-export function useServerIcon(id: string | undefined): string | null {
+/** A server's own icon; null when it has none, undefined until that's known. */
+export function useServerIcon(id: string | undefined): string | null | undefined {
   return useSyncExternalStore(subscribe, () => {
-    if (!id) return null
+    if (!id) return undefined
     if (!cache.has(id)) {
       // Defer so we never set state during render.
       queueMicrotask(() => {
         if (!cache.has(id)) load(id)
       })
-      return null
+      return undefined
     }
-    return cache.get(id) ?? null
+    return cache.get(id)
   })
 }

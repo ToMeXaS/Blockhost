@@ -8,12 +8,6 @@ export const MAX_TPS = 20
 
 export type TpsHealth = 'healthy' | 'lagging' | 'struggling'
 
-export const TPS_HEALTH_LABEL: Record<TpsHealth, string> = {
-  healthy: 'Healthy',
-  lagging: 'Lagging',
-  struggling: 'Struggling'
-}
-
 export function tpsHealth(tps: number): TpsHealth {
   if (tps >= 18) return 'healthy'
   return tps >= 15 ? 'lagging' : 'struggling'

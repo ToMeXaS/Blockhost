@@ -5,7 +5,7 @@ import { useBackups } from '../hooks/useBackups'
 import { api, errorMessage } from '../lib/api'
 import { formatAgo, formatBytes } from '../lib/format'
 import { useToast } from './Toaster'
-import { Card, TextLink } from './ui'
+import { Button, Card } from './ui'
 
 /** Backing up from the dashboard, with when the last or next backup is. */
 export function BackupCard({
@@ -38,32 +38,33 @@ export function BackupCard({
   const extra = hint && (hint.warn || hint.text.startsWith('Next')) ? hint : null
 
   return (
-    <Card
-      title="Last backup"
-      actions={
-        <TextLink disabled={backingUp} onClick={() => void backUp()}>
+    <Card>
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-[15px] font-semibold text-text">Backups</h2>
+          {last ? (
+            <button
+              type="button"
+              title="Open Backups"
+              onClick={onOpenBackups}
+              className="block text-left text-[13px] leading-[18px] text-muted hover:text-text hover:underline"
+            >
+              Last one {formatAgo(Date.now() - Date.parse(last.createdAt))},{' '}
+              <span className="whitespace-nowrap">{formatBytes(last.bytes)}</span>
+            </button>
+          ) : (
+            list && <p className="text-[13px] leading-[18px] text-muted">None yet</p>
+          )}
+        </div>
+        <Button size="sm" disabled={backingUp} onClick={() => void backUp()}>
           {backingUp ? `Backing up, ${Math.round(progress?.percent ?? 0)}%` : 'Back up now'}
-        </TextLink>
-      }
-    >
-      <div className="text-[13px]">
-        {last ? (
-          <button
-            type="button"
-            title="Open Backups"
-            onClick={onOpenBackups}
-            className="flex w-full justify-between gap-2 text-left hover:underline"
-          >
-            <span className="first-letter:uppercase">
-              {formatAgo(Date.now() - Date.parse(last.createdAt))}
-            </span>
-            <span className="text-muted">{formatBytes(last.bytes)}</span>
-          </button>
-        ) : (
-          list && <p className="text-muted">No backups yet.</p>
-        )}
-        {extra && <p className={`mt-1 ${extra.warn ? 'text-warn' : 'text-muted'}`}>{extra.text}</p>}
+        </Button>
       </div>
+      {extra && (
+        <p className={`mt-1.5 text-[13px] ${extra.warn ? 'text-warn' : 'text-muted'}`}>
+          {extra.text}
+        </p>
+      )}
     </Card>
   )
 }

@@ -12,38 +12,39 @@ import {
   type ThHTMLAttributes
 } from 'react'
 import { createPortal } from 'react-dom'
-import { SERVER_TYPE_LABELS, type ServerStatus, type ServerView } from '../../../shared/types'
-import { STATUS_DOT, STATUS_LABEL } from '../lib/format'
+import { SERVER_TYPE_LABELS, type ServerView } from '../../../shared/types'
 import { clampIndex, edgeIndex, moveIndex, typeAheadIndex } from '../lib/listbox'
 import { DROPDOWN_MAX_HEIGHT, placeDropdown } from '../lib/placement'
 import { CheckIcon, ChevronDownIcon } from './icons'
 
 /** Side padding shared by the server header and every page, so their edges line up. */
-export const pageClass = 'w-full px-5 py-4'
+export const pageClass = 'w-full px-[22px] py-4'
 
 /** Width for pages of settings and lists, so a row's label and control stay close together. */
-export const readableClass = 'max-w-[960px]'
+export const readableClass = 'max-w-[1000px]'
 
-type Variant = 'primary' | 'secondary' | 'danger' | 'danger-solid' | 'ghost'
+type Variant = 'primary' | 'secondary' | 'go' | 'danger' | 'danger-solid' | 'ghost'
 type Size = 'sm' | 'md'
 
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-accent text-accent-ink enabled:hover:bg-accent-hover',
-  secondary: 'border border-border-strong text-text enabled:hover:bg-panel-2',
+  primary: 'keycap bg-accent text-accent-ink enabled:hover:bg-accent-hover',
+  secondary: 'keycap bg-raise text-text enabled:hover:bg-raise-2',
+  /** Starts a server, and nothing else. */
+  go: 'keycap bg-go text-white enabled:hover:bg-go-hover',
   /** Starts something destructive; the dialog that carries it out uses danger-solid. */
-  danger: 'border border-border-strong text-danger enabled:hover:bg-bad-bg',
-  'danger-solid': 'bg-stop-bg text-white enabled:hover:bg-stop-hover',
+  danger: 'keycap bg-raise text-danger enabled:hover:bg-bad-bg',
+  'danger-solid': 'keycap bg-stop-bg text-white enabled:hover:bg-stop-hover',
   ghost: 'text-text-2 enabled:hover:bg-panel-2 enabled:hover:text-text'
 }
 
 const SIZES: Record<Size, string> = {
   sm: 'h-7 px-2.5 text-[13px]',
-  md: 'h-8 px-3 text-sm'
+  md: 'h-[34px] px-3.5 text-sm'
 }
 
 /** A square icon-only button that matches a medium Button. */
 export const iconButtonClass =
-  'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-btn border border-border-strong text-text-2 transition-colors enabled:hover:bg-panel-2 enabled:hover:text-text disabled:cursor-not-allowed disabled:opacity-50'
+  'keycap inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-btn bg-raise text-text-2 transition-colors enabled:hover:bg-raise-2 enabled:hover:text-text disabled:cursor-not-allowed disabled:opacity-50'
 
 export function Button({
   variant = 'secondary',
@@ -61,7 +62,7 @@ export function Button({
 }
 
 export const inputClass =
-  'w-full rounded-btn border border-border-strong bg-sidebar px-2.5 py-[5px] text-sm text-text outline-none transition-colors placeholder:text-faint focus:border-mark disabled:opacity-50'
+  'w-full rounded-btn border border-border-strong bg-inset px-2.5 py-[6px] text-sm text-text outline-none transition-colors placeholder:text-faint focus:border-mark disabled:opacity-50'
 
 export function Field({
   label,
@@ -93,7 +94,7 @@ const NOTICE_TONES = {
   ok: 'border-ok-border bg-ok-bg text-ok-text',
   warn: 'border-warn-border bg-warn-bg text-warn',
   danger: 'border-bad-border bg-bad-bg text-danger',
-  info: 'border-border bg-panel text-text-2'
+  info: 'border-border bg-panel-2 text-text-2'
 } as const
 
 export function Notice({
@@ -108,7 +109,7 @@ export function Notice({
   )
 }
 
-/** A section of a page: a rule and a title, then its content. No box of its own. */
+/** A panel: a title with its actions, then its content. */
 export function Card({
   title,
   description,
@@ -123,13 +124,11 @@ export function Card({
   children?: ReactNode
 }) {
   return (
-    <section
-      className={`${title || actions ? 'border-t border-border-soft pt-4' : ''} ${className}`}
-    >
+    <section className={`rounded-card bg-panel px-4 py-3.5 ${className}`}>
       {(title || actions) && (
         <div className="mb-3 flex shrink-0 items-start justify-between gap-3">
           <div className="min-w-0">
-            {title && <h2 className="text-sm font-semibold text-text">{title}</h2>}
+            {title && <h2 className="text-[15px] font-semibold text-text">{title}</h2>}
             {description && <p className="mt-0.5 text-[13px] text-muted">{description}</p>}
           </div>
           {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
@@ -161,7 +160,7 @@ export function PageTitle({
   )
 }
 
-/** Tabs under a page title or inside a panel: plain words, the open one underlined. */
+/** Tabs inside a page: plain words, the open one underlined. */
 export const tabClass = (active: boolean): string =>
   `-mb-px inline-flex items-center gap-2 border-b-2 py-2 transition-colors focus-visible:-outline-offset-2 ${
     active ? 'border-mark text-text' : 'border-transparent text-muted hover:text-text'
@@ -182,31 +181,12 @@ export function StatusMark({ className }: { className: string }) {
   return <span aria-hidden="true" className={`h-2 w-2 shrink-0 ${className}`} />
 }
 
-const STATUS_TEXT: Record<ServerStatus, string> = {
-  running: 'text-ok-text',
-  starting: 'text-warn',
-  stopping: 'text-warn',
-  stopped: 'text-danger',
-  crashed: 'text-danger'
-}
-
-export function StatusText({ status }: { status: ServerStatus }) {
-  return (
-    <span
-      className={`inline-flex items-center gap-[7px] whitespace-nowrap text-[13px] font-medium ${STATUS_TEXT[status]}`}
-    >
-      <StatusMark className={STATUS_DOT[status]} />
-      {STATUS_LABEL[status]}
-    </span>
-  )
-}
-
 const BADGE_TONES = {
-  neutral: 'border-border bg-panel-2 text-text-2',
-  accent: 'border-ok-border bg-ok-bg text-ok-text',
-  info: 'border-info-border bg-info-bg text-info',
-  warn: 'border-warn-border bg-warn-bg text-warn',
-  danger: 'border-bad-border bg-bad-bg text-danger'
+  neutral: 'bg-raise text-text-2',
+  accent: 'bg-ok-bg text-ok-text',
+  info: 'bg-info-bg text-info',
+  warn: 'bg-warn-bg text-warn',
+  danger: 'bg-bad-bg text-danger'
 } as const
 
 export function Badge({
@@ -220,7 +200,7 @@ export function Badge({
 }) {
   return (
     <span
-      className={`inline-flex items-center whitespace-nowrap rounded-sm border px-1.5 text-xs leading-[18px] ${mono ? 'font-mono' : ''} ${BADGE_TONES[tone]}`}
+      className={`inline-flex items-center whitespace-nowrap rounded-sm px-1.5 text-xs leading-5 ${mono ? 'font-mono' : ''} ${BADGE_TONES[tone]}`}
     >
       {children}
     </span>
@@ -257,13 +237,13 @@ export function Switch({
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-[18px] w-8 shrink-0 items-center rounded-full align-middle transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-        checked ? 'bg-accent' : 'bg-border-strong'
+      className={`relative inline-flex h-[22px] w-[38px] shrink-0 items-center rounded-[4px] align-middle transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+        checked ? 'bg-accent' : 'bg-raise-2'
       }`}
     >
       <span
-        className={`h-3.5 w-3.5 rounded-full bg-white transition-transform ${
-          checked ? 'translate-x-4' : 'translate-x-0.5'
+        className={`h-4 w-4 rounded-[2px] bg-white transition-transform ${
+          checked ? 'translate-x-[19px]' : 'translate-x-[3px]'
         }`}
       />
     </button>
@@ -285,7 +265,7 @@ export function Segmented<T extends string>({
     <div
       role="group"
       aria-label={label}
-      className="inline-flex h-8 items-stretch rounded-btn border border-border-strong p-0.5"
+      className="inline-flex h-8 items-stretch gap-0.5 rounded-btn bg-inset p-[3px]"
     >
       {options.map((o) => (
         <button
@@ -293,8 +273,8 @@ export function Segmented<T extends string>({
           type="button"
           aria-pressed={o.value === value}
           onClick={() => onChange(o.value)}
-          className={`rounded-[3px] px-2.5 text-[13px] font-medium transition-colors ${
-            o.value === value ? 'bg-nav-active text-text' : 'text-muted hover:text-text'
+          className={`rounded-sm px-2.5 text-[13px] font-medium transition-colors ${
+            o.value === value ? 'bg-raise text-text' : 'text-muted hover:text-text'
           }`}
         >
           {o.label}
@@ -333,11 +313,11 @@ export function Td({ className = '', ...props }: TdHTMLAttributes<HTMLTableCellE
 }
 
 /** Row class: hover tint and no border under the last row. */
-export const trClass = 'transition-colors hover:bg-panel [&:last-child>td]:border-b-0'
+export const trClass = 'transition-colors hover:bg-panel-2 [&:last-child>td]:border-b-0'
 
 /** The floating panel shared by Menu and Select popups. */
 const POPUP_PANEL =
-  'fixed z-50 rounded-btn border border-border bg-panel p-1 shadow-xl shadow-black/40'
+  'fixed z-50 rounded-[7px] border border-border bg-panel p-1 shadow-xl shadow-black/40'
 
 export type MenuEntry =
   | 'divider'
@@ -477,7 +457,7 @@ export interface SelectOption<T extends string> {
   disabled?: boolean
 }
 
-const SELECT_SIZES = { sm: 'h-7 px-2.5 text-[13px]', md: 'h-8 px-2.5 text-sm' } as const
+const SELECT_SIZES = { sm: 'h-7 px-2.5 text-[13px]', md: 'h-[34px] px-2.5 text-sm' } as const
 const TYPE_AHEAD_MS = 500
 
 /** Plain text of an option for type-ahead: its label when that's text, else its value. */
@@ -692,7 +672,7 @@ export function Select<T extends string>({
         disabled={disabled}
         onClick={() => (open ? close() : show())}
         onKeyDown={onTriggerKeyDown}
-        className={`inline-flex max-w-full items-center justify-between gap-2 rounded-btn border bg-sidebar text-left text-text outline-none transition-colors focus:border-mark disabled:cursor-not-allowed disabled:opacity-50 ${open ? 'border-mark' : 'border-border-strong'} ${SELECT_SIZES[size]} ${className}`}
+        className={`inline-flex max-w-full items-center justify-between gap-2 rounded-btn border bg-inset text-left text-text outline-none transition-colors focus:border-mark disabled:cursor-not-allowed disabled:opacity-50 ${open ? 'border-mark' : 'border-border-strong'} ${SELECT_SIZES[size]} ${className}`}
       >
         <span className={`min-w-0 truncate ${mono ? 'font-mono' : ''}`}>
           {selectedIndex >= 0 ? (

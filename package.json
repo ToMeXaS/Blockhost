@@ -38,7 +38,7 @@
   },
   "devDependencies": {
     "@electron-toolkit/tsconfig": "^2.0.0",
-    "@fontsource-variable/ibm-plex-sans": "^5.3.1",
+    "@fontsource-variable/rubik": "^5.3.1",
     "@fontsource/ibm-plex-mono": "^5.3.2",
     "@tailwindcss/vite": "^4.3.3",
     "@types/node": "^24.19.2",

@@ -335,7 +335,7 @@ function createWindow(hidden: boolean): void {
     show: false,
     autoHideMenuBar: true,
     title: 'Blockhost',
-    backgroundColor: '#1b1e22',
+    backgroundColor: '#1f2023',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: true,

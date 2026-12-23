@@ -7,14 +7,14 @@ import {
   formatBytes,
   formatSession,
   formatUptime,
-  javaLabel,
   nextRestart,
   restartLabel,
   STATUS_DOT,
   serverAddress,
   serverDot,
+  serverLine,
   serverStatusText,
-  upLabel
+  runningFor
 } from './format'
 
 describe('formatUptime', () => {
@@ -43,17 +43,6 @@ describe('serverAddress', () => {
       'localhost:25570'
     )
     expect(serverAddress({ port: 25570, tunnel: { enabled: true } })).toBe('localhost:25570')
-  })
-})
-
-describe('javaLabel', () => {
-  it('says auto without a custom path', () => {
-    expect(javaLabel(undefined)).toBe('Java auto')
-  })
-
-  it('shows the custom file name', () => {
-    expect(javaLabel('C:\\Program Files\\Java\\jdk-21\\bin\\java.exe')).toBe('java.exe')
-    expect(javaLabel('/usr/bin/java')).toBe('java')
   })
 })
 
@@ -152,18 +141,18 @@ describe('backupHint', () => {
   })
 })
 
-describe('upLabel', () => {
+describe('runningFor', () => {
   const MIN = 60_000
   it.each([
-    [0, 'up less than a minute'],
-    [59_000, 'up less than a minute'],
-    [12 * MIN, 'up 12 min'],
-    [60 * MIN, 'up 1 h 0 min'],
-    [(3 * 60 + 12) * MIN, 'up 3 h 12 min'],
-    [(24 * 60 + 5) * MIN, 'up 1 d 0 h'],
-    [(2 * 24 * 60 + 4 * 60 + 30) * MIN, 'up 2 d 4 h']
+    [0, 'less than a minute'],
+    [59_000, 'less than a minute'],
+    [12 * MIN, '12 min'],
+    [60 * MIN, '1 h 0 min'],
+    [(3 * 60 + 12) * MIN, '3 h 12 min'],
+    [(24 * 60 + 5) * MIN, '1 d 0 h'],
+    [(2 * 24 * 60 + 4 * 60 + 30) * MIN, '2 d 4 h']
   ])('%i ms -> %s', (ms, expected) => {
-    expect(upLabel(ms)).toBe(expected)
+    expect(runningFor(ms)).toBe(expected)
   })
 })
 
@@ -206,7 +195,23 @@ describe('serverDot / serverStatusText', () => {
     const failed = { status: 'stopped', installState: 'failed' } as const
     expect(serverDot(installing)).toContain('bg-warn')
     expect(serverStatusText(installing)).toBe('Installing…')
-    expect(serverDot(failed)).toBe('bg-danger')
+    expect(serverDot(failed)).toBe('bg-off')
     expect(serverStatusText(failed)).toBe('Install failed')
+  })
+})
+
+describe('serverLine', () => {
+  const running = { status: 'running', installState: 'ready' } as const
+
+  it('says who is online while running', () => {
+    expect(serverLine(running, 0)).toBe('No one online')
+    expect(serverLine(running, 1)).toBe('1 player online')
+    expect(serverLine(running, 12)).toBe('12 players online')
+  })
+
+  it('says the state until the count is known and whenever it is not running', () => {
+    expect(serverLine(running, undefined)).toBe('Running')
+    expect(serverLine({ status: 'stopped', installState: 'ready' }, 3)).toBe('Stopped')
+    expect(serverLine({ status: 'running', installState: 'installing' }, 3)).toBe('Installing…')
   })
 })

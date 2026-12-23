@@ -6,7 +6,6 @@ describe('sectionsFor', () => {
     expect(sectionsFor('vanilla').map((s) => s.id)).toEqual([
       'overview',
       'console',
-      'properties',
       'backups',
       'databases',
       'connect',
@@ -19,15 +18,14 @@ describe('sectionsFor', () => {
     expect(sectionsFor('fabric').find((s) => s.id === 'content')?.label).toBe('Mods')
   })
 
-  it('keeps the sidebar order', () => {
+  it('keeps the tab order', () => {
     expect(sectionsFor('neoforge').map((s) => s.label)).toEqual([
       'Dashboard',
       'Console',
       'Mods',
-      'Config',
       'Backups',
       'Databases',
-      'Connect',
+      'Invite',
       'Settings'
     ])
   })

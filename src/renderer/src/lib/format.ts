@@ -14,13 +14,13 @@ export const STATUS_LABEL: Record<ServerStatus, string> = {
   crashed: 'Crashed'
 }
 
-/** Square marks told apart by shape as well as colour: hollow is off, filled is not. */
+/** The colour of the small square next to a server's state, which is always written out too. */
 export const STATUS_DOT: Record<ServerStatus, string> = {
-  stopped: 'border-2 border-danger',
+  stopped: 'bg-off',
   starting: 'bg-warn animate-pulse',
   running: 'bg-ok-text',
   stopping: 'bg-warn animate-pulse',
-  crashed: 'bg-danger'
+  crashed: 'bg-off'
 }
 
 type ServerState = Pick<ServerView, 'status' | 'installState'>
@@ -28,7 +28,7 @@ type ServerState = Pick<ServerView, 'status' | 'installState'>
 /** The status dot for a server: its install state until installed, then its run status. */
 export function serverDot(server: ServerState): string {
   if (server.installState === 'installing') return 'bg-warn animate-pulse'
-  if (server.installState === 'failed') return 'bg-danger'
+  if (server.installState === 'failed') return 'bg-off'
   return STATUS_DOT[server.status]
 }
 
@@ -37,6 +37,14 @@ export function serverStatusText(server: ServerState): string {
   if (server.installState === 'installing') return 'Installing…'
   if (server.installState === 'failed') return 'Install failed'
   return STATUS_LABEL[server.status]
+}
+
+/** The sidebar's line under a server's name: who is on while it runs, otherwise its state. */
+export function serverLine(server: ServerState, online: number | undefined): string {
+  if (server.installState !== 'ready' || server.status !== 'running' || online === undefined)
+    return serverStatusText(server)
+  if (online === 0) return 'No one online'
+  return `${online} ${online === 1 ? 'player' : 'players'} online`
 }
 
 export const TYPE_BLURB: Record<ServerType, string> = {
@@ -132,11 +140,6 @@ export function serverAddress(server: Pick<ServerView, 'port' | 'tunnel'>): stri
   return tunnel?.enabled && tunnel.address ? tunnel.address : `localhost:${server.port}`
 }
 
-export function javaLabel(javaPath?: string): string {
-  if (!javaPath) return 'Java auto'
-  return javaPath.split(/[\\/]/).pop() || javaPath
-}
-
 /** "just now", "5 min ago", "3 h ago", "2 days ago". */
 export function formatAgo(ms: number): string {
   const minutes = Math.floor(ms / 60_000)
@@ -173,14 +176,14 @@ export function backupHint(
   }
 }
 
-/** Header uptime: "up 12 min", "up 3 h 12 min", "up 2 d 4 h". */
-export function upLabel(ms: number): string {
+/** The header's "Running for …": "12 min", "3 h 12 min", "2 d 4 h". */
+export function runningFor(ms: number): string {
   const minutes = Math.floor(Math.max(0, ms) / 60_000)
-  if (minutes < 1) return 'up less than a minute'
-  if (minutes < 60) return `up ${minutes} min`
+  if (minutes < 1) return 'less than a minute'
+  if (minutes < 60) return `${minutes} min`
   const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `up ${hours} h ${minutes % 60} min`
-  return `up ${Math.floor(hours / 24)} d ${hours % 24} h`
+  if (hours < 24) return `${hours} h ${minutes % 60} min`
+  return `${Math.floor(hours / 24)} d ${hours % 24} h`
 }
 
 /** The next local occurrence of a 'HH:MM' time: today if still ahead, else tomorrow. */

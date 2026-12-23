@@ -4,7 +4,7 @@ import { api, errorMessage } from '../lib/api'
 import { countIssues } from '../lib/dashboard'
 import { matchesFilter, parseLogLevel, type LogFilter, type ParsedLine } from '../lib/logLevel'
 import { LogLine } from './LogLine'
-import { Button, tabClass, TextLink } from './ui'
+import { Button, TextLink } from './ui'
 
 interface Line extends ParsedLine {
   id: number
@@ -27,7 +27,7 @@ function historyFor(serverId: string): string[] {
 }
 
 const FILTERS: { value: LogFilter; label: string }[] = [
-  { value: 'all', label: 'All' },
+  { value: 'all', label: 'Everything' },
   { value: 'warnings', label: 'Warnings' },
   { value: 'chat', label: 'Chat' }
 ]
@@ -83,6 +83,17 @@ export function ConsolePanel({
     const el = scrollRef.current
     if (el && stickToBottom.current) el.scrollTop = el.scrollHeight
   }, [lines, filter])
+
+  // A resized window rewraps the lines, which would otherwise leave the newest ones out of view.
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    const observer = new ResizeObserver(() => {
+      if (stickToBottom.current) el.scrollTop = el.scrollHeight
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
 
   function onScroll() {
     const el = scrollRef.current
@@ -156,11 +167,11 @@ export function ConsolePanel({
   return (
     <section
       aria-label="Console"
-      className={`flex min-h-0 flex-col overflow-hidden rounded-card border border-border bg-console ${className}`}
+      className={`flex min-h-0 flex-col overflow-hidden rounded-card bg-console ${className}`}
     >
-      <div className="flex shrink-0 items-center gap-4 border-b border-border px-3.5 text-[13px]">
-        <h2 className="font-semibold text-text">Console</h2>
-        <div role="group" aria-label="Filter console" className="flex flex-1 gap-4">
+      <div className="flex shrink-0 items-center gap-3 px-4 pb-1.5 pt-2.5">
+        <h2 className="text-[15px] font-semibold text-text">Console</h2>
+        <div role="group" aria-label="Filter console" className="flex flex-1 gap-0.5">
           {FILTERS.map((f) => (
             <button
               key={f.value}
@@ -168,7 +179,9 @@ export function ConsolePanel({
               aria-pressed={f.value === filter}
               title={f.value === 'warnings' && issueText ? `${issueText} in this run` : undefined}
               onClick={() => setFilter(f.value)}
-              className={tabClass(f.value === filter)}
+              className={`flex items-center gap-1.5 rounded-[4px] px-2.5 py-1 text-[13px] font-medium transition-colors ${
+                f.value === filter ? 'bg-panel text-text' : 'text-muted hover:text-text'
+              }`}
             >
               {f.label}
               {f.value === 'warnings' && issueCount > 0 && (
@@ -179,14 +192,14 @@ export function ConsolePanel({
             </button>
           ))}
         </div>
-        {onOpenFull && <TextLink onClick={onOpenFull}>Full log</TextLink>}
+        {onOpenFull && <TextLink onClick={onOpenFull}>Open full console</TextLink>}
       </div>
 
       <div className="relative min-h-0 flex-1">
         <div
           ref={scrollRef}
           onScroll={onScroll}
-          className="absolute inset-0 overflow-auto px-3.5 py-2.5 font-mono text-[12.5px] leading-5"
+          className="absolute inset-0 overflow-auto px-4 pb-2.5 pt-1 font-mono text-[13px] leading-[21px]"
         >
           {lines.length === 0 ? (
             <div className="font-sans text-sm text-muted">
@@ -201,25 +214,19 @@ export function ConsolePanel({
           )}
         </div>
         {!atBottom && (
-          <Button
-            size="sm"
-            className="absolute bottom-3 right-4 bg-panel shadow-lg"
-            onClick={jumpToLatest}
-          >
+          <Button size="sm" className="absolute bottom-3 right-4" onClick={jumpToLatest}>
             Jump to latest
           </Button>
         )}
       </div>
 
       {error && (
-        <p className="border-t border-bad-border bg-bad-bg px-3.5 py-2 text-sm text-danger">
-          {error}
-        </p>
+        <p className="mx-2 mb-2 rounded-btn bg-bad-bg px-3 py-2 text-sm text-danger">{error}</p>
       )}
 
-      <div className="flex shrink-0 items-center gap-2 border-t border-border py-1.5 pl-3.5 pr-2 focus-within:border-mark">
+      <div className="mx-2 mb-2 flex shrink-0 items-center gap-2 rounded-md bg-panel p-2 pl-3 outline-2 -outline-offset-2 outline-transparent focus-within:outline-mark">
         <input
-          className="h-8 min-w-0 flex-1 bg-transparent font-mono text-[13px] text-text outline-none placeholder:text-muted"
+          className="h-7 min-w-0 flex-1 bg-transparent font-mono text-[13px] text-text outline-none placeholder:text-muted"
           placeholder={
             canSend ? 'Type a command, for example: say Hello' : 'Start the server to send commands'
           }
@@ -229,7 +236,7 @@ export function ConsolePanel({
           onChange={(e) => setCommand(e.target.value)}
           onKeyDown={onKeyDown}
         />
-        <Button disabled={!canSend || !command.trim()} onClick={() => void send()}>
+        <Button size="sm" disabled={!canSend || !command.trim()} onClick={() => void send()}>
           Send
         </Button>
       </div>

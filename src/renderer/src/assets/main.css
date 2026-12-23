@@ -1,51 +1,67 @@
 @import 'tailwindcss';
 
 /*
- * Text is at least 4.5:1 and control edges at least 3:1 against every surface they sit on.
- * Blue marks actions and what's selected; green, amber and red only ever mean status.
+ * Surfaces keep a fixed lightness and take their hue from the open server (see useServerTint), so
+ * contrast is the same for every server: text is at least 4.5:1, and a field's edge 3:1 against
+ * its fill. Blue marks actions; green, amber and red only ever mean status, and Start.
  */
+:root {
+  --tint-h: 265;
+  --tint-c: 0.008;
+}
+
 @theme {
-  --color-bg: #1b1e22;
-  --color-sidebar: #15171a;
-  --color-panel: #23272c;
-  --color-panel-2: #2a2f35;
-  --color-console: #15171a;
-  --color-nav-active: #2a2f35;
-  --color-border: #343a42;
-  --color-border-soft: #343a42;
-  --color-border-strong: #69727e;
-  --color-text: #eef0f2;
-  --color-text-2: #d3d7dc;
-  --color-muted: #aeb5be;
-  --color-nav: #aeb5be;
-  --color-faint: #9aa2ad;
+  --color-bg: oklch(0.245 var(--tint-c) var(--tint-h));
+  --color-sidebar: oklch(0.2 var(--tint-c) var(--tint-h));
+  --color-console: oklch(0.2 var(--tint-c) var(--tint-h));
+  /* Fields, and anything else sunk into a panel. */
+  --color-inset: oklch(0.2 var(--tint-c) var(--tint-h));
+  --color-panel: oklch(0.293 var(--tint-c) var(--tint-h));
+  --color-panel-2: oklch(0.335 var(--tint-c) var(--tint-h));
+  /* Buttons and other things you can press. */
+  --color-raise: oklch(0.375 calc(var(--tint-c) * 1.15) var(--tint-h));
+  --color-raise-2: oklch(0.425 calc(var(--tint-c) * 1.15) var(--tint-h));
+  --color-nav-active: oklch(0.293 var(--tint-c) var(--tint-h));
+  --color-border: oklch(0.355 var(--tint-c) var(--tint-h));
+  --color-border-soft: oklch(0.355 var(--tint-c) var(--tint-h));
+  --color-border-strong: oklch(0.53 var(--tint-c) var(--tint-h));
+  --color-text: oklch(0.965 0.004 var(--tint-h));
+  --color-text-2: oklch(0.88 0.008 var(--tint-h));
+  --color-nav: oklch(0.88 0.008 var(--tint-h));
+  --color-muted: oklch(0.765 0.012 var(--tint-h));
+  --color-faint: oklch(0.76 0.012 var(--tint-h));
+  /* The open server's own colour, under its open tab. */
+  --color-block: oklch(0.74 calc(var(--tint-c) * 9) var(--tint-h));
   /* Solid blue under white text; mark is the lighter one for lines, bars and focus. */
-  --color-accent: #2c6be0;
-  --color-accent-hover: #245bc2;
+  --color-accent: #3767e6;
+  --color-accent-hover: #2c57cc;
   --color-accent-ink: #ffffff;
-  --color-mark: #5b95f5;
-  --color-idle: #4a525d;
-  --color-link: #8ab4ff;
-  --color-info: #8ab4ff;
-  --color-warn: #e9b44c;
-  --color-danger: #ff8a84;
-  --color-ok-bg: #1a2b23;
-  --color-ok-text: #5ccb8f;
-  --color-ok-border: #2b4d3b;
-  --color-bad-bg: #33211f;
-  --color-bad-border: #5e3532;
+  --color-go: #22804a;
+  --color-go-hover: #1b6d3e;
+  --color-mark: #7ea2ff;
+  --color-idle: oklch(0.45 var(--tint-c) var(--tint-h));
+  --color-link: #a3bdff;
+  --color-info: #a3bdff;
+  --color-warn: #f2bd55;
+  --color-danger: #ff9a93;
+  --color-ok-bg: #1c4630;
+  --color-ok-text: #6fdc9d;
+  --color-ok-border: #1c4630;
+  --color-bad-bg: #4b2523;
+  --color-bad-border: #4b2523;
+  --color-off: #ef6a63;
   --color-stop-bg: #c8373a;
   --color-stop-hover: #ad2d30;
-  --color-info-bg: #1c2738;
-  --color-info-border: #2f4568;
-  --color-warn-bg: #2e281a;
-  --color-warn-border: #55472a;
+  --color-info-bg: #263a63;
+  --color-info-border: #263a63;
+  --color-warn-bg: #46381a;
+  --color-warn-border: #46381a;
 
-  --radius-card: 8px;
+  --radius-card: 9px;
   --radius-btn: 5px;
-  --radius-sm: 4px;
+  --radius-sm: 3px;
 
-  --font-sans: 'IBM Plex Sans Variable', 'Segoe UI', system-ui, sans-serif;
+  --font-sans: 'Rubik Variable', 'Segoe UI', system-ui, sans-serif;
   --font-mono: 'IBM Plex Mono', Consolas, monospace;
 }
 
@@ -79,6 +95,20 @@ body {
   }
 }
 
+/*
+ * Anything you press is solid with a darker lower edge, like Minecraft's own buttons, and goes
+ * down when pressed. The padding keeps the label centred on the lighter part.
+ */
+@utility keycap {
+  padding-bottom: 2px;
+  box-shadow: inset 0 -3px 0 rgb(0 0 0 / 0.22);
+  &:active:not(:disabled) {
+    padding-bottom: 0;
+    box-shadow: none;
+    transform: translateY(1px);
+  }
+}
+
 /* Sliders: the browser's own track turns white next to a dark accent colour. */
 input[type='range'] {
   appearance: none;
@@ -87,7 +117,7 @@ input[type='range'] {
 }
 
 input[type='range']::-webkit-slider-runnable-track {
-  height: 4px;
+  height: 6px;
   border-radius: 2px;
   background: var(--color-border-strong);
 }
@@ -95,9 +125,9 @@ input[type='range']::-webkit-slider-runnable-track {
 input[type='range']::-webkit-slider-thumb {
   appearance: none;
   width: 16px;
-  height: 16px;
-  margin-top: -6px;
-  border-radius: 8px;
+  height: 20px;
+  margin-top: -7px;
+  border-radius: 3px;
   background: var(--color-mark);
 }
 

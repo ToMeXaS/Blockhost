@@ -1,6 +1,6 @@
 import { useMemo, useState, type MouseEvent } from 'react'
 import type { ServerView } from '../../../shared/types'
-import type { useServerStats } from '../hooks/useServerStats'
+import type { ServerStats } from '../hooks/useServerStats'
 import {
   chartSegments,
   smoothPath,
@@ -17,7 +17,11 @@ const WIDTH = 600
 const HEIGHT = 220
 const BOX = { width: WIDTH, top: 12, bottom: HEIGHT - 6 }
 
-const METRIC_LABELS: Record<UsageMetric, string> = { cpu: 'CPU', ram: 'RAM', tps: 'TPS' }
+const METRIC_LABELS: Record<UsageMetric, string> = {
+  cpu: 'Processor',
+  ram: 'Memory',
+  tps: 'Game speed'
+}
 
 function MetricChart({
   values,
@@ -117,7 +121,7 @@ function MetricChart({
         )}
         {hover !== null && (
           <div
-            className="pointer-events-none absolute top-0 min-w-[120px] whitespace-nowrap rounded-btn border border-border bg-panel px-3 py-2 shadow-lg"
+            className="pointer-events-none absolute top-0 min-w-[120px] whitespace-nowrap rounded-btn bg-raise-2 px-3 py-2 shadow-lg"
             style={{
               left: `${(x / WIDTH) * 100}%`,
               transform: x > WIDTH / 2 ? 'translateX(calc(-100% - 10px))' : 'translateX(10px)'
@@ -135,15 +139,15 @@ function MetricChart({
 
 export type UsageView = UsageMetric | 'all'
 
-/** The last hour as a chart: one metric, or all of them together. */
-export function UsageCard({
+/** The last hour in detail: one metric with a scale, or all of them together. */
+export function UsageDetail({
   server,
   stats,
   view,
   onView
 }: {
   server: ServerView
-  stats: ReturnType<typeof useServerStats>
+  stats: ServerStats
   view: UsageView
   onView: (view: UsageView) => void
 }) {
@@ -160,10 +164,10 @@ export function UsageCard({
   ]
 
   return (
-    <section>
+    <div className="mt-4 border-t border-border-soft pt-3.5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-4">
-          <h2 className="text-sm font-semibold text-text">Usage in the last hour</h2>
+          <h3 className="text-[13px] font-medium text-text-2">The last hour</h3>
           {view === 'all' && <PerformanceLegend showTps={stats.tpsSupported} />}
         </div>
         <Segmented label="Show in the chart" options={options} value={view} onChange={onView} />
@@ -181,6 +185,6 @@ export function UsageCard({
           <MetricChart values={usageValues(data, view)} metric={view} allocatedMb={server.ramMb} />
         )}
       </div>
-    </section>
+    </div>
   )
 }

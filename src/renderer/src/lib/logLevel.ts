@@ -31,6 +31,10 @@ export function parseLogLevel(text: string): ParsedLine {
   return { level: 'plain', tagEnd: 0 }
 }
 
+/** Someone joined: worth spotting in a busy log. */
+export const isJoin = (level: LogLevel, text: string): boolean =>
+  level === 'info' && /(^|\s)\S+ joined the game$/.test(text.trimEnd())
+
 export function matchesFilter(level: LogLevel, filter: LogFilter): boolean {
   if (filter === 'warnings') return level === 'warn' || level === 'error'
   if (filter === 'chat') return level === 'chat'

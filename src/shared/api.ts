@@ -102,6 +102,7 @@ export const INVOKE_CHANNELS = [
   'java:install',
   'system:info',
   'system:netInfo',
+  'system:lanIps',
   'system:checkPort',
   'system:pickFolder',
   'system:pickJava',

@@ -1,6 +1,8 @@
+import { useServerBlock } from '../hooks/useServerBlocks'
 import { useServerIcon } from '../hooks/useServerIcon'
-import { Logo } from './icons'
+import { BlockTile } from './BlockTile'
 
+/** A server's own icon, or the block that stands in for it. */
 export function ServerIcon({
   serverId,
   size,
@@ -11,8 +13,8 @@ export function ServerIcon({
   className?: string
 }) {
   const icon = useServerIcon(serverId)
-  const radius = size <= 20 ? 'rounded-sm' : 'rounded-btn'
-  if (icon) {
+  const block = useServerBlock(serverId)
+  if (icon)
     return (
       <img
         src={icon}
@@ -21,17 +23,15 @@ export function ServerIcon({
         height={size}
         draggable={false}
         style={{ imageRendering: 'pixelated', width: size, height: size }}
-        className={`shrink-0 ${radius} ${className}`}
+        className={`shrink-0 rounded-sm ${className}`}
       />
     )
-  }
+  if (icon === null && block) return <BlockTile block={block} size={size} className={className} />
   return (
     <span
       aria-hidden="true"
       style={{ width: size, height: size }}
-      className={`flex shrink-0 items-center justify-center bg-[#2f5d2c] ${radius} ${className}`}
-    >
-      <Logo style={{ width: size * 0.55, height: size * 0.55 }} />
-    </span>
+      className={`block shrink-0 rounded-sm bg-panel-2 ${className}`}
+    />
   )
 }

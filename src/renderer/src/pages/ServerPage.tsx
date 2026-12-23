@@ -3,6 +3,7 @@ import type { ServerView } from '../../../shared/types'
 import { useStopConfirm } from '../components/ConfirmDialog'
 import { ConsolePanel } from '../components/ConsolePanel'
 import { InstallPanel } from '../components/InstallPanel'
+import { SectionTabs } from '../components/SectionTabs'
 import { ServerHeader } from '../components/ServerHeader'
 import { useToast } from '../components/Toaster'
 import { Button, ErrorText, Notice, pageClass } from '../components/ui'
@@ -17,7 +18,6 @@ import { ConnectSection } from './sections/ConnectSection'
 import { ContentSection } from './sections/ContentSection'
 import { DatabasesSection } from './sections/DatabasesSection'
 import { OverviewSection } from './sections/OverviewSection'
-import { PropertiesSection } from './sections/PropertiesSection'
 import { SettingsSection } from './sections/SettingsSection'
 
 const FORCE_KILL_AFTER_MS = 30_000
@@ -25,6 +25,8 @@ const FORCE_KILL_AFTER_MS = 30_000
 interface Props {
   server: ServerView
   section: Section
+  /** Plugin or mod updates available for this server. */
+  contentUpdates: number
   online: string[]
   onSection: (section: Section) => void
   onChanged: () => void
@@ -44,7 +46,7 @@ function useNow(active: boolean, intervalMs: number): number {
 }
 
 export function ServerPage(props: Props) {
-  const { server, section, online, onSection, onChanged, onDeleted } = props
+  const { server, section, contentUpdates, online, onSection, onChanged, onDeleted } = props
   const toast = useToast()
   const autoRestart = useAutoRestart(server.id)
   const stopConfirm = useStopConfirm()
@@ -112,6 +114,8 @@ export function ServerPage(props: Props) {
     }
   }
 
+  const start = () => void run(() => api.start(server.id))
+
   const ready = server.installState === 'ready'
   // Any start (button, auto-restart, start on launch) waits for the database engine first.
   const waitingForDb =
@@ -130,14 +134,14 @@ export function ServerPage(props: Props) {
     <div className="relative flex min-h-0 flex-1 flex-col">
       {/* The extra 6px matches the scrollbar space the page area below reserves. */}
       <div className="border-b border-border pr-1.5">
-        <div className={`${pageClass} space-y-3 !py-3`}>
+        <div className={`${pageClass} space-y-3 !pb-0 !pt-4`}>
           <ServerHeader
             server={server}
             now={now}
             busy={busy}
             canForceKill={server.status === 'stopping' && showKill}
             autoRestart={autoRestart}
-            onStart={() => void run(() => api.start(server.id))}
+            onStart={start}
             onStop={() =>
               stopConfirm.confirm(
                 server,
@@ -187,6 +191,17 @@ export function ServerPage(props: Props) {
               )}
             </div>
           )}
+
+          {ready ? (
+            <SectionTabs
+              type={server.type}
+              section={section}
+              contentUpdates={contentUpdates}
+              onSection={onSection}
+            />
+          ) : (
+            <div className="h-1" />
+          )}
         </div>
       </div>
 
@@ -235,16 +250,14 @@ export function ServerPage(props: Props) {
               {section === 'overview' && (
                 <OverviewSection
                   server={server}
-                  online={online}
                   maxPlayers={maxPlayers}
+                  busy={busy}
+                  onStart={start}
                   onSection={onSection}
                 />
               )}
               {section === 'console' && <ConsolePanel server={server} className="h-full" />}
               {section === 'content' && <ContentSection server={server} />}
-              {section === 'properties' && (
-                <PropertiesSection server={server} onChanged={changed} />
-              )}
               {section === 'settings' && (
                 <SettingsSection
                   server={server}

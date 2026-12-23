@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
+import { useCopy } from '../hooks/useCopy'
 import { CheckIcon, CopyIcon } from './icons'
+import { Button } from './ui'
 
 export type CopyProps = { copied: boolean; onCopy: () => void }
 
@@ -21,6 +23,37 @@ export function CopyButton({
   )
 }
 
+/** A button that says Copy, then Copied, without changing its width. */
+export function CopyTextButton({
+  value,
+  label,
+  size = 'sm',
+  variant = 'secondary',
+  className = ''
+}: {
+  value: string
+  label: string
+  size?: 'sm' | 'md'
+  variant?: 'primary' | 'secondary'
+  className?: string
+}) {
+  const { copied, copy } = useCopy()
+  return (
+    <Button
+      size={size}
+      variant={variant}
+      aria-label={copied ? 'Copied' : label}
+      onClick={() => copy(value)}
+      className={className}
+    >
+      <span className="grid">
+        <span className={`col-start-1 row-start-1 ${copied ? 'invisible' : ''}`}>Copy</span>
+        <span className={`col-start-1 row-start-1 ${copied ? '' : 'invisible'}`}>Copied</span>
+      </span>
+    </Button>
+  )
+}
+
 /**
  * Compact monospace value with a copy button. `display` replaces the shown text (for masked
  * values); `extra` sits before the copy button; without `onCopy` there is no copy button.
@@ -39,7 +72,7 @@ export function CopyRow({
   copyLabel?: string
 }) {
   return (
-    <div className="flex min-h-9 items-center gap-2 rounded-btn border border-border-soft bg-sidebar py-1 pr-1 pl-3">
+    <div className="flex min-h-9 items-center gap-2 rounded-btn bg-inset py-1 pr-1 pl-3">
       <code
         className="min-w-0 flex-1 truncate font-mono text-sm text-text"
         title={display === undefined ? value : undefined}

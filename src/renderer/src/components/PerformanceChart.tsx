@@ -24,7 +24,7 @@ export function PerformanceLegend({ showTps }: { showTps: boolean }) {
     <div className="flex items-center gap-4 text-xs text-muted">
       <span className="flex items-center gap-1.5">
         <span className="h-[3px] w-2.5 rounded-sm bg-mark" />
-        CPU %
+        Processor %
       </span>
       <span className="flex items-center gap-1.5">
         <span className="h-[3px] w-2.5 rounded-sm bg-text-2" />
@@ -33,7 +33,7 @@ export function PerformanceLegend({ showTps }: { showTps: boolean }) {
       {showTps && (
         <span className="flex items-center gap-1.5">
           <span className="w-2.5 border-t-2 border-dashed border-faint" />
-          TPS
+          Game speed
         </span>
       )}
     </div>
@@ -148,16 +148,18 @@ export function PerformanceChart({ points, allocatedMb, showTps }: Props) {
         </svg>
         {point && (
           <div
-            className="pointer-events-none absolute top-2 rounded-btn border border-border bg-panel px-3 py-2 text-xs leading-5 text-text-2"
+            className="pointer-events-none absolute top-2 rounded-btn bg-raise-2 px-3 py-2 text-xs leading-5 text-text-2"
             style={{
               left: `${(x / WIDTH) * 100}%`,
               transform: x > WIDTH / 2 ? 'translateX(calc(-100% - 8px))' : 'translateX(8px)'
             }}
           >
             <div className="text-faint">{formatUptime(Date.now() - point.at)} ago</div>
-            <div>CPU {pct(point.cpu)}</div>
+            <div>Processor {pct(point.cpu)}</div>
             <div>Memory {gb(point.mem)}</div>
-            {showTps && <div>TPS {point.tps === null ? '—' : point.tps.toFixed(1)}</div>}
+            {showTps && (
+              <div>Game speed {point.tps === null ? '—' : `${point.tps.toFixed(1)} TPS`}</div>
+            )}
           </div>
         )}
       </div>

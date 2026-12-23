@@ -5,7 +5,9 @@ import { useToast } from './components/Toaster'
 import { ErrorText, pageClass } from './components/ui'
 import { useContentUpdates } from './hooks/useContentUpdates'
 import { useOnlinePlayers } from './hooks/useOnlinePlayers'
+import { syncServerBlocks } from './hooks/useServerBlocks'
 import { useServers } from './hooks/useServers'
+import { useServerTint } from './hooks/useServerTint'
 import { api } from './lib/api'
 import { resolveSection, type Section } from './lib/routes'
 import {
@@ -85,6 +87,7 @@ export default function App() {
   const online = useOnlinePlayers(current?.id, current?.status)
   const contentUpdates = useContentUpdates(current?.id ?? null)
   const activeId = route.name === 'server' ? route.id : null
+  useServerTint(current?.id)
 
   /** Goes to `next`, once the user agrees to drop any unsaved changes that would close. */
   const navigate = (next: Route) => {
@@ -135,6 +138,7 @@ export default function App() {
   useEffect(() => {
     if (!loaded || error) return
     const ids = servers.map((s) => s.id)
+    syncServerBlocks(ids)
     const before = previousIds.current
     previousIds.current = ids
     const r = routeRef.current
@@ -165,10 +169,7 @@ export default function App() {
       active={route.name}
       servers={servers}
       current={current}
-      section={route.name === 'server' ? route.section : undefined}
-      contentUpdates={contentUpdates}
       offline={offline}
-      onSection={setSection}
       onOpenServer={openServer}
       onHome={() => void goLanding()}
       onNewServer={goNew}
@@ -194,6 +195,7 @@ export default function App() {
             key={current.id}
             server={current}
             section={route.section}
+            contentUpdates={contentUpdates}
             online={online}
             onSection={setSection}
             onChanged={() => void refresh()}

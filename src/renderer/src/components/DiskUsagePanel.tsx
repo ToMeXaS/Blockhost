@@ -3,7 +3,7 @@ import { useBackupHint } from '../hooks/useBackupHint'
 import { useDiskUsage } from '../hooks/useDiskUsage'
 import { fillLevel, formatBytes } from '../lib/format'
 
-const BAR_COLOR = { ok: 'bg-mark', warn: 'bg-warn', over: 'bg-danger' } as const
+const BAR_COLOR = { ok: 'bg-faint', warn: 'bg-warn', over: 'bg-danger' } as const
 
 function Bar({ label, ratio }: { label: string; ratio: number }) {
   return (
@@ -50,19 +50,27 @@ export function DiskWarnings({ server }: { server: ServerView }) {
   )
 }
 
-/** "58 GB free" on the server's drive, amber once the drive is nearly full. */
+/** "58 GB free on C:", amber once the drive is nearly full. */
 export function DiskFree({ server }: { server: ServerView }) {
   const usage = useDiskUsage(server.id)
   if (!usage || usage.totalBytes <= 0) return null
   const nearlyFull = fillLevel(1 - usage.freeBytes / usage.totalBytes) !== 'ok'
   const sizes = [
-    `Drive ${usage.drive}`,
-    `this server uses ${formatBytes(usage.serverBytes)}`,
+    `This server uses ${formatBytes(usage.serverBytes)}`,
     ...(usage.backupsBytes ? [`its backups use ${formatBytes(usage.backupsBytes)}`] : [])
   ]
   return (
     <span title={sizes.join(', ')} className={nearlyFull ? 'text-warn' : ''}>
-      {formatBytes(usage.freeBytes)} free
+      {formatBytes(usage.freeBytes)} free on {usage.drive}
     </span>
+  )
+}
+
+/** How full the server's drive is, under the free space. */
+export function DriveBar({ server }: { server: ServerView }) {
+  const usage = useDiskUsage(server.id)
+  if (!usage || usage.totalBytes <= 0) return null
+  return (
+    <Bar label={`Space used on ${usage.drive}`} ratio={1 - usage.freeBytes / usage.totalBytes} />
   )
 }

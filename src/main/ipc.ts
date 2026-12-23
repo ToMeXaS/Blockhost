@@ -342,6 +342,8 @@ export function registerIpc(
     publicIp: await publicIp(http),
     port
   }))
+  // Without the public address, which takes a request to an outside service.
+  handle('system:lanIps', z.tuple([]), () => lanIps())
   handle('system:checkPort', z.tuple([portSchema]), (port) => isPortFree(port))
   handle('system:pickFolder', z.tuple([]), () =>
     openDialog({

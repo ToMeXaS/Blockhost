@@ -54,7 +54,7 @@ function Progress({ percent }: { percent: number }) {
   )
 }
 
-/** Sidebar footer: app version, update progress, and the update options menu. */
+/** Sidebar footer: update progress, free disk space (or the app version), and the options menu. */
 export function UpdateCard({ aside }: { aside?: ReactNode }) {
   const status = useUpdateStatus()
   // Once dismissed, periodic re-checks don't keep reviving the error; a manual check does.
@@ -113,7 +113,7 @@ export function UpdateCard({ aside }: { aside?: ReactNode }) {
     {
       label: 'Check for updates',
       icon: <RestartIcon />,
-      hint: !enabled ? 'Only in the installed app' : undefined,
+      hint: enabled ? `You have ${status.currentVersion}` : 'Only in the installed app',
       disabled: !enabled || busy,
       onSelect: check
     },
@@ -228,8 +228,9 @@ export function UpdateCard({ aside }: { aside?: ReactNode }) {
         </div>
       )}
       <div className="flex items-center gap-1 text-muted">
-        <span className="min-w-0 flex-1 truncate">{aside}</span>
-        <span title={`Blockhost ${status.currentVersion}`}>{status.currentVersion}</span>
+        <span className="min-w-0 flex-1 truncate">
+          {aside ?? `Version ${status.currentVersion}`}
+        </span>
         <Menu
           label="Blockhost options"
           align="right"
