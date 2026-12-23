@@ -1,109 +1,93 @@
-import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
-import type { ServerPatch, ServerView } from '../../../../../shared/types'
-import { useToast } from '../../../components/Toaster'
-import { inputClass } from '../../../components/ui'
-import { api, errorMessage } from '../../../lib/api'
+import { createContext, useContext, type ReactNode } from 'react'
+import { settingTitle, type ServerSettingId } from '../../../lib/settingsIndex'
 
-/** Commits a field on Enter by blurring it, so onBlur is the one place that saves. */
-export const blurOnEnter = (e: KeyboardEvent<HTMLInputElement>) => {
-  if (e.key === 'Enter') e.currentTarget.blur()
+interface Search {
+  query: string
+  /** Blockhost's own settings that match; null while nothing is searched for. */
+  shown: ReadonlySet<ServerSettingId> | null
 }
 
-export function SettingRow({
+export const SettingsSearch = createContext<Search>({ query: '', shown: null })
+
+/** One group of settings, titled like its entry in the list on the left. */
+export function GroupPanel({
   title,
-  helper,
+  aside,
   children
 }: {
   title: string
-  helper: ReactNode
+  aside?: ReactNode
   children: ReactNode
 }) {
   return (
-    <div className="flex items-center justify-between gap-6 border-t border-border py-3 first:border-t-0 first:pt-0">
-      <div className="min-w-0">
-        <p className="text-sm font-medium text-text">{title}</p>
-        <p className="mt-0.5 text-[13px] text-muted">{helper}</p>
+    <section className="rounded-card bg-panel px-[18px] py-4">
+      <div className="mb-3.5 flex items-center justify-between gap-4">
+        <h2 className="min-w-0 truncate text-lg font-semibold leading-6">{title}</h2>
+        {aside}
       </div>
-      <div className="flex shrink-0 items-center gap-3">{children}</div>
-    </div>
+      {children}
+    </section>
   )
 }
 
-/** A field that saves when it is left or Enter is pressed; Escape and failed saves undo it. */
-export function CommitInput({
-  value,
-  label,
-  width,
-  numeric = false,
-  disabled = false,
-  onCommit
+/** A setting: what it is on the left, its control on the right. */
+export function Row({
+  title,
+  keyName,
+  helper,
+  wide = false,
+  children
 }: {
-  /** The saved value, or null while it is unknown. */
-  value: string | null
-  label: string
-  /** Width class for the field, e.g. `w-24`. */
-  width: string
-  numeric?: boolean
-  disabled?: boolean
-  /** Saves the trimmed text; false puts the saved value back. */
-  onCommit: (text: string) => Promise<boolean>
+  title: ReactNode
+  /** Its name in the file, shown on hover and while searching. */
+  keyName?: string
+  helper?: ReactNode
+  /** Gives the control the room instead of the text. */
+  wide?: boolean
+  children: ReactNode
 }) {
-  const [draft, setDraft] = useState(value ?? '')
-  const [saving, setSaving] = useState(false)
-  useEffect(() => setDraft(value ?? ''), [value])
-
-  async function commit() {
-    const text = draft.trim()
-    if (value === null || text === value) {
-      setDraft(value ?? '')
-      return
-    }
-    setSaving(true)
-    if (!(await onCommit(text))) setDraft(value)
-    setSaving(false)
-  }
-
+  const { query } = useContext(SettingsSearch)
   return (
-    <div className={width}>
-      <input
-        aria-label={label}
-        inputMode={numeric ? 'numeric' : undefined}
-        className={inputClass}
-        disabled={disabled || saving || value === null}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => void commit()}
-        onKeyDown={(e) => {
-          blurOnEnter(e)
-          if (e.key === 'Escape') setDraft(value ?? '')
-        }}
-      />
+    <div className="group/row flex items-center justify-between gap-6 border-t border-border py-3 first:border-t-0 first:pt-0 last:pb-0">
+      <div className={wide ? 'w-44 shrink-0' : 'min-w-0 flex-1'}>
+        <div className="flex items-baseline gap-2">
+          <span className="font-medium text-text" title={keyName}>
+            {title}
+          </span>
+          {keyName && (
+            <span
+              className={`min-w-0 flex-1 basis-0 truncate font-mono text-xs text-muted transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100 ${
+                query ? '' : 'opacity-0'
+              }`}
+            >
+              {keyName}
+            </span>
+          )}
+        </div>
+        {helper && <p className="mt-0.5 text-[13px] text-muted">{helper}</p>}
+      </div>
+      <div
+        className={
+          wide ? 'min-w-0 max-w-[460px] flex-1' : 'flex shrink-0 items-center justify-end gap-3'
+        }
+      >
+        {children}
+      </div>
     </div>
   )
 }
 
-/** Saves a switch right away; `revert` undoes the optimistic local state on error. */
-export function useSavePatch(server: ServerView, onChanged: () => void) {
-  const toast = useToast()
-  /** Rows with a save in flight; each row only blocks itself. */
-  const [saving, setSaving] = useState<ReadonlySet<keyof ServerPatch>>(new Set())
-
-  async function save(key: keyof ServerPatch, patch: ServerPatch, revert: () => void) {
-    setSaving((keys) => new Set(keys).add(key))
-    try {
-      await api.updateServer(server.id, patch)
-      onChanged()
-    } catch (err) {
-      revert()
-      toast.error(errorMessage(err))
-    } finally {
-      setSaving((keys) => {
-        const next = new Set(keys)
-        next.delete(key)
-        return next
-      })
-    }
-  }
-
-  return { saving, save }
+/** A setting Blockhost keeps itself; left out while a search doesn't match it. */
+export function SettingRow({
+  id,
+  ...row
+}: {
+  id: ServerSettingId
+  helper?: ReactNode
+  wide?: boolean
+  children: ReactNode
+}) {
+  const { shown } = useContext(SettingsSearch)
+  if (shown && !shown.has(id)) return null
+  return <Row title={settingTitle(id)} {...row} />
 }

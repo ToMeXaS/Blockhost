@@ -123,7 +123,7 @@ export function ServerPage(props: Props) {
     (server.status === 'stopped' || server.status === 'crashed') &&
     (dbStatus?.state === 'installing' || dbStatus?.state === 'starting')
   /** Sections that size themselves to the window instead of scrolling the page. */
-  const fills = ready && section === 'console'
+  const fills = ready && (section === 'console' || section === 'settings')
   // Config edits can change max-players, so every section change also re-reads it.
   const changed = () => {
     reloadMaxPlayers()
@@ -208,7 +208,9 @@ export function ServerPage(props: Props) {
       <div
         className={`relative min-h-0 flex-1 [scrollbar-gutter:stable] ${fills ? 'overflow-hidden' : 'overflow-auto'}`}
       >
-        <div className={`${pageClass} ${fills ? 'h-full' : ''}`}>
+        <div
+          className={`${pageClass} ${fills ? 'h-full' : ''} ${section === 'settings' ? '!pb-0' : ''}`}
+        >
           {!ready ? (
             <InstallPanel
               key={server.installState}

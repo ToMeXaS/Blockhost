@@ -19,6 +19,27 @@ export interface YamlSection {
 
 export const pathKey = (path: string[]): string => JSON.stringify(path)
 
+/** "max-auto-save-chunks-per-tick" as words; names that aren't dashed lower case stay as they are. */
+export function keyLabel(key: string): string {
+  if (!/^[a-z][a-z0-9]*([-_][a-z0-9]+)*$/.test(key)) return key
+  return key[0]!.toUpperCase() + key.slice(1).replace(/[-_]/g, ' ')
+}
+
+/** Lines at least this long were broken to fit the file, not because a new thought starts. */
+const WRAPPED_AT = 60
+
+/** A file's comment as it reads best outside the file. */
+export function commentText(comment: string): string {
+  return comment
+    .split('\n')
+    .reduce((text, line, i, lines) => {
+      const wrapped =
+        i > 0 && lines[i - 1]!.length >= WRAPPED_AT && !/^\s*([-*]|\d+[.)]|$)/.test(line)
+      return i === 0 ? line : `${text}${wrapped ? ' ' : '\n'}${wrapped ? line.trim() : line}`
+    }, '')
+    .replace(/`/g, '')
+}
+
 export function nodeText(value: ConfigValue | undefined): string {
   return Array.isArray(value) ? value.join(', ') : String(value ?? '')
 }

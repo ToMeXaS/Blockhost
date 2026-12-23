@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ConfigNode } from '../../../shared/types'
-import { GENERAL_SECTION, nodeText, pathKey, yamlSections } from './yamlTree'
+import { commentText, GENERAL_SECTION, keyLabel, nodeText, pathKey, yamlSections } from './yamlTree'
 
 const NODES: ConfigNode[] = [
   { path: ['verbose'], kind: 'bool', value: false },
@@ -41,6 +41,33 @@ describe('yamlSections', () => {
   it('matches edited values instead of saved ones', () => {
     const edits = new Map([[pathKey(['verbose']), true]])
     expect(yamlSections(NODES, 'true', edits).map((s) => s.id)).toContain(GENERAL_SECTION)
+  })
+})
+
+describe('keyLabel', () => {
+  it('turns a dashed key into words and leaves other names alone', () => {
+    expect(keyLabel('max-auto-save-chunks-per-tick')).toBe('Max auto save chunks per tick')
+    expect(keyLabel('verbose')).toBe('Verbose')
+    expect(keyLabel('minecraft:zombie')).toBe('minecraft:zombie')
+    expect(keyLabel('spawnLimits')).toBe('spawnLimits')
+  })
+})
+
+describe('commentText', () => {
+  it('joins lines that were only wrapped to fit the file', () => {
+    expect(
+      commentText(
+        'Set to `true` if the server will match the chunk send radius that clients have in their view\ndistance settings.'
+      )
+    ).toBe(
+      'Set to true if the server will match the chunk send radius that clients have in their view distance settings.'
+    )
+  })
+
+  it('keeps short lines and lists on their own lines', () => {
+    expect(commentText('Modes:\n- one\n- two')).toBe('Modes:\n- one\n- two')
+    const long = 'These are all of the values that this setting understands at the moment:'
+    expect(commentText(`${long}\n- one`)).toBe(`${long}\n- one`)
   })
 })
 

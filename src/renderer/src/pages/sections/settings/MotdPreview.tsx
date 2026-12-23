@@ -1,10 +1,8 @@
-import { parseMotd } from '../lib/motd'
-import { ServerIcon } from './ServerIcon'
+import type { ReactNode } from 'react'
+import { parseMotd } from '../../../lib/motd'
 
 interface Props {
-  /** Unsaved icon as a data URL; the saved icon is shown when null. */
-  icon: string | null
-  serverId: string
+  picture: ReactNode
   name: string
   line1: string
   line2: string
@@ -38,23 +36,11 @@ function MotdLine({ line }: { line: string }) {
 }
 
 /** The server as it appears in Minecraft's multiplayer list. */
-export function MotdPreview({ icon, serverId, name, line1, line2, online, max }: Props) {
+export function MotdPreview({ picture, name, line1, line2, online, max }: Props) {
   return (
-    <div className="overflow-x-auto rounded-card border border-black/40 bg-[#0b0b0b] p-3">
-      <div className="flex min-w-[520px] items-start gap-3">
-        {icon ? (
-          <img
-            src={icon}
-            alt=""
-            width={64}
-            height={64}
-            draggable={false}
-            style={{ imageRendering: 'pixelated', width: 64, height: 64 }}
-            className="shrink-0 rounded-btn"
-          />
-        ) : (
-          <ServerIcon serverId={serverId} size={64} />
-        )}
+    <div className="overflow-hidden rounded-btn bg-[#0b0b0b] p-2.5">
+      <div className="flex items-center gap-3">
+        {picture}
         <div className="min-w-0 flex-1 whitespace-pre font-mono text-[15px] leading-5">
           <div className="flex items-center justify-between gap-4">
             <span className="truncate text-white">{name}</span>

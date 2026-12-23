@@ -58,7 +58,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={api}>
       {children}
       {createPortal(
-        <div className="pointer-events-none fixed right-5 bottom-5 z-[60] flex w-[380px] max-w-[calc(100vw-2.5rem)] flex-col gap-2.5">
+        <div className="pointer-events-none fixed right-5 bottom-5 [body:has([data-save-bar])_&]:bottom-20 z-[60] flex w-[380px] max-w-[calc(100vw-2.5rem)] flex-col gap-2.5">
           {toasts.map((toast) => (
             <ToastItem key={toast.id} toast={toast} onDismiss={dismiss} />
           ))}

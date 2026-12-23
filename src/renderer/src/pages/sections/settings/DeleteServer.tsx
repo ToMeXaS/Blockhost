@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { BackupList, ServerView } from '../../../../../shared/types'
 import { useToast } from '../../../components/Toaster'
 import { Button } from '../../../components/ui'
 import { api, errorMessage } from '../../../lib/api'
 import { formatBytes } from '../../../lib/format'
+import { SettingRow } from './parts'
 
 /** Removing the server, with a choice of what else to delete. */
 export function DeleteServer({ server, onDeleted }: { server: ServerView; onDeleted: () => void }) {
@@ -33,82 +34,92 @@ export function DeleteServer({ server, onDeleted }: { server: ServerView; onDele
     }
   }
 
-  return (
-    <section className="space-y-3 border-t border-border-soft pt-4">
-      <h2 className="text-sm font-semibold text-text">Delete server</h2>
-      {!confirmDelete ? (
-        <Button
-          variant="danger"
-          disabled={!stopped}
-          onClick={() => {
-            setConfirmDelete(true)
-            setDeleteBackups(false)
-            setBackups(null)
-            setDeleteDatabases(false)
-            setDatabaseCount(0)
-            api
-              .backupsList(server.id)
-              .then(setBackups)
-              .catch(() => setBackups(null))
-            api
-              .dbList(server.id)
-              .then((list) => setDatabaseCount(list.length))
-              .catch(() => setDatabaseCount(0))
-          }}
-        >
-          Delete…
+  function ask() {
+    setConfirmDelete(true)
+    setKeepFiles(true)
+    setDeleteBackups(false)
+    setBackups(null)
+    setDeleteDatabases(false)
+    setDatabaseCount(0)
+    api
+      .backupsList(server.id)
+      .then(setBackups)
+      .catch(() => setBackups(null))
+    api
+      .dbList(server.id)
+      .then((list) => setDatabaseCount(list.length))
+      .catch(() => setDatabaseCount(0))
+  }
+
+  if (!confirmDelete)
+    return (
+      <SettingRow
+        id="delete"
+        helper={
+          stopped
+            ? 'Removes it from Blockhost. You choose whether its world and files go too.'
+            : 'Stop the server before deleting it.'
+        }
+      >
+        <Button variant="danger" disabled={!stopped} onClick={ask}>
+          Delete server
         </Button>
-      ) : (
-        <div className="space-y-3">
-          <label className="flex items-center gap-2 text-sm text-text-2">
-            <input
-              type="checkbox"
-              className="accent-accent"
-              checked={keepFiles}
-              onChange={(e) => setKeepFiles(e.target.checked)}
-            />
-            Keep the world and files on disk ({server.dir})
-          </label>
-          {backups && backups.items.length > 0 && (
-            <label className="flex items-center gap-2 text-sm text-text-2">
-              <input
-                type="checkbox"
-                className="accent-accent"
-                checked={deleteBackups}
-                onChange={(e) => setDeleteBackups(e.target.checked)}
-              />
-              Also delete {backups.items.length} {backups.items.length === 1 ? 'backup' : 'backups'}{' '}
-              ({formatBytes(backups.items.reduce((sum, b) => sum + b.bytes, 0))})
-            </label>
-          )}
-          {databaseCount > 0 && (
-            <label className="flex items-center gap-2 text-sm text-text-2">
-              <input
-                type="checkbox"
-                className="accent-accent"
-                checked={deleteDatabases}
-                onChange={(e) => setDeleteDatabases(e.target.checked)}
-              />
-              Also delete its databases ({databaseCount})
-            </label>
-          )}
-          <div className="flex gap-2">
-            <Button variant="danger-solid" disabled={deleting} onClick={() => void remove()}>
-              {keepFiles ? 'Remove from Blockhost' : 'Delete server and files'}
-            </Button>
-            <Button
-              onClick={() => {
-                setConfirmDelete(false)
-                setDeleteBackups(false)
-                setDeleteDatabases(false)
-              }}
-            >
-              Cancel
-            </Button>
-          </div>
-        </div>
-      )}
-      {!stopped && <p className="text-xs text-faint">Stop the server before deleting it.</p>}
-    </section>
+      </SettingRow>
+    )
+
+  return (
+    <div className="space-y-4">
+      <div className="space-y-2.5">
+        <Choice checked={keepFiles} onChange={setKeepFiles}>
+          Keep the world and files on disk
+          <span className="block break-all font-mono text-xs text-muted">{server.dir}</span>
+        </Choice>
+        {backups && backups.items.length > 0 && (
+          <Choice checked={deleteBackups} onChange={setDeleteBackups}>
+            Also delete {backups.items.length} {backups.items.length === 1 ? 'backup' : 'backups'},{' '}
+            {formatBytes(backups.items.reduce((sum, b) => sum + b.bytes, 0))}
+          </Choice>
+        )}
+        {databaseCount > 0 && (
+          <Choice checked={deleteDatabases} onChange={setDeleteDatabases}>
+            Also delete its {databaseCount === 1 ? 'database' : `${databaseCount} databases`}
+          </Choice>
+        )}
+      </div>
+      <div className="flex gap-2">
+        <Button
+          variant="danger-solid"
+          disabled={deleting || !stopped}
+          onClick={() => void remove()}
+        >
+          {keepFiles ? 'Remove from Blockhost' : 'Delete server and files'}
+        </Button>
+        <Button disabled={deleting} onClick={() => setConfirmDelete(false)}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function Choice({
+  checked,
+  onChange,
+  children
+}: {
+  checked: boolean
+  onChange: (checked: boolean) => void
+  children: ReactNode
+}) {
+  return (
+    <label className="flex items-start gap-2.5">
+      <input
+        type="checkbox"
+        className="mt-[3px] h-3.5 w-3.5 shrink-0 accent-accent"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <span className="min-w-0">{children}</span>
+    </label>
   )
 }

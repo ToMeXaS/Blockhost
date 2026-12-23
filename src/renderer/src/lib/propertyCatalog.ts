@@ -23,7 +23,7 @@ export interface PropertyDef {
 export const PROPERTY_CATEGORIES: { id: PropertyGroupId; label: string }[] = [
   { id: 'gameplay', label: 'Gameplay' },
   { id: 'world', label: 'World' },
-  { id: 'players', label: 'Players & access' },
+  { id: 'players', label: 'Players and access' },
   { id: 'network', label: 'Network' },
   { id: 'performance', label: 'Performance' },
   { id: 'advanced', label: 'Advanced' },
@@ -106,10 +106,10 @@ export const PROPERTY_CATALOG: PropertyDef[] = [
   bool('pvp', 'Player vs player', 'gameplay', true, 'Lets players damage each other.', true),
   bool(
     'allow-flight',
-    'Allow flight',
+    'Allow flying',
     'gameplay',
     false,
-    'Stops the server kicking players who fly. Turn on if a plugin or mod gives flight.'
+    'Turn on if a plugin or mod lets players fly, so the server doesn’t kick them.'
   ),
   bool('spawn-monsters', 'Spawn monsters', 'gameplay', true, 'Hostile mobs spawn naturally.'),
   bool(
@@ -207,10 +207,10 @@ export const PROPERTY_CATALOG: PropertyDef[] = [
   ),
   num(
     'max-players',
-    'Max players',
+    'Player limit',
     'players',
     20,
-    'How many players can be online at once.',
+    'How many can be on at once.',
     { min: 0 },
     true
   ),
@@ -224,10 +224,10 @@ export const PROPERTY_CATALOG: PropertyDef[] = [
   ),
   bool(
     'online-mode',
-    'Online mode',
+    'Check Minecraft accounts',
     'players',
     true,
-    'Checks accounts with Mojang. Turn off only for offline LAN play, since anyone could then join with any name.',
+    'Keep this on. Without it anyone can join under any name, so only turn it off to play without internet.',
     true
   ),
   bool(
@@ -255,10 +255,10 @@ export const PROPERTY_CATALOG: PropertyDef[] = [
   ),
   num(
     'player-idle-timeout',
-    'Idle kick (minutes)',
+    'Kick idle players',
     'players',
     0,
-    'Kick players idle this long. 0 never kicks.',
+    'Minutes without moving before someone is kicked. 0 turns it off.',
     { min: 0 }
   ),
   bool(
@@ -524,9 +524,30 @@ export const PROPERTY_CATALOG: PropertyDef[] = [
 
 const CATALOG = new Map(PROPERTY_CATALOG.map((def) => [def.key, def]))
 
+/** Minecraft's default for a known setting. */
+export function propertyDefault(key: string): string | undefined {
+  return CATALOG.get(key)?.default
+}
+
+/** The category a key is shown in; Other for keys Blockhost doesn't know. */
+export function propertyCategory(key: string): PropertyGroupId {
+  return CATALOG.get(key)?.category ?? 'other'
+}
+
+/** "minecraft:large_biomes" as "Large biomes". */
+export function optionLabel(option: string): string {
+  const words = option.replace(/^minecraft:/, '').replace(/_/g, ' ')
+  return words ? words[0]!.toUpperCase() + words.slice(1) : 'Not set'
+}
+
+const searchable = (text: string): string => text.toLowerCase().replace(/[-_]/g, ' ')
+
+/** True when every word of the query is in one of the fields; "online mode" finds online-mode. */
 export function matchesQuery(query: string, ...fields: (string | undefined)[]): boolean {
-  const q = query.trim().toLowerCase()
-  return !q || fields.some((field) => field?.toLowerCase().includes(q))
+  const text = fields.map((field) => searchable(field ?? '')).join('\n')
+  return searchable(query)
+    .split(/\s+/)
+    .every((word) => text.includes(word))
 }
 
 export interface PropertyRowModel {
@@ -541,6 +562,9 @@ export interface PropertyGroup {
   rows: PropertyRowModel[]
 }
 
+/** Edited with the icon under Server listing, not in the list of properties. */
+const MOTD_KEY = 'motd'
+
 /** Splits entries into catalog categories plus Other (unknown keys), filtered by query. */
 export function groupProperties(entries: PropertyEntry[], query = ''): PropertyGroup[] {
   const values = new Map(entries.map((e) => [e.key, e.value]))
@@ -549,6 +573,7 @@ export function groupProperties(entries: PropertyEntry[], query = ''): PropertyG
   const groups = PROPERTY_CATEGORIES.map((c) => ({ ...c, rows: [] as PropertyRowModel[] }))
   const byId = new Map(groups.map((g) => [g.id, g]))
   for (const def of PROPERTY_CATALOG) {
+    if (def.key === MOTD_KEY) continue
     const value = values.get(def.key)
     if (value === undefined && (generated || !def.core)) continue
     if (!matchesQuery(query, def.label, def.key, def.description)) continue
@@ -559,13 +584,4 @@ export function groupProperties(entries: PropertyEntry[], query = ''): PropertyG
     byId.get('other')?.rows.push({ key: entry.key, value: entry.value })
   }
   return groups
-}
-
-export function countChanges(saved: PropertyEntry[], current: PropertyEntry[]): number {
-  const before = new Map(saved.map((e) => [e.key, e.value]))
-  const after = new Map(current.map((e) => [e.key, e.value]))
-  let changes = 0
-  for (const [key, value] of after) if (before.get(key) !== value) changes++
-  for (const key of before.keys()) if (!after.has(key)) changes++
-  return changes
 }

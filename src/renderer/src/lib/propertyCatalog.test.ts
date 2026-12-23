@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
-  countChanges,
   groupProperties,
   matchesQuery,
+  optionLabel,
   PROPERTY_CATALOG,
   PROPERTY_CATEGORIES
 } from './propertyCatalog'
@@ -41,6 +41,13 @@ describe('matchesQuery', () => {
     expect(matchesQuery('  PVP ', 'Player vs player', 'pvp')).toBe(true)
     expect(matchesQuery('seed', 'Max players', undefined)).toBe(false)
   })
+
+  it('takes the words in any order and reads dashes as spaces', () => {
+    expect(matchesQuery('online mode', 'Check accounts', 'online-mode')).toBe(true)
+    expect(matchesQuery('online-mode', 'Online mode')).toBe(true)
+    expect(matchesQuery('players idle', 'Kick idle players')).toBe(true)
+    expect(matchesQuery('idle zombies', 'Kick idle players')).toBe(false)
+  })
 })
 
 describe('groupProperties', () => {
@@ -53,10 +60,15 @@ describe('groupProperties', () => {
 
   it('places known keys in their category and unknown keys in Other', () => {
     const groups = groupProperties(generated)
-    expect(rows(groups, 'players')).toContain('motd')
     expect(rows(groups, 'gameplay')).toContain('pvp')
     expect(rows(groups, 'other')).toEqual(['custom-plugin-key'])
     expect(groups.map((g) => g.id)).toEqual(PROPERTY_CATEGORIES.map((c) => c.id))
+  })
+
+  it('leaves the MOTD to Server listing', () => {
+    expect(groupProperties(generated).flatMap((g) => g.rows.map((r) => r.key))).not.toContain(
+      'motd'
+    )
   })
 
   it('shows only keys present once the file is generated', () => {
@@ -78,19 +90,11 @@ describe('groupProperties', () => {
   })
 })
 
-describe('countChanges', () => {
-  it('counts changed, added and removed keys', () => {
-    const saved = [
-      { key: 'a', value: '1' },
-      { key: 'b', value: '2' },
-      { key: 'c', value: '3' }
-    ]
-    const current = [
-      { key: 'a', value: '1' },
-      { key: 'b', value: '9' },
-      { key: 'd', value: '4' }
-    ]
-    expect(countChanges(saved, current)).toBe(3)
-    expect(countChanges(saved, saved)).toBe(0)
+describe('optionLabel', () => {
+  it('reads like words', () => {
+    expect(optionLabel('minecraft:large_biomes')).toBe('Large biomes')
+    expect(optionLabel('survival')).toBe('Survival')
+    expect(optionLabel('lz4')).toBe('Lz4')
+    expect(optionLabel('')).toBe('Not set')
   })
 })
