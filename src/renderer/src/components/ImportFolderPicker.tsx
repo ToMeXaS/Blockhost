@@ -1,8 +1,8 @@
 import type { ImportInspection } from '../../../shared/types'
 import { FolderIcon } from './icons'
-import { Button, ErrorText, Notice, TextLink } from './ui'
+import { Button, ErrorText, Field, Notice } from './ui'
 
-/** The "Existing folder" block at the top of the New server wizard. */
+/** Picks the folder of a server that already exists, and says what was found in it. */
 export function ImportFolderPicker({
   inspection,
   picking,
@@ -19,24 +19,25 @@ export function ImportFolderPicker({
   return (
     <div className="space-y-3">
       {inspection ? (
-        <div className="flex items-start justify-between gap-3 rounded-card border border-border p-4">
-          <div className="min-w-0">
-            <div className="text-[13px] font-medium text-text-2">Server folder</div>
-            <p className="mt-1 break-all font-mono text-[13px] text-muted">{inspection.dir}</p>
+        <Field label="Server folder">
+          <div className="flex items-center gap-2">
+            <p className="min-w-0 flex-1 break-all rounded-btn bg-inset px-2.5 py-[7px] font-mono text-[13px]">
+              {inspection.dir}
+            </p>
+            <Button disabled={picking} onClick={onPick}>
+              {picking ? 'Opening…' : 'Choose another'}
+            </Button>
           </div>
-          <TextLink disabled={picking} onClick={onPick}>
-            {picking ? 'Opening…' : 'Change…'}
-          </TextLink>
-        </div>
+        </Field>
       ) : (
-        <div className="space-y-3 rounded-card border border-border p-4">
-          <p className="text-sm text-text-2">
-            Pick the folder that holds your server's .jar file and server.properties. Nothing is
-            copied or moved.
+        <div className="flex flex-col items-start gap-3">
+          <p className="max-w-[60ch] text-text-2">
+            Pick the folder with your server’s .jar file and server.properties in it. It stays where
+            it is, and nothing is copied.
           </p>
           <Button variant="primary" disabled={picking} onClick={onPick}>
             <FolderIcon className="h-4 w-4" />
-            {picking ? 'Opening…' : 'Choose folder…'}
+            {picking ? 'Opening…' : 'Choose folder'}
           </Button>
         </div>
       )}
@@ -45,7 +46,7 @@ export function ImportFolderPicker({
 
       {inspection && !importable && (
         <Notice tone="danger">
-          <p className="font-medium">This folder doesn't look like a Minecraft server.</p>
+          <p className="font-medium">This folder doesn’t look like a Minecraft server.</p>
           {inspection.warnings.length > 0 && (
             <ul className="mt-1 list-disc space-y-0.5 pl-5">
               {inspection.warnings.map((w) => (

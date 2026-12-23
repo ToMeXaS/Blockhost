@@ -123,7 +123,7 @@ export function DataGrid({
       ref={boxRef}
       // relative: screen-reader-only text inside is clipped here instead of growing the page.
       // overscroll-x-contain: a sideways swipe past the end doesn't carry on to the page.
-      className="grid-scroll relative max-h-[calc(100vh-300px)] overflow-auto overscroll-x-contain rounded-btn border border-border-soft"
+      className="grid-scroll relative max-h-[max(220px,calc(100vh-390px))] overflow-auto overscroll-x-contain rounded-btn border border-border"
     >
       <table className="w-full border-separate border-spacing-0 text-sm">
         <thead className="sticky top-0 z-10">
@@ -134,7 +134,7 @@ export function DataGrid({
                 <Th
                   key={`${j}:${c.name}`}
                   plain
-                  className={`bg-sidebar px-3 whitespace-nowrap ${pinFirst && j === 0 ? `${PIN} z-10 ${PIN_EDGE}` : ''}`}
+                  className={`bg-panel-2 px-3 whitespace-nowrap ${pinFirst && j === 0 ? `${PIN} z-10 ${PIN_EDGE}` : ''}`}
                   style={pinFirst && j === 0 ? keyStyle : undefined}
                   aria-sort={
                     dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : undefined
@@ -166,7 +166,7 @@ export function DataGrid({
               ? state === 'new'
                 ? 'bg-ok-bg'
                 : 'bg-bad-bg'
-              : 'bg-bg group-hover:bg-panel'
+              : 'bg-panel group-hover:bg-panel-2'
             return (
               <tr key={i} className={`${trClass} group ${tone}`}>
                 {row.map((cell, j) => {

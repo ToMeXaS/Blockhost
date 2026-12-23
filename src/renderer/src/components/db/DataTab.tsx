@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { DbChange } from '../../../../shared/dbChanges'
 import type { DatabaseInfo, DbCell, DbRowsPage, DbRowsQuery } from '../../../../shared/types'
 import { api, errorMessage } from '../../lib/api'
@@ -109,7 +109,6 @@ export function DataTab({
   /** The changes in the open Save dialog, frozen when it opened: exactly what's previewed is saved. */
   const [saveChanges, setSaveChanges] = useState<DbChange[] | null>(null)
   const toast = useToast()
-  const columnPickerId = useId()
   const gridBox = useRef<HTMLDivElement>(null)
   /** Bumped per full-value request, so a late answer for an older edit is ignored. */
   const fullRequest = useRef(0)
@@ -375,35 +374,29 @@ export function DataTab({
 
   const toolbar = (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="relative min-w-[200px] flex-1">
+      <div className="relative min-w-[160px] flex-1">
         <SearchIcon className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-faint" />
         <input
           className={`${inputClass} pl-9`}
-          placeholder="Search rows…"
+          placeholder="Search rows"
           aria-label="Search rows"
           maxLength={SEARCH_MAX}
           value={searchText}
           onChange={(e) => setSearchText(e.target.value)}
         />
       </div>
-      <div className="flex items-center gap-1.5">
-        <label htmlFor={columnPickerId} className="text-[13px] text-muted">
-          in:
-        </label>
-        <Select
-          id={columnPickerId}
-          mono
-          className="max-w-[200px]"
-          value={searchColumn}
-          onChange={setSearchColumn}
-          options={[
-            { value: '', label: 'All columns' },
-            ...(page?.columns ?? [])
-              .filter((c) => !c.binary)
-              .map((c) => ({ value: c.name, label: c.name }))
-          ]}
-        />
-      </div>
+      <Select
+        aria-label="Search in"
+        className="max-w-[200px]"
+        value={searchColumn}
+        onChange={setSearchColumn}
+        options={[
+          { value: '', label: 'All columns' },
+          ...(page?.columns ?? [])
+            .filter((c) => !c.binary)
+            .map((c) => ({ value: c.name, label: c.name }))
+        ]}
+      />
       <Select
         aria-label="Rows per page"
         value={String(query.limit)}
@@ -411,7 +404,7 @@ export function DataTab({
           const limit = Number(v) as DbRowsQuery['limit']
           requestQuery({ ...query, offset: 0, limit })
         }}
-        options={PAGE_SIZES.map((n) => ({ value: String(n), label: `${n} / page` }))}
+        options={PAGE_SIZES.map((n) => ({ value: String(n), label: `${n} rows` }))}
       />
       {editable && (
         <Button
@@ -453,7 +446,7 @@ export function DataTab({
     return (
       <div className="space-y-3">
         {toolbar}
-        {errorBlock || <p className="text-sm text-faint">Loading…</p>}
+        {errorBlock || <p className="text-muted">Loading…</p>}
       </div>
     )
   }
@@ -542,15 +535,13 @@ export function DataTab({
       {page.keyColumns === null && (
         <Notice tone="info">
           This table has no primary or unique key, so rows can&apos;t be edited safely here. You can
-          still change it from the SQL tab.
+          still change it with Run SQL.
         </Notice>
       )}
       {errorBlock}
       {serverRunning && changes > 0 && <Notice tone="warn">{RUNNING_WARNING}</Notice>}
       {empty && !error ? (
-        <p className="text-sm text-faint">
-          {query.search ? 'No rows match.' : 'This table is empty.'}
-        </p>
+        <p className="text-muted">{query.search ? 'No rows match.' : 'This table is empty.'}</p>
       ) : (
         !empty && (
           <>
@@ -591,7 +582,7 @@ export function DataTab({
                           onEnd={(end) => endEdit(editPos, editing.start, end, 'inline')}
                         />
                       ) : editing.start === undefined ? (
-                        <span className="absolute inset-0 z-[1] flex items-center bg-sidebar px-3 text-faint shadow-[inset_0_0_0_2px_var(--color-mark)]">
+                        <span className="absolute inset-0 z-[1] flex items-center bg-inset px-3 text-faint shadow-[inset_0_0_0_2px_var(--color-mark)]">
                           Loading…
                         </span>
                       ) : null
@@ -663,7 +654,7 @@ export function DataTab({
         )
       )}
       {changes > 0 && (
-        <div className="sticky bottom-0 mt-3 flex items-center justify-between rounded-btn border border-border-strong bg-panel-2 px-3 py-2">
+        <div className="sticky bottom-0 z-20 mt-3 flex items-center justify-between rounded-btn bg-raise px-3 py-2 shadow-lg shadow-black/40">
           <span className="text-sm text-text-2">
             {unsaved(changes)}
             {tooMany && (

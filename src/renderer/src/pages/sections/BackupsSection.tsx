@@ -7,6 +7,7 @@ import {
   type BackupLocation,
   type ServerView
 } from '../../../../shared/types'
+import { Dialog } from '../../components/ConfirmDialog'
 import { MoreIcon } from '../../components/icons'
 import {
   Button,
@@ -15,31 +16,30 @@ import {
   ErrorText,
   Field,
   inputClass,
+  listClass,
+  listRowClass,
   Menu,
   Notice,
   PageTitle,
   readableClass,
+  rowMenuClass,
   Select,
-  Table,
-  Td,
-  Th,
-  trClass
+  TextLink
 } from '../../components/ui'
 import { useToast } from '../../components/Toaster'
 import { useBackups } from '../../hooks/useBackups'
 import { useUnsavedChanges } from '../../hooks/useUnsavedChanges'
 import { api, errorMessage } from '../../lib/api'
-import { formatAgo, formatBytes } from '../../lib/format'
+import { firstFreePort } from '../../lib/ports'
+import { freeServerName } from '../../lib/serverName'
+import { backupHint, dayTime, formatAgo, formatBytes } from '../../lib/format'
 
 const KIND_LABEL: Record<BackupKind, string> = {
-  manual: 'Manual',
+  manual: 'Made by you',
   auto: 'Automatic',
-  'pre-restore': 'Before restore',
-  'pre-update': 'Before version change'
+  'pre-restore': 'Made before restoring another one',
+  'pre-update': 'Made before changing the version'
 }
-
-const formatDate = (iso: string) =>
-  new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 type Pending =
   | { action: 'restore'; backup: BackupInfo }
@@ -51,6 +51,7 @@ interface Props {
   onChanged: () => void
 }
 
+/** A server's backups, making and restoring them, and when they are made automatically. */
 export function BackupsSection({ server, onChanged }: Props) {
   const toast = useToast()
   const { list, progress, error: loadError, clearProgress } = useBackups(server.id)
@@ -98,30 +99,31 @@ export function BackupsSection({ server, onChanged }: Props) {
   const saveSchedule = () =>
     run(async () => {
       await api.updateServer(server.id, { backup: { intervalHours: interval, keep: keepValue } })
-      toast.success('Schedule saved.')
+      toast.success('Saved.')
       onChanged()
     })
 
   const startRestoreAsNew = (backup: BackupInfo) =>
     run(async () => {
-      const [info, meta] = await Promise.all([
+      const [info, meta, servers] = await Promise.all([
         api.systemInfo(),
-        api.backupsMeta(server.id, backup.file)
+        api.backupsMeta(server.id, backup.file),
+        api.listServers()
       ])
       if (!meta) {
         toast.error(
-          'This backup was not made by Blockhost, so it can only be restored over this server.'
+          'Blockhost didn’t make this backup, so it can only be restored over this server.'
         )
         return
       }
-      const name = `${meta.server.name} (restored)`.slice(0, 48)
+      const name = freeServerName(`${meta.server.name} (restored)`.slice(0, 44), servers)
       const slug = name.replace(/[^\w.-]+/g, '-').replace(/-+$/, '')
       setPending({
         action: 'restoreAsNew',
         backup,
         name,
         dir: `${info.defaultServersDir}\\${slug}`,
-        port: String(server.port + 1)
+        port: String(firstFreePort(server.port + 1, servers))
       })
     })
 
@@ -133,7 +135,7 @@ export function BackupsSection({ server, onChanged }: Props) {
         toast.success('Backup deleted.')
       } else if (pending.action === 'restore') {
         await api.backupsRestore(server.id, pending.backup.file)
-        toast.success('Backup restored. The previous state was saved as a "Before restore" backup.')
+        toast.success('Backup restored. How the server was before is saved as a backup too.')
         onChanged()
       } else {
         const rec = await api.backupsRestoreAsNew(server.id, pending.backup.file, {
@@ -141,7 +143,7 @@ export function BackupsSection({ server, onChanged }: Props) {
           dir: pending.dir,
           port: Number(pending.port)
         })
-        toast.success(`Restored as "${rec.name}". You'll find it in your server list.`)
+        toast.success(`${rec.name} is ready. It’s in the list on the left.`)
         onChanged()
       }
       setPending(null)
@@ -157,16 +159,20 @@ export function BackupsSection({ server, onChanged }: Props) {
   // A restore first backs up the current state, so its progress runs twice.
   const progressLabel =
     progress?.op === 'restore'
-      ? 'Restoring…'
+      ? 'Restoring the backup'
       : pending?.action === 'restore'
-        ? 'Saving the current state…'
-        : 'Backing up…'
+        ? 'Saving how the server is now'
+        : 'Backing up'
+  const next =
+    list && settings.intervalHours !== null && server.status === 'running'
+      ? backupHint({ ...list, lastAutoFailure: null }, settings.intervalHours, true, now).text
+      : null
 
   return (
-    <div className={`${readableClass} space-y-4 pb-6`}>
+    <div className={`${readableClass} space-y-3 pb-2`}>
       <PageTitle
         title="Backups"
-        description="Each backup is a zip of the whole server folder, except logs and caches."
+        description="Copies of the whole server, without its logs."
         actions={
           <>
             <Button
@@ -182,213 +188,64 @@ export function BackupsSection({ server, onChanged }: Props) {
           </>
         }
       />
+
+      {list?.lastAutoFailure && (
+        <Notice tone="warn">
+          The last automatic backup failed {formatAgo(now - Date.parse(list.lastAutoFailure.at))}:{' '}
+          {list.lastAutoFailure.message}
+        </Notice>
+      )}
+      {loadError && <ErrorText>{loadError}</ErrorText>}
+
       <Card>
-        <div className="space-y-3">
-          {progress && (
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-[13px]">
-                <span className="text-text-2">{progressLabel}</span>
-                <span className="text-muted">{progress.percent}%</span>
-              </div>
-              <div
-                role="progressbar"
-                aria-label={progressLabel}
-                aria-valuenow={progress.percent}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                className="h-1.5 overflow-hidden rounded-full bg-panel-2"
-              >
-                <span
-                  className="block h-full rounded-full bg-mark transition-[width]"
-                  style={{ width: `${progress.percent}%` }}
-                />
-              </div>
-            </div>
-          )}
-          {list?.lastAutoFailure && (
-            <Notice tone="warn">
-              The last automatic backup failed{' '}
-              {formatAgo(now - Date.parse(list.lastAutoFailure.at))}: {list.lastAutoFailure.message}
-            </Notice>
-          )}
-          {loadError && <ErrorText>{loadError}</ErrorText>}
-
-          {pending && (
-            <div className="space-y-3 rounded-card border border-border bg-panel p-4">
-              {pending.action === 'delete' && (
-                <p className="text-sm text-text-2">
-                  Delete the backup from {formatDate(pending.backup.createdAt)}? This can't be
-                  undone.
-                </p>
-              )}
-              {pending.action === 'restore' && (
-                <p className="text-sm text-text-2">
-                  Replace this server's files with the backup from{' '}
-                  {formatDate(pending.backup.createdAt)}? The current state is saved as a "Before
-                  restore" backup first.
-                </p>
-              )}
-              {pending.action === 'restoreAsNew' && (
-                <p className="text-sm text-text-2">
-                  Create a new server from the backup from {formatDate(pending.backup.createdAt)}.
-                  This server is left untouched.
-                </p>
-              )}
-              {pending.action === 'restoreAsNew' && (
-                <div className="grid gap-3 min-[800px]:grid-cols-[2fr_3fr_1fr]">
-                  <Field label="Name">
-                    <input
-                      className={inputClass}
-                      value={pending.name}
-                      onChange={(e) => setPending({ ...pending, name: e.target.value })}
-                    />
-                  </Field>
-                  <Field label="Folder" hint="Must be empty or not exist yet.">
-                    <input
-                      className={`${inputClass} font-mono`}
-                      value={pending.dir}
-                      onChange={(e) => setPending({ ...pending, dir: e.target.value })}
-                    />
-                  </Field>
-                  <Field label="Port">
-                    <input
-                      type="number"
-                      className={inputClass}
-                      value={pending.port}
-                      onChange={(e) => setPending({ ...pending, port: e.target.value })}
-                    />
-                  </Field>
-                </div>
-              )}
-              <div className="flex gap-2">
-                <Button
-                  variant={pending.action === 'delete' ? 'danger-solid' : 'primary'}
-                  disabled={working}
-                  onClick={() => void confirm()}
-                >
-                  {pending.action === 'delete'
-                    ? 'Delete backup'
-                    : pending.action === 'restore'
-                      ? 'Restore'
-                      : 'Create server'}
-                </Button>
-                <Button disabled={working} onClick={() => setPending(null)}>
-                  Cancel
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {list === null && !loadError ? (
-            <p className="text-sm text-faint">Loading…</p>
-          ) : items.length === 0 ? (
-            <EmptyState>
-              No backups yet. Back up now, or turn on automatic backups below.
-            </EmptyState>
-          ) : (
-            <Table>
-              <thead>
-                <tr>
-                  <Th>Created</Th>
-                  <Th>Type</Th>
-                  <Th className="text-right">Size</Th>
-                  <Th className="w-10" />
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((backup) => (
-                  <tr key={backup.file} className={trClass}>
-                    <Td>
-                      <span className="text-text">{formatDate(backup.createdAt)}</span>
-                      <span className="ml-2 text-faint">
-                        {formatAgo(now - Date.parse(backup.createdAt))}
-                      </span>
-                    </Td>
-                    <Td>{KIND_LABEL[backup.kind]}</Td>
-                    <Td className="text-right">{formatBytes(backup.bytes)}</Td>
-                    <Td>
-                      <Menu
-                        label="Backup actions"
-                        align="right"
-                        buttonClassName="-my-1 inline-flex h-7 w-7 items-center justify-center rounded-btn text-text-2 transition-colors hover:bg-panel-2"
-                        button={<MoreIcon className="h-4 w-4" />}
-                        items={[
-                          {
-                            label: 'Restore',
-                            hint: stopped ? undefined : 'Stop the server first',
-                            disabled: !stopped || working,
-                            onSelect: () => setPending({ action: 'restore', backup })
-                          },
-                          {
-                            label: 'Restore as new server',
-                            disabled: working,
-                            onSelect: () => void startRestoreAsNew(backup)
-                          },
-                          {
-                            label: 'Show in folder',
-                            onSelect: () =>
-                              void api
-                                .backupsReveal(server.id, backup.file)
-                                .catch((e) => toast.error(errorMessage(e)))
-                          },
-                          'divider',
-                          {
-                            label: 'Delete',
-                            danger: true,
-                            disabled: working,
-                            onSelect: () => setPending({ action: 'delete', backup })
-                          }
-                        ]}
-                      />
-                    </Td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          )}
-        </div>
-      </Card>
-
-      <Card
-        title="Automatic backups"
-        description="Made only while the server is running. Manual backups are never deleted automatically."
-      >
-        <div className="flex flex-wrap items-end gap-5">
-          <Field label="Back up every">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+          <div className="min-w-0">
+            <h3 className="text-[15px] font-semibold">Automatic backups</h3>
+            <p className="mt-0.5 text-[13px] text-muted">
+              {next ? `${next}. ` : ''}Only made while the server is running.
+            </p>
+          </div>
+          <div className="flex items-center gap-2.5 text-text-2">
             <Select
               className="w-40"
-              aria-label="Back up every"
+              aria-label="Back up automatically"
               value={interval === null ? '' : String(interval)}
               onChange={(v) => setIntervalHours(v ? Number(v) : null)}
               options={[
                 { value: '', label: 'Off' },
                 ...BACKUP_INTERVALS.map((h) => ({
                   value: String(h),
-                  label: h === 1 ? '1 hour' : `${h} hours`
+                  label: h === 1 ? 'Every hour' : `Every ${h} hours`
                 }))
               ]}
             />
-          </Field>
-          <Field label="Keep the last" hint={keepValid ? undefined : 'Enter 1 to 100.'}>
-            <div className="flex items-center gap-2">
-              <div className="w-24">
+            {interval !== null && (
+              <>
+                keep the last
                 <input
                   type="number"
                   aria-label="Automatic backups to keep"
-                  className={inputClass}
+                  className={`${inputClass} !w-[68px]`}
                   min={1}
                   max={100}
                   value={keep}
                   onChange={(e) => setKeep(e.target.value)}
                 />
-              </div>
-              <span className="whitespace-nowrap text-sm text-text-2">automatic backups</span>
-            </div>
-          </Field>
-          <div className="ml-auto flex gap-2">
+              </>
+            )}
+          </div>
+        </div>
+        {scheduleDirty && (
+          <div className="mt-3 flex items-center gap-2 border-t border-border pt-3">
+            <p className={`flex-1 text-[13px] ${keepValid ? 'text-muted' : 'text-danger'}`}>
+              {!keepValid
+                ? 'Keep between 1 and 100 automatic backups.'
+                : interval === null
+                  ? 'Backups you already have are kept.'
+                  : 'Older automatic ones are deleted. Backups made by you never are.'}
+            </p>
             <Button
-              variant="ghost"
-              disabled={!scheduleDirty || busy}
+              disabled={busy}
               onClick={() => {
                 setIntervalHours(settings.intervalHours)
                 setKeep(String(settings.keep))
@@ -398,37 +255,204 @@ export function BackupsSection({ server, onChanged }: Props) {
             </Button>
             <Button
               variant="primary"
-              disabled={!scheduleDirty || !keepValid || busy}
+              disabled={!keepValid || busy}
               onClick={() => void saveSchedule()}
             >
               Save changes
             </Button>
           </div>
-        </div>
+        )}
       </Card>
 
-      {location && (
-        <Card
-          title="Backup folder"
-          description="Applies to all servers. Existing backups stay in the old folder."
-          actions={
-            <>
-              {!location.isDefault && (
-                <Button disabled={working} onClick={() => void changeLocation(true)}>
-                  Use default
-                </Button>
-              )}
-              <Button disabled={working} onClick={() => void changeLocation(false)}>
-                Change…
+      {progress && !pending && <Progress label={progressLabel} percent={progress.percent} panel />}
+
+      {list === null && !loadError ? (
+        <p className="text-muted">Loading…</p>
+      ) : items.length === 0 ? (
+        !loadError &&
+        !progress && (
+          <Card>
+            <EmptyState>
+              No backups yet. Make one before you try something risky, or let Blockhost make them
+              for you.
+            </EmptyState>
+          </Card>
+        )
+      ) : (
+        <ul className={listClass}>
+          {items.map((backup) => (
+            <li key={backup.file} className={listRowClass}>
+              <div className="min-w-0 flex-1">
+                <p className="font-medium">{dayTime(backup.createdAt, now)}</p>
+                <p className="text-[13px] text-muted">{KIND_LABEL[backup.kind]}</p>
+              </div>
+              <span className="text-[13px] text-muted">{formatBytes(backup.bytes)}</span>
+              <Button
+                size="sm"
+                disabled={!stopped || working}
+                title={stopped ? undefined : 'Stop the server first'}
+                onClick={() => setPending({ action: 'restore', backup })}
+              >
+                Restore
               </Button>
-            </>
-          }
-        >
-          <p title={location.dir} className="truncate font-mono text-[13px] text-text-2">
-            {location.dir}
-          </p>
-        </Card>
+              <Menu
+                label={`More for the backup from ${dayTime(backup.createdAt, now)}`}
+                align="right"
+                buttonClassName={rowMenuClass}
+                button={<MoreIcon className="h-4 w-4" />}
+                items={[
+                  {
+                    label: 'Restore as a new server',
+                    hint: 'This server stays as it is',
+                    disabled: working,
+                    onSelect: () => void startRestoreAsNew(backup)
+                  },
+                  {
+                    label: 'Show in folder',
+                    onSelect: () =>
+                      void api
+                        .backupsReveal(server.id, backup.file)
+                        .catch((e) => toast.error(errorMessage(e)))
+                  },
+                  'divider',
+                  {
+                    label: 'Delete',
+                    danger: true,
+                    disabled: working,
+                    onSelect: () => setPending({ action: 'delete', backup })
+                  }
+                ]}
+              />
+            </li>
+          ))}
+        </ul>
       )}
+
+      {location && (
+        <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-0.5 pt-1 text-[13px] text-muted">
+          <span className="min-w-0">
+            Saved in <span className="break-all font-mono text-xs text-text-2">{location.dir}</span>{' '}
+            for all servers.
+          </span>
+          <TextLink disabled={working} onClick={() => void changeLocation(false)}>
+            Change folder
+          </TextLink>
+          {!location.isDefault && (
+            <TextLink disabled={working} onClick={() => void changeLocation(true)}>
+              Use the default
+            </TextLink>
+          )}
+        </p>
+      )}
+
+      {pending && (
+        <Dialog
+          title={DIALOG_TITLES[pending.action]}
+          width={pending.action === 'restoreAsNew' ? 480 : 420}
+          onCancel={working ? null : () => setPending(null)}
+        >
+          <div className="mt-2 space-y-4 text-text-2">
+            <p>
+              {pending.action === 'delete' &&
+                `The one from ${dayTime(pending.backup.createdAt, now)}, ${formatBytes(pending.backup.bytes)}. You can’t undo this.`}
+              {pending.action === 'restore' &&
+                `The server goes back to how it was ${dayTime(pending.backup.createdAt, now).replace(/^(Today|Yesterday)/, (d) => d.toLowerCase())}. How it is now is saved as a backup first.`}
+              {pending.action === 'restoreAsNew' &&
+                `Makes a second server from the backup of ${dayTime(pending.backup.createdAt, now).replace(/^(Today|Yesterday)/, (d) => d.toLowerCase())}. This one stays as it is.`}
+            </p>
+            {pending.action === 'restoreAsNew' && (
+              <>
+                <div className="grid grid-cols-[1fr_110px] gap-3">
+                  <Field label="Name">
+                    <input
+                      aria-label="Name"
+                      className={inputClass}
+                      disabled={working}
+                      value={pending.name}
+                      onChange={(e) => setPending({ ...pending, name: e.target.value })}
+                    />
+                  </Field>
+                  <Field label="Port">
+                    <input
+                      type="number"
+                      aria-label="Port"
+                      className={inputClass}
+                      disabled={working}
+                      value={pending.port}
+                      onChange={(e) => setPending({ ...pending, port: e.target.value })}
+                    />
+                  </Field>
+                </div>
+                <Field label="Folder" hint="A new folder, or an empty one.">
+                  <input
+                    aria-label="Folder"
+                    className={`${inputClass} font-mono !text-[13px]`}
+                    disabled={working}
+                    spellCheck={false}
+                    value={pending.dir}
+                    onChange={(e) => setPending({ ...pending, dir: e.target.value })}
+                  />
+                </Field>
+              </>
+            )}
+            {progress && <Progress label={progressLabel} percent={progress.percent} />}
+          </div>
+          <div className="mt-5 flex justify-end gap-2">
+            <Button autoFocus disabled={working} onClick={() => setPending(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant={pending.action === 'delete' ? 'danger-solid' : 'primary'}
+              disabled={working}
+              onClick={() => void confirm()}
+            >
+              {pending.action === 'delete'
+                ? 'Delete backup'
+                : pending.action === 'restore'
+                  ? 'Restore backup'
+                  : 'Make the server'}
+            </Button>
+          </div>
+        </Dialog>
+      )}
+    </div>
+  )
+}
+
+const DIALOG_TITLES: Record<Pending['action'], string> = {
+  delete: 'Delete this backup?',
+  restore: 'Restore this backup?',
+  restoreAsNew: 'Restore as a new server'
+}
+
+function Progress({
+  label,
+  percent,
+  panel = false
+}: {
+  label: string
+  percent: number
+  panel?: boolean
+}) {
+  return (
+    <div className={`space-y-2 ${panel ? 'rounded-card bg-panel px-4 py-3' : ''}`}>
+      <div className="flex justify-between text-[13px]">
+        <span>{label}</span>
+        <span className="text-muted">{percent}%</span>
+      </div>
+      <div
+        role="progressbar"
+        aria-label={label}
+        aria-valuenow={percent}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        className="h-1.5 overflow-hidden rounded-[2px] bg-border"
+      >
+        <span
+          className="block h-full bg-mark transition-[width]"
+          style={{ width: `${percent}%` }}
+        />
+      </div>
     </div>
   )
 }

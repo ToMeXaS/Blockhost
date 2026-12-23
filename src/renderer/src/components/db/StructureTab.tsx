@@ -5,7 +5,7 @@ import { formatBytes, formatCount } from '../../lib/format'
 import { KeyIcon } from '../icons'
 import { Button, ErrorText, Table, Td, Th, trClass } from '../ui'
 
-const yesNo = (b: boolean) => (b ? 'yes' : 'no')
+const yesNo = (b: boolean) => (b ? 'Yes' : 'No')
 
 function Section({
   title,
@@ -19,7 +19,7 @@ function Section({
   return (
     <section className="space-y-2">
       <h3 className="text-[13px] font-semibold text-text">{title}</h3>
-      {empty ? <p className="text-sm text-faint">{empty}</p> : children}
+      {empty ? <p className="text-muted">{empty}</p> : children}
     </section>
   )
 }
@@ -56,7 +56,7 @@ export function StructureTab({ database, table }: { database: DatabaseInfo; tabl
         </Button>
       </div>
     )
-  if (!structure) return <p className="text-sm text-faint">Loading…</p>
+  if (!structure) return <p className="text-muted">Loading…</p>
 
   const summary = [
     structure.engine,
@@ -97,7 +97,7 @@ export function StructureTab({ database, table }: { database: DatabaseInfo; tabl
                 </Td>
                 <Td className="font-mono">{c.type}</Td>
                 <Td>{yesNo(c.nullable)}</Td>
-                <Td className="font-mono">{c.default ?? '—'}</Td>
+                <Td className="font-mono">{c.default ?? 'None'}</Td>
                 <Td>{c.extra}</Td>
                 <Td>{c.comment}</Td>
               </tr>
@@ -145,7 +145,7 @@ export function StructureTab({ database, table }: { database: DatabaseInfo; tabl
               <tr key={f.name} className={trClass}>
                 <Td className="font-mono text-text">{f.name}</Td>
                 <Td className="font-mono">
-                  {f.columns.join(', ')} → {f.refTable}({f.refColumns.join(', ')})
+                  {f.columns.join(', ')} to {f.refTable}({f.refColumns.join(', ')})
                 </Td>
                 <Td>{f.onUpdate}</Td>
                 <Td>{f.onDelete}</Td>

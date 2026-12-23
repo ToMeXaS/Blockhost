@@ -2,11 +2,20 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { DatabaseInfo, DbConnectionInfo, DbEngineStatus } from '../../../shared/types'
 import { useCopy } from '../hooks/useCopy'
 import { api, errorMessage } from '../lib/api'
+import { dayTime } from '../lib/format'
 import { ConfirmDialog } from './ConfirmDialog'
 import { CopyButton, CopyRow } from './CopyRow'
-import { ChevronDownIcon, ChevronRightIcon, GripIcon, MoreIcon } from './icons'
+import { ChevronDownIcon, GripIcon, MoreIcon } from './icons'
 import { useToast } from './Toaster'
-import { Button, ErrorText, Menu, type MenuEntry } from './ui'
+import {
+  Button,
+  ErrorText,
+  listRowClass,
+  Menu,
+  rowMenuClass,
+  Segmented,
+  type MenuEntry
+} from './ui'
 
 const MASK = '••••••••'
 
@@ -19,24 +28,12 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-function Snippet({ name, file, text }: { name: string; file: string; text: string }) {
-  const { copied, copy } = useCopy()
-  return (
-    <div className="space-y-1.5">
-      <div className="text-[13px] font-medium text-text-2">
-        {name} <span className="font-mono font-normal text-faint">{file}</span>
-      </div>
-      <div className="relative rounded-btn border border-border-soft bg-sidebar">
-        <pre className="overflow-x-auto px-3 py-2.5 pr-10 font-mono text-[13px] leading-relaxed text-text">
-          {text}
-        </pre>
-        <div className="absolute top-1 right-1">
-          <CopyButton copied={copied} onCopy={() => copy(text)} label={`Copy ${name} settings`} />
-        </div>
-      </div>
-    </div>
-  )
-}
+type PluginId = 'luckperms' | 'coreprotect'
+
+const PLUGINS: { value: PluginId; label: string; file: string }[] = [
+  { value: 'luckperms', label: 'LuckPerms', file: 'plugins/LuckPerms/config.yml' },
+  { value: 'coreprotect', label: 'CoreProtect', file: 'plugins/CoreProtect/config.yml' }
+]
 
 /** Reordering hooks for a card; omitted when the server has only one database. */
 export interface CardReorder {
@@ -57,7 +54,7 @@ export function DatabaseCard({
 }: {
   database: DatabaseInfo
   engine: DbEngineStatus | null
-  onBrowse?: () => void
+  onBrowse: () => void
   onDeleted: () => void
   reorder?: CardReorder
 }) {
@@ -67,6 +64,7 @@ export function DatabaseCard({
   const [password, setPassword] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [open, setOpen] = useState(false)
+  const [plugin, setPlugin] = useState<PluginId>('luckperms')
   const detailsId = useId()
   const [confirm, setConfirm] = useState<'reset' | 'delete' | null>(null)
   const { copied: justCopied, copy: copyText } = useCopy()
@@ -153,7 +151,7 @@ export function DatabaseCard({
       hide()
       await api.dbResetPassword(database.id)
       hide()
-      toast.success(`Password for ${database.name} reset. Update your plugin configs.`)
+      toast.success(`${database.name} has a new password. Put it in your plugins’ config files.`)
     })
 
   const remove = () =>
@@ -166,19 +164,25 @@ export function DatabaseCard({
   const portText = port === null ? '<port>' : String(port)
   const passwordText = password ?? '<password>'
 
-  const luckPerms = `storage-method: MySQL
+  const snippets: Record<PluginId, string> = {
+    luckperms: `storage-method: MySQL
 data:
   address: 127.0.0.1:${portText}
   database: ${database.name}
   username: ${database.user}
-  password: ${passwordText}`
-
-  const coreProtect = `use-mysql: true
+  password: ${passwordText}`,
+    coreprotect: `use-mysql: true
 mysql-host: 127.0.0.1
 mysql-port: ${portText}
 mysql-database: ${database.name}
 mysql-username: ${database.user}
 mysql-password: ${passwordText}`
+  }
+  const pluginFile = PLUGINS.find((p) => p.value === plugin)!.file
+
+  const madeOn = dayTime(database.createdAt, Date.now()).replace(/^(Today|Yesterday)/, (d) =>
+    d.toLowerCase()
+  )
 
   const menuItems: MenuEntry[] = []
   if (reorder) {
@@ -189,74 +193,58 @@ mysql-password: ${passwordText}`
     )
   }
   menuItems.push(
-    { label: 'Reset password', disabled: busy, onSelect: () => setConfirm('reset') },
+    { label: 'New password', disabled: busy, onSelect: () => setConfirm('reset') },
     { label: 'Delete', danger: true, disabled: busy, onSelect: () => setConfirm('delete') }
   )
 
   return (
     <section>
-      <div
-        className={`group flex items-center gap-3 px-2 py-2.5 transition-colors ${
-          onBrowse && !busy ? 'cursor-pointer hover:bg-panel' : ''
-        }`}
-        onClick={busy ? undefined : onBrowse}
-      >
+      <div className={listRowClass}>
         {reorder && (
           <span
             role="img"
             aria-label={`Reorder ${database.name}`}
             title="Drag to reorder"
-            className="flex h-7 w-5 shrink-0 cursor-grab items-center justify-center text-faint transition-colors hover:text-text-2 active:cursor-grabbing"
-            onClick={(e) => e.stopPropagation()}
+            className="-ml-1.5 flex h-7 w-5 shrink-0 cursor-grab items-center justify-center text-muted transition-colors hover:text-text active:cursor-grabbing"
             onPointerDown={reorder.onHandlePress}
           >
             <GripIcon className="h-4 w-4" />
           </span>
         )}
-        <div className="flex min-w-0 flex-1 items-center gap-1.5">
-          {onBrowse ? (
-            <button
-              type="button"
-              aria-label={`Browse tables in ${database.name}`}
-              disabled={busy}
-              className="min-w-0 truncate rounded-btn text-left font-mono text-sm font-medium text-text transition-colors outline-none group-hover:text-link focus-visible:ring-2 focus-visible:ring-link"
-              onClick={(e) => {
-                e.stopPropagation()
-                onBrowse()
-              }}
-            >
-              {database.name}
-            </button>
-          ) : (
-            <h2 className="min-w-0 truncate font-mono text-sm font-medium text-text">
-              {database.name}
-            </h2>
-          )}
-          {onBrowse && (
-            <ChevronRightIcon className="h-4 w-4 shrink-0 text-faint opacity-0 transition-opacity group-hover:opacity-100" />
-          )}
+        <div className="min-w-0 flex-1">
+          <h3 title={database.name} className="truncate font-mono text-sm font-medium">
+            {database.name}
+          </h3>
+          <p className="text-[13px] text-muted">Made {madeOn}</p>
         </div>
-        <div className="flex shrink-0 items-center gap-2" onClick={(e) => e.stopPropagation()}>
-          <Button size="sm" aria-expanded={open} aria-controls={detailsId} onClick={toggleDetails}>
-            Connection details
-            <ChevronDownIcon
-              className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`}
-            />
-          </Button>
-          <Menu
-            label="More actions"
-            align="right"
-            buttonClassName="inline-flex h-7 w-7 items-center justify-center rounded-btn border border-border-strong text-text-2 transition-colors hover:bg-panel-2 hover:text-text"
-            button={<MoreIcon className="h-4 w-4" />}
-            items={menuItems}
+        <Button size="sm" aria-expanded={open} aria-controls={detailsId} onClick={toggleDetails}>
+          Connection details
+          <ChevronDownIcon
+            className={`h-4 w-4 text-muted transition-transform ${open ? 'rotate-180' : ''}`}
           />
-        </div>
+        </Button>
+        <Button
+          size="sm"
+          variant="primary"
+          aria-label={`Open the tables of ${database.name}`}
+          disabled={busy}
+          onClick={onBrowse}
+        >
+          Open tables
+        </Button>
+        <Menu
+          label={`More for ${database.name}`}
+          align="right"
+          buttonClassName={rowMenuClass}
+          button={<MoreIcon className="h-4 w-4" />}
+          items={menuItems}
+        />
       </div>
       {open && (
-        <div id={detailsId} className="space-y-4 px-2 pb-5 pt-1">
+        <div id={detailsId} className="space-y-5 border-t border-border px-4 pt-3.5 pb-4">
           {error && <ErrorText>{error}</ErrorText>}
 
-          <div className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
+          <div className="grid max-w-[620px] grid-cols-[96px_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
             <Row label="Host">
               <CopyRow
                 value="127.0.0.1"
@@ -268,7 +256,9 @@ mysql-password: ${passwordText}`
               {port === null ? (
                 <CopyRow
                   value=""
-                  display={<span className="font-sans text-faint">Starts when needed</span>}
+                  display={
+                    <span className="font-sans text-muted">Shown once the database runs</span>
+                  }
                 />
               ) : (
                 <CopyRow
@@ -325,37 +315,33 @@ mysql-password: ${passwordText}`
             )}
           </div>
 
-          <details className="group rounded-btn border border-border-soft">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
-              <div>
-                <div className="text-sm font-medium text-text">Connect a plugin</div>
-                <p className="mt-0.5 text-[13px] text-muted">
-                  Settings for LuckPerms and CoreProtect.
-                </p>
-              </div>
-              <ChevronDownIcon className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-180" />
-            </summary>
-            <div className="space-y-4 border-t border-border-soft p-4 text-sm text-text-2">
-              <p>
-                Put these in the plugin&apos;s config file, then restart the server.
-                {password === null && ' Click Show next to the password to fill it in.'}
-              </p>
-              <Snippet name="LuckPerms" file="plugins/LuckPerms/config.yml" text={luckPerms} />
-              <Snippet
-                name="CoreProtect"
-                file="plugins/CoreProtect/config.yml"
-                text={coreProtect}
-              />
+          <div className="max-w-[620px] space-y-2.5">
+            <div className="flex items-center justify-between gap-3">
+              <h4 className="font-medium">Ready to paste into a plugin</h4>
+              <Segmented label="Plugin" value={plugin} onChange={setPlugin} options={PLUGINS} />
             </div>
-          </details>
+            <div className="relative rounded-btn bg-inset">
+              <pre className="overflow-x-auto px-3 py-2.5 pr-10 font-mono text-[13px] leading-relaxed">
+                {snippets[plugin]}
+              </pre>
+              <div className="absolute top-1 right-1">
+                <CopyButton {...copyProps('snippet', snippets[plugin])} label="Copy the settings" />
+              </div>
+            </div>
+            <p className="text-[13px] text-muted">
+              Goes in <span className="font-mono text-text-2">{pluginFile}</span>. Restart the
+              server afterwards.
+              {password === null && ' Click Show next to the password to fill it in here.'}
+            </p>
+          </div>
         </div>
       )}
 
       {confirm === 'reset' && (
         <ConfirmDialog
-          title={`Reset the password for ${database.name}?`}
-          body="Plugins using the old password will stop connecting until you update their config."
-          confirmLabel="Reset password"
+          title={`Give ${database.name} a new password?`}
+          body="Plugins that use the old one stop connecting until you put the new one in their config files."
+          confirmLabel="Make a new password"
           onConfirm={() => void resetPassword()}
           onCancel={() => setConfirm(null)}
         />
@@ -363,7 +349,7 @@ mysql-password: ${passwordText}`
       {confirm === 'delete' && (
         <ConfirmDialog
           title={`Delete ${database.name}?`}
-          body="All its tables and data are removed. This can't be undone."
+          body="Everything plugins saved in it is lost. You can’t undo this."
           confirmLabel="Delete database"
           danger
           onConfirm={() => void remove()}

@@ -13,6 +13,7 @@ import { useToast } from '../../../components/Toaster'
 import { api, errorMessage } from '../../../lib/api'
 import { renderDescription } from '../../../lib/sanitize'
 import { formatDownloads } from './BrowsePanel'
+import { ProjectIcon } from './ProjectIcon'
 import { SourceBadge } from './SourceBadge'
 
 const LINK_LABELS = {
@@ -97,7 +98,7 @@ export function ProjectDetail({ server, projectRef, fallback, onBack, onChanged 
       const [main, ...deps] = r.installed
       if (main)
         toast.success(
-          `Installed ${main.title} ${main.versionNumber}${deps.length ? ` + ${deps.map((d) => d.title).join(', ')}` : ''}.`
+          `Installed ${main.title} ${main.versionNumber}${deps.length ? `, and ${deps.map((d) => d.title).join(', ')}, which it needs` : ''}.`
         )
       onChanged(r.restartNeeded, projectRef)
       setReload((n) => n + 1)
@@ -137,10 +138,10 @@ export function ProjectDetail({ server, projectRef, fallback, onBack, onChanged 
   )
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <button
         type="button"
-        className="flex items-center gap-1.5 text-sm text-muted transition-colors hover:text-text"
+        className="flex items-center gap-1.5 text-[13px] text-muted transition-colors hover:text-text"
         onClick={onBack}
       >
         <ArrowLeftIcon className="h-4 w-4" />
@@ -152,16 +153,12 @@ export function ProjectDetail({ server, projectRef, fallback, onBack, onChanged 
             <div className="flex items-center gap-3 text-sm">
               <ErrorText>{error}</ErrorText>
               <Button size="sm" variant="ghost" onClick={() => setReload((n) => n + 1)}>
-                Retry
+                Try again
               </Button>
             </div>
           )}
           <div className="flex items-start gap-4">
-            {icon ? (
-              <img src={icon} alt="" className="h-16 w-16 shrink-0 rounded-btn bg-panel-2" />
-            ) : (
-              <div aria-hidden="true" className="h-16 w-16 shrink-0 rounded-btn bg-panel-2" />
-            )}
+            <ProjectIcon url={icon} title={title} size={64} />
             <div className="min-w-0 flex-1 space-y-1.5">
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <h2 className="text-lg font-semibold text-text">{title}</h2>
@@ -176,7 +173,7 @@ export function ProjectDetail({ server, projectRef, fallback, onBack, onChanged 
                 <SourceBadge source={projectRef.source} />
                 {project && <span>{formatDownloads(project.downloads)} downloads</span>}
                 {project?.updatedAt && (
-                  <span>updated {new Date(project.updatedAt).toLocaleDateString()}</span>
+                  <span>Updated {new Date(project.updatedAt).toLocaleDateString()}</span>
                 )}
                 {project?.license && <span>{project.license}</span>}
               </div>
@@ -225,18 +222,18 @@ export function ProjectDetail({ server, projectRef, fallback, onBack, onChanged 
             {project ? (
               /* Sanitized by renderDescription (DOMPurify); links open via the window-open handler. */
               <div
-                className="prose-sm max-w-none text-sm leading-relaxed text-muted [&_a]:text-link [&_h1]:text-lg [&_h1]:text-text [&_h2]:text-base [&_h2]:text-text [&_img]:max-w-full"
+                className="prose-sm max-w-[75ch] text-sm leading-relaxed text-text-2 [&_a]:text-link [&_h1]:text-lg [&_h1]:text-text [&_h2]:text-base [&_h2]:text-text [&_img]:max-w-full"
                 dangerouslySetInnerHTML={{ __html: html }}
               />
             ) : (
-              !error && <p className="text-sm text-faint">Loading…</p>
+              !error && <p className="text-muted">Loading…</p>
             )}
           </div>
         </Card>
 
         <div className="space-y-4">
           {!project?.installed && (plan || planError) && (
-            <Card title="Dependencies">
+            <Card title="What it needs">
               <div className="space-y-1 text-sm">
                 {planError ? (
                   <ErrorText>{planError}</ErrorText>
@@ -245,7 +242,7 @@ export function ProjectDetail({ server, projectRef, fallback, onBack, onChanged 
                     <>
                       {plan.install.length > 1 && (
                         <p>
-                          Will also install:{' '}
+                          Installs these too:{' '}
                           {plan.install
                             .slice(1)
                             .map((i) => i.title)
@@ -254,29 +251,27 @@ export function ProjectDetail({ server, projectRef, fallback, onBack, onChanged 
                       )}
                       {plan.manual.map((m) => (
                         <p key={m.title} className="text-warn">
-                          Needs {m.title} — install it yourself
+                          Needs {m.title}, which you have to install yourself.
                           {m.externalUrl && (
                             <>
                               {' '}
-                              (
                               <a
                                 href={m.externalUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="underline"
+                                className="text-link hover:underline"
                               >
-                                link
+                                Open its page
                               </a>
-                              )
                             </>
                           )}
                         </p>
                       ))}
                       {plan.optional.length > 0 && (
-                        <p className="text-faint">Optional: {plan.optional.join(', ')}</p>
+                        <p className="text-muted">Optional: {plan.optional.join(', ')}</p>
                       )}
                       {plan.install.length <= 1 && !plan.manual.length && !plan.optional.length && (
-                        <p className="text-faint">No dependencies.</p>
+                        <p className="text-muted">Nothing else.</p>
                       )}
                     </>
                   )
@@ -288,10 +283,10 @@ export function ProjectDetail({ server, projectRef, fallback, onBack, onChanged 
           <Card
             title="Versions"
             actions={
-              <label className="flex items-center gap-2 text-xs text-muted">
-                Incompatible
+              <label className="flex items-center gap-2 text-[13px] text-muted">
+                Show all
                 <Switch
-                  label="Show incompatible versions"
+                  label={`Also show versions that aren’t for ${server.mcVersion}`}
                   checked={showAll}
                   onChange={setShowAll}
                 />
@@ -302,15 +297,15 @@ export function ProjectDetail({ server, projectRef, fallback, onBack, onChanged 
               <div className="flex items-center gap-3 text-sm">
                 <ErrorText>{versionsError}</ErrorText>
                 <Button size="sm" variant="ghost" onClick={() => setReloadVersions((n) => n + 1)}>
-                  Retry
+                  Try again
                 </Button>
               </div>
             ) : versions === null ? (
-              <p className="text-sm text-faint">Loading…</p>
+              <p className="text-muted">Loading…</p>
             ) : versions.length === 0 ? (
-              <p className="text-sm text-faint">No versions for {server.mcVersion}.</p>
+              <p className="text-muted">No versions for {server.mcVersion}.</p>
             ) : (
-              <ul className="max-h-[480px] divide-y divide-border-soft overflow-y-auto">
+              <ul className="-mr-2 max-h-[480px] divide-y divide-border overflow-y-auto pr-2">
                 {versions.map((v) => (
                   <li
                     key={v.id}
@@ -319,9 +314,11 @@ export function ProjectDetail({ server, projectRef, fallback, onBack, onChanged 
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
                         <span className="truncate text-sm text-text">{v.versionNumber}</span>
-                        {v.channel !== 'release' && <Badge tone="warn">{v.channel}</Badge>}
+                        {v.channel !== 'release' && (
+                          <Badge tone="warn">{v.channel === 'beta' ? 'Beta' : 'Alpha'}</Badge>
+                        )}
                       </div>
-                      <div className="truncate text-xs text-faint">
+                      <div className="truncate text-[13px] text-muted">
                         {[
                           v.publishedAt ? new Date(v.publishedAt).toLocaleDateString() : null,
                           v.mcVersions.slice(-3).join(', ') || null
@@ -346,7 +343,7 @@ export function ProjectDetail({ server, projectRef, fallback, onBack, onChanged 
       {lightbox && (
         <button
           type="button"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-8"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-8"
           onClick={() => setLightbox(null)}
           aria-label="Close image"
         >

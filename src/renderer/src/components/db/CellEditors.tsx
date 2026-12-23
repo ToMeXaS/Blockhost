@@ -59,7 +59,7 @@ export function InlineEditor({
   return (
     <input
       ref={ref}
-      className="absolute inset-0 z-[1] w-full min-w-0 bg-sidebar px-3 font-mono text-[13px] text-text shadow-[inset_0_0_0_2px_var(--color-mark)] outline-none"
+      className="absolute inset-0 z-[1] w-full min-w-0 bg-inset px-3 font-mono text-[13px] text-text shadow-[inset_0_0_0_2px_var(--color-mark)] outline-none"
       value={text}
       aria-label={`New value for ${column}`}
       onChange={(e) => {

@@ -14,9 +14,9 @@ import { api, ApiCallError, errorMessage } from '../lib/api'
 import { nextRestart, RESTART_COUNTDOWN_MS } from '../lib/format'
 import type { Section } from '../lib/routes'
 import { BackupsSection } from './sections/BackupsSection'
-import { ConnectSection } from './sections/ConnectSection'
 import { ContentSection } from './sections/ContentSection'
 import { DatabasesSection } from './sections/DatabasesSection'
+import { InviteSection } from './sections/InviteSection'
 import { OverviewSection } from './sections/OverviewSection'
 import { SettingsSection } from './sections/SettingsSection'
 
@@ -215,6 +215,7 @@ export function ServerPage(props: Props) {
             <InstallPanel
               key={server.installState}
               serverId={server.id}
+              type={server.type}
               initialState={server.installState}
               actions={(state) =>
                 state === 'error' ? (
@@ -229,7 +230,7 @@ export function ServerPage(props: Props) {
                         })
                       }
                     >
-                      Retry install
+                      Try again
                     </Button>
                     <Button
                       variant="danger"
@@ -241,7 +242,7 @@ export function ServerPage(props: Props) {
                         })
                       }
                     >
-                      Delete
+                      Remove this server
                     </Button>
                   </>
                 ) : null
@@ -278,7 +279,7 @@ export function ServerPage(props: Props) {
                   onCountChanged={onDbCountChanged}
                 />
               )}
-              {section === 'connect' && <ConnectSection server={server} onChanged={changed} />}
+              {section === 'connect' && <InviteSection server={server} onChanged={changed} />}
             </>
           )}
         </div>

@@ -7,7 +7,7 @@ import {
   type ServerView
 } from '../../../../shared/types'
 import { ArrowLeftIcon } from '../../components/icons'
-import { Notice, PageTitle } from '../../components/ui'
+import { Notice, PageTitle, readableClass } from '../../components/ui'
 import { api } from '../../lib/api'
 import { BrowsePanel } from './content/BrowsePanel'
 import { InstalledList } from './content/InstalledList'
@@ -64,9 +64,9 @@ export function ContentSection({ server }: { server: ServerView }) {
   }, [open])
 
   return (
-    <div ref={rootRef} className="space-y-4">
+    <div ref={rootRef} className={`${readableClass} space-y-3 pb-2`}>
       {restartNeeded && server.status === 'running' && (
-        <Notice tone="warn">Restart the server to apply changes.</Notice>
+        <Notice tone="warn">Restart the server to use what you changed.</Notice>
       )}
       {open && (
         <ProjectDetail
@@ -93,10 +93,10 @@ export function ContentSection({ server }: { server: ServerView }) {
           />
         </div>
         {available.length > 0 && (
-          <div className={tab === 'browse' ? 'space-y-3' : 'hidden'}>
+          <div className={tab === 'browse' ? 'space-y-2' : 'hidden'}>
             <button
               type="button"
-              className="flex items-center gap-1.5 text-sm text-muted transition-colors hover:text-text"
+              className="flex items-center gap-1.5 text-[13px] text-muted transition-colors hover:text-text"
               onClick={() => setTab('installed')}
             >
               <ArrowLeftIcon className="h-4 w-4" />

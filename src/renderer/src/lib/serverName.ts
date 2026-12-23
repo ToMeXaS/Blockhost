@@ -15,3 +15,11 @@ export function serverNameError(name: string, servers: Pick<ServerView, 'name'>[
     return 'Another server already uses this name'
   return null
 }
+
+/** `base`, or `base 2`, `base 3` and so on when another server already has that name. */
+export function freeServerName(base: string, servers: Pick<ServerView, 'name'>[]): string {
+  const taken = new Set(servers.map((s) => s.name.toLowerCase()))
+  let name = base
+  for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} ${n}`
+  return name
+}

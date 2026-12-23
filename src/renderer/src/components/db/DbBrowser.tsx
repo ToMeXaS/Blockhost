@@ -5,18 +5,18 @@ import { api, errorMessage } from '../../lib/api'
 import { formatBytes, formatCount } from '../../lib/format'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { ArrowLeftIcon, RestartIcon } from '../icons'
-import { ErrorText, inputClass, Segmented } from '../ui'
+import { ErrorText, iconButtonClass, inputClass, Segmented } from '../ui'
 import { DataTab } from './DataTab'
 import { SqlTab } from './SqlTab'
 import { StructureTab } from './StructureTab'
 
 type Tab = 'data' | 'structure'
-/** What the content area shows: a table (on one of its tabs) or the database-wide SQL console. */
+/** What the content area shows: a table (on one of its tabs) or the page to run SQL on. */
 type View = { kind: 'table'; table: string; tab: Tab } | { kind: 'sql' } | null
 
 const TABS: { value: Tab; label: string }[] = [
-  { value: 'data', label: 'Data' },
-  { value: 'structure', label: 'Structure' }
+  { value: 'data', label: 'Rows' },
+  { value: 'structure', label: 'Columns' }
 ]
 
 const itemClass = (active: boolean) =>
@@ -80,38 +80,32 @@ export function DbBrowser({
   const current = view?.kind === 'table' ? view.table : null
 
   return (
-    <div className="space-y-4 pb-6">
-      <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm">
+    <div className="space-y-3 pb-2">
+      <div>
         <button
           type="button"
           onClick={() => guard(onBack)}
-          className="inline-flex items-center gap-2 text-muted transition-colors hover:text-text"
+          className="inline-flex items-center gap-1.5 text-[13px] text-muted transition-colors hover:text-text"
         >
           <ArrowLeftIcon className="h-4 w-4" />
-          Databases
+          All databases
         </button>
-        <span aria-hidden="true" className="text-faint">
-          /
-        </span>
-        <span aria-current="page" className="font-mono font-medium text-text">
-          {database.name}
-        </span>
-      </nav>
+        <h2 className="mt-1 truncate font-mono text-lg font-medium leading-6">{database.name}</h2>
+      </div>
 
-      <div className="flex gap-4">
-        <aside className="w-52 shrink-0 space-y-2 border-r border-border pr-4">
+      <div className="flex items-start gap-3">
+        <aside className="w-52 shrink-0 space-y-2">
           <div className="flex items-center gap-2">
             <input
-              className={`${inputClass} text-[13px]`}
-              placeholder="Filter tables…"
-              aria-label="Filter tables"
+              className={inputClass}
+              placeholder="Find a table"
+              aria-label="Find a table"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
             />
-            {/* Styled like the filter input next to it, so the pair reads as one control row. */}
             <button
               type="button"
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-btn border border-border-strong bg-sidebar text-text-2 outline-none transition-colors hover:border-mark hover:text-text focus-visible:border-mark"
+              className={iconButtonClass}
               aria-label="Refresh tables"
               title="Refresh tables"
               onClick={() => setLoadCount((n) => n + 1)}
@@ -123,17 +117,17 @@ export function DbBrowser({
           {error ? (
             <ErrorText>{error}</ErrorText>
           ) : tables === null ? (
-            <p className="px-1 text-sm text-faint">Loading…</p>
+            <p className="px-1 text-muted">Loading…</p>
           ) : tables.length === 0 ? (
-            <p className="px-1 text-sm text-faint">
+            <p className="px-1 text-muted">
               No tables yet. Plugins create them the first time they connect.
             </p>
           ) : shown.length === 0 ? (
-            <p className="px-1 text-sm text-faint">No tables match.</p>
+            <p className="px-1 text-muted">No table matches.</p>
           ) : (
             <nav
               aria-label="Tables"
-              className="max-h-[calc(100vh-300px)] space-y-0.5 overflow-y-auto"
+              className="max-h-[max(180px,calc(100vh-320px))] space-y-0.5 overflow-y-auto"
             >
               {shown.map((t) => (
                 <button
@@ -157,7 +151,7 @@ export function DbBrowser({
             </nav>
           )}
 
-          <div className="border-t border-border-soft pt-2">
+          <div className="border-t border-border pt-2">
             <button
               type="button"
               aria-current={view?.kind === 'sql' ? 'true' : undefined}
@@ -166,17 +160,21 @@ export function DbBrowser({
               }}
               className={itemClass(view?.kind === 'sql')}
             >
-              <span className="text-[13px]">SQL console</span>
+              Run SQL
             </button>
           </div>
         </aside>
 
-        <section className="min-w-0 flex-1">
+        <section className="min-w-0 flex-1 rounded-card bg-panel px-4 py-3.5">
           {view === null ? (
-            <p className="text-sm text-faint">Pick a table on the left.</p>
+            <p className="text-muted">
+              {tables?.length === 0
+                ? 'Tables show up here once a plugin has saved something.'
+                : 'Pick a table on the left.'}
+            </p>
           ) : view.kind === 'sql' ? (
             <div className="space-y-4">
-              <h2 className="text-sm font-semibold text-text">SQL console</h2>
+              <h3 className="font-semibold">Run SQL</h3>
               <SqlTab
                 key={database.id}
                 database={database}
@@ -187,9 +185,7 @@ export function DbBrowser({
           ) : (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="min-w-0 truncate font-mono text-sm font-semibold text-text">
-                  {view.table}
-                </h2>
+                <h3 className="min-w-0 truncate font-mono text-sm font-semibold">{view.table}</h3>
                 <Segmented
                   label="Table view"
                   options={TABS}

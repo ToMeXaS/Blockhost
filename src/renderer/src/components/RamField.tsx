@@ -14,22 +14,27 @@ export function RamField({
 }) {
   return (
     <Field
-      label={`Memory: ${formatRam(ramMb)}`}
+      label="Memory"
       hint={
         totalRamMb !== undefined
-          ? `Your PC has ${formatRam(totalRamMb)} of RAM. 2–4 GB is plenty for a few friends; modpacks need 6 GB or more.`
+          ? `This PC has ${Math.round(totalRamMb / 1024)} GB. 2 to 4 GB is plenty for a few friends, modpacks need 6 GB or more.`
           : undefined
       }
     >
-      <input
-        type="range"
-        className="w-full accent-accent"
-        min={1024}
-        max={totalRamMb !== undefined ? maxRamMb(totalRamMb) : 8192}
-        step={512}
-        value={ramMb}
-        onChange={(e) => onChange(Number(e.target.value))}
-      />
+      <div className="flex items-center gap-3">
+        <input
+          type="range"
+          aria-label="Memory"
+          aria-valuetext={formatRam(ramMb)}
+          className="flex-1 accent-accent"
+          min={1024}
+          max={totalRamMb !== undefined ? maxRamMb(totalRamMb) : 8192}
+          step={512}
+          value={ramMb}
+          onChange={(e) => onChange(Number(e.target.value))}
+        />
+        <span className="w-14 text-right font-medium">{formatRam(ramMb)}</span>
+      </div>
     </Field>
   )
 }

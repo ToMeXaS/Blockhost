@@ -139,6 +139,14 @@ export function Card({
   )
 }
 
+/** A panel of rows, for things there are many of. */
+export const listClass = 'divide-y divide-border rounded-card bg-panel'
+export const listRowClass = 'flex items-center gap-3.5 px-4 py-2.5'
+
+/** A square icon-only button that sits in a list row next to small Buttons. */
+export const rowMenuClass =
+  'keycap inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-btn bg-raise text-text-2 transition-colors enabled:hover:bg-raise-2 enabled:hover:text-text disabled:cursor-not-allowed disabled:opacity-50'
+
 /** The title row a page starts with; its main action sits on the right. */
 export function PageTitle({
   title,

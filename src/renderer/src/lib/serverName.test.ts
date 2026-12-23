@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { serverNameError } from './serverName'
+import { freeServerName, serverNameError } from './serverName'
 
 const servers = [{ name: 'Survival' }]
 
@@ -31,5 +31,17 @@ describe('serverNameError', () => {
 
   it('rejects a name another server already uses, ignoring case', () => {
     expect(serverNameError('survival', servers)).toBe('Another server already uses this name')
+  })
+})
+
+describe('freeServerName', () => {
+  it('keeps a name nobody uses', () => {
+    expect(freeServerName('Paper 1.21', servers)).toBe('Paper 1.21')
+  })
+
+  it('counts up past names that are taken, ignoring case', () => {
+    expect(freeServerName('Survival', [{ name: 'survival' }, { name: 'Survival 2' }])).toBe(
+      'Survival 3'
+    )
   })
 })

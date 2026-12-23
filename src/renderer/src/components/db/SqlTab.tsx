@@ -87,7 +87,7 @@ export function SqlTab({
           }}
         />
         <div className="flex items-center justify-between gap-3">
-          <p className="text-xs text-faint">One statement at a time. Ctrl+Enter to run.</p>
+          <p className="text-[13px] text-muted">One statement at a time. Ctrl+Enter runs it.</p>
           <Button variant="primary" disabled={running || !sql.trim()} onClick={run}>
             {running ? 'Running…' : 'Run'}
           </Button>
@@ -97,16 +97,16 @@ export function SqlTab({
       {outcome?.kind === 'error' && <ErrorText>{outcome.message}</ErrorText>}
       {outcome?.kind === 'ok' && (
         <Notice tone="ok">
-          {rowsLabel(outcome.affected)} affected
-          {outcome.insertId > 0 ? `, insert id ${outcome.insertId}` : ''}
+          Done. {rowsLabel(outcome.affected)} changed
+          {outcome.insertId > 0 ? `, the first new id is ${outcome.insertId}` : ''}.
         </Notice>
       )}
       {outcome?.kind === 'rows' &&
         (outcome.rows.length === 0 ? (
-          <p className="text-sm text-faint">No rows.</p>
+          <p className="text-muted">No rows.</p>
         ) : (
           <div className="space-y-2">
-            <p className="text-xs text-faint">
+            <p className="text-[13px] text-muted">
               {rowsLabel(outcome.rows.length)}
               {outcome.truncated && ', showing the first 1,000.'}
             </p>
@@ -115,8 +115,8 @@ export function SqlTab({
         ))}
 
       {recent.length > 0 && (
-        <section className="space-y-1.5 border-t border-border-soft pt-3">
-          <h3 className="text-[13px] font-semibold text-text">History</h3>
+        <section className="space-y-1.5 border-t border-border pt-3">
+          <h3 className="text-[13px] font-semibold text-text">Run before</h3>
           <ul className="space-y-0.5">
             {recent.map((entry) => (
               <li key={entry}>
@@ -139,7 +139,7 @@ export function SqlTab({
           title="This will change the database. Run it?"
           body={
             <div className="space-y-3">
-              <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-btn bg-sidebar px-3 py-2 font-mono text-[12px] text-text">
+              <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-btn bg-inset px-3 py-2 font-mono text-[12px] text-text">
                 {confirming}
               </pre>
               {serverRunning && <Notice tone="warn">{RUNNING_WARNING}</Notice>}

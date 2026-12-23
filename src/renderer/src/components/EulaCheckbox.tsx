@@ -19,15 +19,15 @@ export function EulaCheckbox({
         onChange={(e) => onChange(e.target.checked)}
       />
       <span>
-        I accept the{' '}
+        I accept Minecraft’s{' '}
         <button
           type="button"
-          className="text-link underline"
+          className="text-link hover:underline"
           onClick={() => void api.openExternal(EULA_URL)}
         >
-          Minecraft End User License Agreement
+          license agreement
         </button>
-        . Mojang requires this to run a server.
+        . Mojang asks this of everyone who runs a server.
       </span>
     </label>
   )

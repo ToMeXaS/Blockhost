@@ -32,15 +32,17 @@ export function Dialog({
         return
       }
       if (e.key !== 'Tab') return
-      // Keep Tab and Shift+Tab cycling between the dialog's buttons.
+      // Keep Tab and Shift+Tab cycling between the dialog's controls.
       e.preventDefault()
-      const buttons = Array.from(
-        dialogRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []
+      const controls = Array.from(
+        dialogRef.current?.querySelectorAll<HTMLElement>(
+          'button:not(:disabled), input:not(:disabled), textarea:not(:disabled)'
+        ) ?? []
       )
-      if (buttons.length === 0) return
-      const i = buttons.indexOf(document.activeElement as HTMLButtonElement)
-      const next = e.shiftKey ? (i <= 0 ? buttons.length - 1 : i - 1) : (i + 1) % buttons.length
-      buttons[next].focus()
+      if (controls.length === 0) return
+      const i = controls.indexOf(document.activeElement as HTMLElement)
+      const next = e.shiftKey ? (i <= 0 ? controls.length - 1 : i - 1) : (i + 1) % controls.length
+      controls[next]!.focus()
     }
     window.addEventListener('keydown', onKey)
     return () => {
@@ -107,6 +109,65 @@ export function ConfirmDialog({
       </div>
     </Dialog>
   )
+}
+
+interface Question {
+  title: string
+  body?: ReactNode
+  confirmLabel: string
+  danger?: boolean
+  /** An extra choice, on to begin with. */
+  option?: string
+}
+
+type Answer = { option: boolean } | null
+
+/**
+ * Asks before doing something: `ask` resolves with the answer, or null when it is cancelled.
+ * Render `dialog` somewhere in the caller.
+ */
+export function useConfirm(): { ask: (question: Question) => Promise<Answer>; dialog: ReactNode } {
+  const [asked, setAsked] = useState<{ question: Question; answer: (a: Answer) => void } | null>(
+    null
+  )
+  const [option, setOption] = useState(true)
+
+  const ask = (question: Question): Promise<Answer> =>
+    new Promise((resolve) => {
+      setOption(true)
+      setAsked({ question, answer: resolve })
+    })
+  const finish = (answer: Answer) => {
+    asked?.answer(answer)
+    setAsked(null)
+  }
+
+  const dialog = asked && (
+    <ConfirmDialog
+      title={asked.question.title}
+      body={
+        <div className="space-y-3">
+          {asked.question.body}
+          {asked.question.option && (
+            <label className="flex items-start gap-2.5">
+              <input
+                type="checkbox"
+                className="mt-[3px] h-3.5 w-3.5 shrink-0 accent-accent"
+                checked={option}
+                onChange={(e) => setOption(e.target.checked)}
+              />
+              {asked.question.option}
+            </label>
+          )}
+        </div>
+      }
+      confirmLabel={asked.question.confirmLabel}
+      danger={asked.question.danger}
+      onConfirm={() => finish({ option })}
+      onCancel={() => finish(null)}
+    />
+  )
+  return { ask, dialog }
 }
 
 type StopKind = 'stop' | 'restart'

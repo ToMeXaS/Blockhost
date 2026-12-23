@@ -101,7 +101,7 @@ export function SaveChangesDialog({
         <pre
           tabIndex={0}
           aria-label="SQL to run"
-          className="max-h-72 overflow-auto rounded-btn bg-sidebar p-3 font-mono text-[12px] break-all whitespace-pre-wrap text-text-2"
+          className="max-h-72 overflow-auto rounded-btn bg-inset p-3 font-mono text-[12px] break-all whitespace-pre-wrap text-text-2"
         >
           {sql}
         </pre>

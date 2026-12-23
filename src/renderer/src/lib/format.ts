@@ -49,11 +49,11 @@ export function serverLine(server: ServerState, online: number | undefined): str
 
 export const TYPE_BLURB: Record<ServerType, string> = {
   vanilla: 'The official server from Mojang. No plugins or mods.',
-  paper: 'Fast and stable, runs Bukkit/Spigot plugins. The best default.',
-  purpur: 'Paper with extra gameplay options and tweaks.',
-  fabric: 'Lightweight mod loader for modern mods.',
-  forge: 'The classic mod loader with the largest mod library.',
-  neoforge: 'Modern fork of Forge used by most new mods.'
+  paper: 'Fast and stable. Pick this if you’re not sure.',
+  purpur: 'Paper with extra gameplay options.',
+  fabric: 'Light and quick to update.',
+  forge: 'For older modpacks.',
+  neoforge: 'Used by most new big mods.'
 }
 
 export function formatRam(mb: number): string {
@@ -149,6 +149,23 @@ export function formatAgo(ms: number): string {
   if (hours < 24) return `${hours} h ago`
   const days = Math.floor(hours / 24)
   return `${days} ${days === 1 ? 'day' : 'days'} ago`
+}
+
+/** "Today, 16:21", "Yesterday, 9:04", "Dec 20, 10:20", with the year once it's another one. */
+export function dayTime(iso: string, nowMs: number): string {
+  const date = new Date(iso)
+  const now = new Date(nowMs)
+  const time = date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  const daysAgo = (days: number): string =>
+    new Date(now.getFullYear(), now.getMonth(), now.getDate() - days).toDateString()
+  if (date.toDateString() === daysAgo(0)) return `Today, ${time}`
+  if (date.toDateString() === daysAgo(1)) return `Yesterday, ${time}`
+  const day = date.toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' })
+  })
+  return `${day}, ${time}`
 }
 
 const HOUR_MS = 3_600_000

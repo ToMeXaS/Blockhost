@@ -11,6 +11,7 @@ import {
   ErrorText,
   Field,
   inputClass,
+  listClass,
   Notice,
   PageTitle,
   readableClass
@@ -26,7 +27,7 @@ function SetupProgress({ status }: { status: DbEngineStatus }) {
   return (
     <div className="space-y-1.5">
       <div className="flex justify-between text-[13px]">
-        <span className="text-text-2">Setting up MariaDB…</span>
+        <span className="text-text-2">Downloading what databases need…</span>
         <span className="text-muted">{percent}%</span>
       </div>
       <div
@@ -35,14 +36,14 @@ function SetupProgress({ status }: { status: DbEngineStatus }) {
         aria-valuenow={percent}
         aria-valuemin={0}
         aria-valuemax={100}
-        className="h-1.5 overflow-hidden rounded-full bg-panel-2"
+        className="h-2 overflow-hidden rounded-sm bg-inset"
       >
         <span
-          className="block h-full rounded-full bg-mark transition-[width]"
+          className="block h-full bg-mark transition-[width]"
           style={{ width: `${percent}%` }}
         />
       </div>
-      <p className="text-xs text-faint">This is a one-time download.</p>
+      <p className="text-[13px] text-muted">Only needed the first time.</p>
     </div>
   )
 }
@@ -86,7 +87,7 @@ function CreateForm({
     >
       <Field
         label="Name"
-        hint="Up to 24 letters, numbers, spaces, hyphens or underscores. The server's name is added in front."
+        hint="Up to 24 letters, numbers, spaces, - or _. The server’s name goes in front."
       >
         <input
           className={`${inputClass} max-w-[320px] font-mono`}
@@ -259,10 +260,10 @@ export function DatabasesSection({
   }
 
   return (
-    <div className={`${readableClass} space-y-4 pb-6`}>
+    <div className={`${readableClass} space-y-3 pb-2`}>
       <PageTitle
         title="Databases"
-        description="Plugins like LuckPerms and CoreProtect can keep their data in a database."
+        description="Some plugins, like LuckPerms and CoreProtect, can keep their data here."
         actions={
           items.length > 0 && !creating ? (
             <Button variant="primary" onClick={() => setCreating(true)}>
@@ -276,7 +277,7 @@ export function DatabasesSection({
         <Notice tone="danger">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="min-w-0 flex-1">
-              {status.message ?? 'The database engine stopped working.'}
+              {status.message ?? 'The databases stopped working.'}
             </span>
             <Button size="sm" disabled={retrying} onClick={() => void tryAgain()}>
               {retrying ? 'Trying…' : 'Try again'}
@@ -297,7 +298,7 @@ export function DatabasesSection({
       )}
 
       {list === null ? (
-        !error && <p className="text-sm text-faint">Loading…</p>
+        !error && <p className="text-muted">Loading…</p>
       ) : items.length === 0 ? (
         <Card title={creating ? 'New database' : undefined}>
           <div className="space-y-4">
@@ -317,7 +318,7 @@ export function DatabasesSection({
                   </Button>
                 }
               >
-                No databases yet. Create one when a plugin asks for MySQL or MariaDB.
+                No databases yet. Make one when a plugin asks for MySQL or MariaDB.
               </EmptyState>
             )}
           </div>
@@ -339,12 +340,7 @@ export function DatabasesSection({
               <SetupProgress status={status} />
             </Card>
           )}
-          <div
-            className="divide-y divide-border-soft border-y border-border-soft"
-            onDragOver={dragOver}
-            onDragLeave={dragLeave}
-            onDrop={dropOn}
-          >
+          <div className={listClass} onDragOver={dragOver} onDragLeave={dragLeave} onDrop={dropOn}>
             {items.map((db, i) => (
               <div
                 key={db.id}
