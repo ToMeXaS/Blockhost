@@ -69,6 +69,13 @@ describe('commentText', () => {
     const long = 'These are all of the values that this setting understands at the moment:'
     expect(commentText(`${long}\n- one`)).toBe(`${long}\n- one`)
   })
+
+  it('does not take a negative number at the start of a line for a list', () => {
+    const long = 'The maximum rate at which chunks will load for any player. Set to'
+    expect(commentText(`${long}\n-1 to disable this limit.`)).toBe(
+      `${long} -1 to disable this limit.`
+    )
+  })
 })
 
 describe('nodeText', () => {

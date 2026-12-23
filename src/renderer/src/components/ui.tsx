@@ -12,7 +12,6 @@ import {
   type ThHTMLAttributes
 } from 'react'
 import { createPortal } from 'react-dom'
-import { SERVER_TYPE_LABELS, type ServerView } from '../../../shared/types'
 import { clampIndex, edgeIndex, moveIndex, typeAheadIndex } from '../lib/listbox'
 import { DROPDOWN_MAX_HEIGHT, placeDropdown } from '../lib/placement'
 import { CheckIcon, ChevronDownIcon } from './icons'
@@ -168,12 +167,6 @@ export function PageTitle({
   )
 }
 
-/** Tabs inside a page: plain words, the open one underlined. */
-export const tabClass = (active: boolean): string =>
-  `-mb-px inline-flex items-center gap-2 border-b-2 py-2 transition-colors focus-visible:-outline-offset-2 ${
-    active ? 'border-mark text-text' : 'border-transparent text-muted hover:text-text'
-  }`
-
 /** What a list says when it has nothing in it, and what to do about it. */
 export function EmptyState({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
@@ -212,14 +205,6 @@ export function Badge({
     >
       {children}
     </span>
-  )
-}
-
-export function TypeBadge({ server }: { server: Pick<ServerView, 'type' | 'mcVersion'> }) {
-  return (
-    <Badge mono>
-      {SERVER_TYPE_LABELS[server.type]} {server.mcVersion}
-    </Badge>
   )
 }
 

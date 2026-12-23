@@ -34,7 +34,7 @@ export function commentText(comment: string): string {
     .split('\n')
     .reduce((text, line, i, lines) => {
       const wrapped =
-        i > 0 && lines[i - 1]!.length >= WRAPPED_AT && !/^\s*([-*]|\d+[.)]|$)/.test(line)
+        i > 0 && lines[i - 1]!.length >= WRAPPED_AT && !/^\s*([-*]\s|\d+[.)]|$)/.test(line)
       return i === 0 ? line : `${text}${wrapped ? ' ' : '\n'}${wrapped ? line.trim() : line}`
     }, '')
     .replace(/`/g, '')

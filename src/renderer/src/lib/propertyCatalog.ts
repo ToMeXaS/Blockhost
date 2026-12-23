@@ -259,7 +259,7 @@ export const PROPERTY_CATALOG: PropertyDef[] = [
     'players',
     0,
     'Minutes without moving before someone is kicked. 0 turns it off.',
-    { min: 0 }
+    { min: 0, max: 1440 }
   ),
   bool(
     'hide-online-players',

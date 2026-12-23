@@ -172,7 +172,9 @@ export function BackupsSection({ server, onChanged }: Props) {
     <div className={`${readableClass} space-y-3 pb-2`}>
       <PageTitle
         title="Backups"
-        description="Copies of the whole server, without its logs."
+        description={`Copies of the whole server, without its logs.${
+          stopped ? '' : ' Stop the server to restore one.'
+        }`}
         actions={
           <>
             <Button
