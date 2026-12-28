@@ -158,6 +158,7 @@ export class ServerService {
       ...(patch.startOnLaunch !== undefined ? { startOnLaunch: patch.startOnLaunch } : {}),
       ...(patch.optimizedFlags !== undefined ? { optimizedFlags: patch.optimizedFlags } : {}),
       ...(patch.confirmStop !== undefined ? { confirmStop: patch.confirmStop } : {}),
+      ...(patch.allowControl !== undefined ? { allowControl: patch.allowControl } : {}),
       ...(patch.upnp !== undefined ? { upnp: patch.upnp } : {}),
       ...(patch.dailyRestart !== undefined
         ? { dailyRestart: patch.dailyRestart ?? undefined }

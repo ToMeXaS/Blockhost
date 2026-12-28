@@ -33,6 +33,12 @@ export const SERVER_SETTINGS = [
     title: 'Ask before stopping',
     words: 'confirm players online'
   },
+  {
+    id: 'allowControl',
+    group: 'restarts',
+    title: 'Let programs control it',
+    words: 'command line cli script remote control api'
+  },
   { id: 'memory', group: 'memory', title: 'Memory', words: 'ram gb' },
   { id: 'java', group: 'memory', title: 'Java', words: 'temurin jdk runtime' },
   {

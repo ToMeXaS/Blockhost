@@ -166,6 +166,12 @@ describe('ServerService', () => {
     expect(cleared.server.dailyRestart).toBeUndefined()
   })
 
+  it('stores the control toggle', async () => {
+    const { service } = await setup()
+    const on = await service.update(ID, { allowControl: true })
+    expect(on.server.allowControl).toBe(true)
+  })
+
   it('stores the UPnP toggle and reports the change', async () => {
     const onUpdated = vi.fn()
     const { service } = await setup({ onUpdated })

@@ -89,7 +89,29 @@ uses a free playit.gg tunnel when that isn't possible. There's a guide for doing
 - Backups on demand or every 1 to 24 hours, keeping as many as you like; restore in place or as a new
   server
 - Desktop notifications when a server crashes
+- Scripts and other programs on your PC can start, stop and restart a server and send it commands,
+  once you allow it for that server ([how](#controlling-servers-from-a-script))
 - Updates itself from GitHub Releases
+
+## Controlling servers from a script
+
+Turn on _Settings, Starting and restarting, Let programs control it_ for the server. While Blockhost
+is running, use `resources\cli\blockhost.cmd` in the folder it is installed in, normally
+`%LOCALAPPDATA%\Programs\Blockhost`:
+
+```bat
+blockhost status
+blockhost restart "My server"
+blockhost send "My server" "say Hello"
+```
+
+It waits until the server is up or has stopped, and exits with 1 and the reason if something went
+wrong. While players are online it only stops or restarts with `--force`, unless _Ask before
+stopping_ is off. Servers without the setting can't be seen or controlled.
+
+Any program running under your Windows account can use this. It goes over a named pipe, so no network
+port is opened, and needs a token that changes every time Blockhost starts, kept in
+`%APPDATA%\Blockhost\control.json`.
 
 ## Develop
 

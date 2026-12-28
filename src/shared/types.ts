@@ -69,6 +69,8 @@ export interface ServerRecord {
   optimizedFlags?: boolean
   /** Ask before stopping or restarting. Absent means on. */
   confirmStop?: boolean
+  /** Let other programs on this PC control it, with the `blockhost` command. Absent means off. */
+  allowControl?: boolean
   /** Registered from an existing folder instead of installed by Blockhost. */
   imported?: boolean
   /** Open the port on the router with UPnP while running. Absent means off. */
@@ -122,6 +124,7 @@ export interface ServerPatch {
   dailyRestart?: { time: string } | null
   optimizedFlags?: boolean
   confirmStop?: boolean
+  allowControl?: boolean
   upnp?: boolean
   backup?: BackupSettings
 }

@@ -6,6 +6,7 @@ files:
   - '!**/.vscode/*'
   - '!src/*'
   - '!docs/*'
+  - '!cli/*'
   - '!electron.vite.config.{js,ts,mjs,cjs}'
   - '!vitest*.config.mts'
   - '!{.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
@@ -13,6 +14,10 @@ files:
   - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
   - '!.superpowers{,/**/*}'
   - '!.claude{,/**/*}'
+# The blockhost command, which is started from outside the app.
+extraResources:
+  - from: cli
+    to: cli
 asarUnpack:
   - resources/**
 win:

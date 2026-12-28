@@ -54,6 +54,16 @@ export function RestartSettings({ draft }: { draft: ServerDraft }) {
           onChange={(confirmStop) => set({ confirmStop })}
         />
       </SettingRow>
+      <SettingRow
+        id="allowControl"
+        helper="Any program running under your Windows account can then start, stop and restart this server and send it commands, using the blockhost command."
+      >
+        <Switch
+          label="Let programs control it"
+          checked={values.allowControl}
+          onChange={(allowControl) => set({ allowControl })}
+        />
+      </SettingRow>
     </div>
   )
 }

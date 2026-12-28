@@ -19,6 +19,7 @@ describe('serverSettings', () => {
       autoRestart: true,
       startOnLaunch: false,
       confirmStop: true,
+      allowControl: false,
       dailyRestart: null,
       diskLimitGb: null,
       javaPath: null,
@@ -45,6 +46,10 @@ describe('settingsPatch', () => {
       name: 'Hardcore',
       ramMb: 4096
     })
+  })
+
+  it('turns control by programs on', () => {
+    expect(settingsPatch(saved, { ...saved, allowControl: true })).toEqual({ allowControl: true })
   })
 
   it('turns options on and off again', () => {

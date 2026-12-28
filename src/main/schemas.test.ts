@@ -86,6 +86,11 @@ describe('serverPatchSchema', () => {
     expect(serverPatchSchema.safeParse({ dailyRestart: { time: '23:59' } }).success).toBe(true)
   })
 
+  it('accepts the control toggle', () => {
+    expect(serverPatchSchema.parse({ allowControl: true })).toEqual({ allowControl: true })
+    expect(serverPatchSchema.safeParse({ allowControl: 'yes' }).success).toBe(false)
+  })
+
   it('accepts the UPnP toggle', () => {
     expect(serverPatchSchema.parse({ upnp: true })).toEqual({ upnp: true })
     expect(serverPatchSchema.safeParse({ upnp: 'yes' }).success).toBe(false)

@@ -6,6 +6,8 @@ import { autoRestartEnabled, type ServerType } from '../shared/types'
 import { BackupScheduler } from './backups/scheduler'
 import { BackupService } from './backups/service'
 import { JsonCache } from './cache'
+import { ControlCommands } from './control/commands'
+import { ControlServer } from './control/server'
 import { MariaDbBinary } from './db/binary'
 import { dumpDatabase, importDatabase, type DumpDeps } from './db/dump'
 import { DbBrowser } from './db/browser'
@@ -98,6 +100,7 @@ export interface Services {
   databases: DatabaseService
   dbBrowser: DbBrowser
   dbEngine: DbEngine
+  control: ControlServer
 }
 
 export async function createServices(opts: {
@@ -305,11 +308,15 @@ export async function createServices(opts: {
     isPortFree: (port) => isPortFree(port),
     removeDir: (dir) => rm(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }),
     folderBytes,
-    onUpdated: (before, after) => upnp.onServerUpdated(before, after),
+    onUpdated: (before, after) => {
+      upnp.onServerUpdated(before, after)
+      void control.sync()
+    },
     onRemoved: (rec) => {
       tunnels.onServerRemoved(rec)
       upnp.onServerRemoved(rec)
       crashWatcher.forget(rec.id)
+      void control.sync()
     },
     cancelAutoRestart: (id) => crashWatcher.cancel(id),
     onRestartSlow: (id) =>
@@ -350,6 +357,16 @@ export async function createServices(opts: {
     restart: (id) => servers.restart(id),
     log: (id, line) => processes.appendLog(id, line)
   })
+  const controlCommands = new ControlCommands({
+    servers,
+    online: (id) => players.getPlayers(id).then((p) => p.online),
+    log: (id, line) => processes.appendLog(id, line)
+  })
+  const control = new ControlServer({
+    file: join(dataDir, 'control.json'),
+    allowed: () => store.list().some((s) => s.allowControl === true),
+    run: (request) => controlCommands.run(request)
+  })
   return {
     paths: { dataDir, serversDir },
     http,
@@ -372,6 +389,7 @@ export async function createServices(opts: {
     settings,
     databases,
     dbBrowser,
-    dbEngine
+    dbEngine,
+    control
   }
 }

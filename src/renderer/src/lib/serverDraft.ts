@@ -17,6 +17,7 @@ export interface ServerSettings {
   autoRestart: boolean
   startOnLaunch: boolean
   confirmStop: boolean
+  allowControl: boolean
   /** Time of day, or null when the server doesn't restart daily. */
   dailyRestart: string | null
   ramMb: number
@@ -35,6 +36,7 @@ export function serverSettings(server: ServerView): ServerSettings {
     autoRestart: autoRestartEnabled(server),
     startOnLaunch: server.startOnLaunch === true,
     confirmStop: confirmStopEnabled(server),
+    allowControl: server.allowControl === true,
     dailyRestart: server.dailyRestart?.time ?? null,
     ramMb: server.ramMb,
     diskLimitGb: server.diskLimitMb === undefined ? null : String(server.diskLimitMb / 1024),
@@ -53,6 +55,7 @@ export function settingsPatch(saved: ServerSettings, next: ServerSettings): Serv
   if (next.autoRestart !== saved.autoRestart) patch.autoRestart = next.autoRestart
   if (next.startOnLaunch !== saved.startOnLaunch) patch.startOnLaunch = next.startOnLaunch
   if (next.confirmStop !== saved.confirmStop) patch.confirmStop = next.confirmStop
+  if (next.allowControl !== saved.allowControl) patch.allowControl = next.allowControl
   if (next.dailyRestart !== saved.dailyRestart) {
     patch.dailyRestart = next.dailyRestart === null ? null : { time: next.dailyRestart }
   }

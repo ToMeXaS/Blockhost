@@ -99,6 +99,7 @@ export const serverPatchSchema = z.strictObject({
     .optional(),
   optimizedFlags: z.boolean().optional(),
   confirmStop: z.boolean().optional(),
+  allowControl: z.boolean().optional(),
   upnp: z.boolean().optional()
 })
 

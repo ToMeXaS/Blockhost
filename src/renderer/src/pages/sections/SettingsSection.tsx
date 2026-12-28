@@ -53,6 +53,7 @@ const PATCH_GROUPS: Partial<Record<keyof ServerPatch, ServerGroupId>> = {
   startOnLaunch: 'restarts',
   dailyRestart: 'restarts',
   confirmStop: 'restarts',
+  allowControl: 'restarts',
   ramMb: 'memory',
   diskLimitMb: 'memory',
   javaPath: 'memory',

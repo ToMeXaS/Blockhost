@@ -106,6 +106,14 @@ Run on a clean Windows 10/11 machine (no Java installed) using `dist/Blockhost-<
 - [ ] Minimize Blockhost and kill the server's Java process: a Windows notification says it crashed (with "will try to restart" when auto-restart is on); clicking it restores the window and opens that server
 - [ ] With the window focused, a crash shows no desktop notification
 
+## Control from other programs
+
+- [ ] With "Let programs control it" off everywhere, `blockhost status` says so and `%APPDATA%\Blockhost\control.json` doesn't exist
+- [ ] With it on for one server: `status` lists only that server; `start`, `restart` and `stop` answer once it is up or has stopped, and the console says a program asked
+- [ ] `blockhost send "<name>" "say Hello"` shows up in the console; another server's name is refused
+- [ ] With a player online, `restart` is refused and names them; `--force` restarts anyway
+- [ ] Turning the setting off, or quitting Blockhost, removes `control.json`
+
 ## Databases
 
 - [ ] Paper server, Databases: "Create database" downloads and sets up MariaDB (progress shown), then shows the database with host 127.0.0.1, port, name, user and a hidden password; Show reveals it, copy buttons copy each field and the JDBC URL

@@ -276,6 +276,7 @@ async function confirmQuit(finish: () => void = quitNow): Promise<void> {
     quitting = true
     services.crashWatcher.dispose()
     services.restartScheduler.dispose()
+    services.control.dispose()
     services.servers.cancelRestarts()
     const upnpClosed = closeUpnp()
     for (const id of ids) processes.stop(id)
@@ -315,6 +316,7 @@ async function requestUpdateInstall(): Promise<void> {
     quitting = true
     services?.crashWatcher.dispose()
     services?.restartScheduler.dispose()
+    services?.control.dispose()
     await stopDatabases()
     try {
       updates.install()
@@ -386,6 +388,7 @@ app.on('before-quit', holdQuit)
 
 app.on('window-all-closed', () => app.quit())
 app.on('will-quit', (event) => {
+  services?.control.dispose()
   // Give the database engine a clean SHUTDOWN if it may be running, then quit again.
   const db = services?.dbEngine.status().state
   if (!dbStopped && db && db !== 'stopped' && db !== 'not-installed') {
@@ -485,6 +488,7 @@ if (!app.requestSingleInstanceLock()) {
     updates.start()
     services.backupScheduler.start()
     services.restartScheduler.start()
+    void services.control.sync()
     services.upnp
       .cleanupStale()
       .catch((err) => console.warn('Blockhost: could not clean up UPnP ports', err))
