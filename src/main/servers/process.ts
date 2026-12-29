@@ -92,6 +92,8 @@ interface Entry {
   status: ServerStatus
   log: string[]
   stopRequested: boolean
+  /** A stop was asked for while the server was loading, so it has to be sent again once it has. */
+  stopWhenLoaded?: boolean
   /** Epoch ms when the status last became running. */
   runningSince?: number
   exitWaiters: (() => void)[]
@@ -132,6 +134,7 @@ export class ProcessManager {
     const args = buildJavaArgs(rec)
     const entry = this.entry(rec.id)
     entry.stopRequested = false
+    entry.stopWhenLoaded = false
     entry.quiet = []
     this.append(rec.id, `[Blockhost] Starting: "${javaPath}" ${args.join(' ')}`)
 
@@ -147,7 +150,13 @@ export class ProcessManager {
       const clean = stripAnsi(line)
       if (this.isQuietReply(entry, clean)) this.deps.onQuietLine?.(rec.id, clean)
       else this.append(rec.id, clean)
-      if (entry.status === 'starting' && DONE_PATTERN.test(clean)) this.setStatus(rec.id, 'running')
+      if (!DONE_PATTERN.test(clean)) return
+      if (entry.status === 'starting') this.setStatus(rec.id, 'running')
+      else if (entry.stopWhenLoaded) {
+        entry.stopWhenLoaded = false
+        this.append(rec.id, '[Blockhost] The server has loaded, stopping it now')
+        child.stdin.write('stop\n')
+      }
     }
     const stdout = new LineSplitter(onLine)
     const stderr = new LineSplitter(onLine)
@@ -203,6 +212,8 @@ export class ProcessManager {
     const entry = this.entries.get(id)
     if (!entry?.child) return
     entry.stopRequested = true
+    // A server that is still loading may drop what is typed into it, and would then run on.
+    if (entry.status === 'starting') entry.stopWhenLoaded = true
     this.setStatus(id, 'stopping')
     entry.child.stdin.write('stop\n')
   }

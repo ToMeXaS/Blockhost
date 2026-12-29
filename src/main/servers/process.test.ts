@@ -227,6 +227,44 @@ describe('ProcessManager', () => {
     expect(manager.isActive('s1')).toBe(false)
   })
 
+  it('sends "stop" again once loaded, as a loading server drops it', async () => {
+    const { child, statuses, manager } = setup()
+    manager.start(rec, 'java')
+    manager.stop('s1')
+    child.stdout.write('[12:00:01 INFO]: Done (3.2s)! For help, type "help"\n')
+    await tick()
+    expect(child.written.join('')).toBe('stop\nstop\n')
+    expect(manager.status('s1')).toBe('stopping')
+    child.exit(0)
+    expect(statuses).toEqual(['starting', 'stopping', 'stopped'])
+  })
+
+  it('sends "stop" only once to a server that had already loaded', async () => {
+    const { child, manager } = setup()
+    manager.start(rec, 'java')
+    child.stdout.write('[12:00:01 INFO]: Done (3.2s)! For help, type "help"\n')
+    await tick()
+    manager.stop('s1')
+    // a plugin that prints such a line while the server saves
+    child.stdout.write('[12:00:02 INFO]: Done (0.1s)!\n')
+    await tick()
+    expect(child.written.join('')).toBe('stop\n')
+  })
+
+  it('does not carry a stop during loading over to the next start', async () => {
+    const { child, manager, spawn } = setup()
+    manager.start(rec, 'java')
+    manager.stop('s1')
+    child.exit(0)
+    const next = new FakeChild()
+    spawn.mockReturnValueOnce(next as unknown as ChildLike)
+    manager.start(rec, 'java')
+    next.stdout.write('[12:00:01 INFO]: Done (3.2s)! For help, type "help"\n')
+    await tick()
+    expect(next.written.join('')).toBe('')
+    expect(manager.status('s1')).toBe('running')
+  })
+
   it('records when the server became running and clears it on exit', async () => {
     const { child, manager } = setup()
     manager.start(rec, 'java')
